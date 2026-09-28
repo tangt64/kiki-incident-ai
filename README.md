@@ -4,6 +4,8 @@
 
 KIKI Incident AI는 교육과 실무에서 함께 사용할 수 있는 오픈소스 지향 Incident/AIOps 플랫폼입니다. 현재 저장소는 **v0.1의 로컬 검증 단계**이며, 실제 KIKI-OS VM 설치와 운영 환경 검증은 남아 있습니다. 현재 개발 대상은 **KIKI-OS와 일반 Linux 노드**입니다. Kubernetes와 OpenStack 연결은 후속으로 미룹니다. Go로 작성한 CLI와 웹 API가 동일한 Incident 코어를 사용합니다.
 
+`release/v1` 브랜치의 검증 범위와 남은 작업은 [릴리스 상태](docs/release-v1.md)에 정리했습니다.
+
 ## 실행 환경
 
 - Go 1.22 이상
