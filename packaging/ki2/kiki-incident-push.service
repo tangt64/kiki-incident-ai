@@ -1,0 +1,13 @@
+[Unit]
+Description=Push KIKI-OS journal to Incident server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/kiki-incident-ai/push.env
+ExecStart=/usr/libexec/kiki-incident-ai/push-journal.sh
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
