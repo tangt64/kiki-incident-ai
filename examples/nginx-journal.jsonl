@@ -1,0 +1,2 @@
+{"__REALTIME_TIMESTAMP":"2026-09-23T10:00:00Z","_HOSTNAME":"node01","_SYSTEMD_UNIT":"nginx.service","_PID":"1024","PRIORITY":"3","MESSAGE":"nginx.service failed to start: invalid configuration"}
+{"__REALTIME_TIMESTAMP":"2026-09-23T10:01:00Z","_HOSTNAME":"node01","_SYSTEMD_UNIT":"nginx.service","_PID":"1025","PRIORITY":"4","MESSAGE":"Warning: service remains inactive"}

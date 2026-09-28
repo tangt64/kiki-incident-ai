@@ -1,0 +1,11 @@
+/data/
+/dist/
+/packaging/ki2/stage/
+/config/terminal-lab-nodes.csv
+/config/gatewayd-targets.json
+/docs/rocky-10-node-test.md
+/docs/ki2-10node-local-smoke.png
+/.codex/
+/bin/
+*.test
+*.exe

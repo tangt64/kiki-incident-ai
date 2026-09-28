@@ -1,0 +1,407 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"kiki-incident-ai/internal/collector"
+	"kiki-incident-ai/internal/core"
+)
+
+var ErrBusy = errors.New("node inspection already running")
+
+type AnalyzeFunc func(context.Context, core.Incident) (string, error)
+
+type Manager struct {
+	Store      *core.Store
+	Prometheus collector.Prometheus
+	Analyze    AnalyzeFunc
+	Model      string
+	Interval   time.Duration
+	AIInterval time.Duration
+
+	mu            sync.Mutex
+	running       bool
+	lastRun       time.Time
+	lastError     string
+	lastCount     int
+	lastAI        map[string]time.Time
+	lastStatus    map[string]string
+	lastAISuccess time.Time
+	lastAIError   string
+}
+
+type Status struct {
+	Running              bool       `json:"running"`
+	LastRun              time.Time  `json:"last_run,omitempty"`
+	LastError            string     `json:"last_error,omitempty"`
+	LastCount            int        `json:"last_count"`
+	IntervalSeconds      int        `json:"interval_seconds"`
+	AIIntervalSeconds    int        `json:"ai_interval_seconds"`
+	AIConfigured         bool       `json:"ai_configured"`
+	PrometheusConfigured bool       `json:"prometheus_configured"`
+	LastAISuccess        *time.Time `json:"last_ai_success,omitempty"`
+	LastAIError          string     `json:"last_ai_error,omitempty"`
+}
+
+func (m *Manager) Status() Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	status := Status{Running: m.running, LastRun: m.lastRun, LastError: m.lastError, LastCount: m.lastCount, IntervalSeconds: int(m.interval().Seconds()), AIIntervalSeconds: int(m.aiInterval().Seconds()), AIConfigured: m.Analyze != nil, PrometheusConfigured: m.Prometheus.Endpoint != "", LastAIError: m.lastAIError}
+	if !m.lastAISuccess.IsZero() {
+		at := m.lastAISuccess
+		status.LastAISuccess = &at
+	}
+	return status
+}
+
+func (m *Manager) interval() time.Duration {
+	if m.Interval > 0 {
+		return m.Interval
+	}
+	return time.Minute
+}
+func (m *Manager) aiInterval() time.Duration {
+	if m.AIInterval > 0 {
+		return m.AIInterval
+	}
+	return 5 * time.Minute
+}
+
+func (m *Manager) Start(ctx context.Context) {
+	go func() {
+		_ = m.RunOnce(ctx, "scheduled")
+		ticker := time.NewTicker(m.interval())
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_ = m.RunOnce(ctx, "scheduled")
+			}
+		}
+	}()
+}
+
+func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
+	m.mu.Lock()
+	if m.running {
+		m.mu.Unlock()
+		return ErrBusy
+	}
+	m.running = true
+	if m.lastAI == nil {
+		m.lastAI = map[string]time.Time{}
+		m.lastStatus = map[string]string{}
+	}
+	m.mu.Unlock()
+	defer func() { m.mu.Lock(); m.running = false; m.mu.Unlock() }()
+	nodes := m.Store.Nodes()
+	if len(nodes) > 100 {
+		nodes = nodes[:100]
+	}
+	metrics := []collector.NodeMetrics{}
+	var metricErr error
+	if m.Prometheus.Endpoint != "" {
+		metricCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		metrics, metricErr = m.Prometheus.Snapshot(metricCtx)
+		cancel()
+	}
+	var firstErr error
+	count := 0
+	for _, node := range nodes {
+		if ctx.Err() != nil {
+			firstErr = ctx.Err()
+			break
+		}
+		var metric *collector.NodeMetrics
+		for i := range metrics {
+			if Matches(node, metrics[i]) {
+				metric = &metrics[i]
+				break
+			}
+		}
+		inspection := m.inspect(ctx, node, metric, metricErr, trigger)
+		if _, err := m.Store.SaveInspection(inspection); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if severity, alerts := monitoringAlert(inspection); severity != "" {
+			if _, err := m.Store.RecordMonitoringAlert(node.Host, severity, alerts); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+		count++
+	}
+	m.mu.Lock()
+	m.lastRun = time.Now().UTC()
+	m.lastCount = count
+	if firstErr != nil {
+		m.lastError = firstErr.Error()
+	} else if metricErr != nil {
+		m.lastError = metricErr.Error()
+	} else {
+		m.lastError = ""
+	}
+	m.mu.Unlock()
+	return firstErr
+}
+
+func (m *Manager) InspectNode(ctx context.Context, host string) (core.NodeInspection, error) {
+	var node *core.NodeStatus
+	for _, candidate := range m.Store.Nodes() {
+		if candidate.Host == host {
+			copy := candidate
+			node = &copy
+			break
+		}
+	}
+	if node == nil {
+		return core.NodeInspection{}, errors.New("node not found")
+	}
+	var metric *collector.NodeMetrics
+	var metricErr error
+	if m.Prometheus.Endpoint != "" {
+		metricCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		metrics, err := m.Prometheus.Snapshot(metricCtx)
+		cancel()
+		metricErr = err
+		for i := range metrics {
+			if Matches(*node, metrics[i]) {
+				metric = &metrics[i]
+				break
+			}
+		}
+	}
+	return m.Store.SaveInspection(m.inspect(ctx, *node, metric, metricErr, "manual"))
+}
+
+func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *collector.NodeMetrics, metricErr error, trigger string) core.NodeInspection {
+	now := time.Now().UTC()
+	evidence := m.Store.RecentNodeEvidence(node.Host, 12)
+	evidence = append(evidence, localSystemdEvidence(ctx, node.Host, now)...)
+	values := map[string]float64{}
+	localValues, localEvidence := localProcEvidence(node.Host, now)
+	for key, value := range localValues {
+		values[key] = value
+	}
+	evidence = append(evidence, localEvidence...)
+	if metric != nil {
+		for _, item := range []struct {
+			name string
+			ptr  *float64
+		}{{"up", metric.Up}, {"cpu_percent", metric.CPUPercent}, {"memory_percent", metric.MemoryPercent}, {"disk_percent", metric.DiskPercent}} {
+			if item.ptr != nil {
+				values[item.name] = *item.ptr
+				evidence = append(evidence, core.Evidence{Time: now, Source: "prometheus", Message: fmt.Sprintf("%s: %.1f", item.name, *item.ptr)})
+			}
+		}
+	}
+	status := "unknown"
+	if len(evidence) > 0 {
+		status = "normal"
+	}
+	otherIncident := false
+	for _, incident := range m.Store.List() {
+		if incident.Host == node.Host && incident.Status != "resolved" && incident.Key != node.Host+"|monitoring" {
+			otherIncident = true
+			break
+		}
+	}
+	if otherIncident {
+		status = "critical"
+	}
+	if up, ok := values["up"]; ok && up == 0 {
+		status = "critical"
+	}
+	for _, key := range []string{"cpu_percent", "memory_percent", "disk_percent"} {
+		if values[key] >= 90 && status != "critical" {
+			status = "warning"
+		}
+	}
+	summary := fmt.Sprintf("%s: 근거 %d건, 미해결 Incident %d건", node.Host, len(evidence), node.ActiveIncidents)
+	for _, item := range []struct{ key, label string }{{"cpu_percent", "CPU"}, {"memory_percent", "메모리"}, {"disk_percent", "디스크"}} {
+		if value, ok := values[item.key]; ok {
+			summary += fmt.Sprintf(", %s %.1f%%", item.label, value)
+		}
+	}
+	if load, ok := values["load_1m"]; ok {
+		summary += fmt.Sprintf(", 1분 부하 %.2f", load)
+	}
+	if metricErr != nil {
+		summary += ". Prometheus 조회 실패: " + metricErr.Error()
+	}
+	uncertainty := "관측된 근거만으로 장애 원인을 확정할 수 없습니다."
+	if len(evidence) == 0 {
+		uncertainty = "메트릭과 journal 근거가 없어 노드 상태를 판단할 수 없습니다."
+	}
+	v := core.NodeInspection{Host: node.Host, At: now, Status: status, Metrics: values, Evidence: evidence, Summary: summary, Analysis: summary, Trigger: trigger, Uncertainty: uncertainty}
+	if m.Analyze == nil || len(evidence) == 0 {
+		return v
+	}
+	m.mu.Lock()
+	if m.lastAI == nil {
+		m.lastAI = map[string]time.Time{}
+		m.lastStatus = map[string]string{}
+	}
+	lastAI := m.lastAI[node.Host]
+	lastStatus := m.lastStatus[node.Host]
+	shouldAnalyze := lastAI.IsZero() || now.Sub(lastAI) >= m.aiInterval() || lastStatus != status || trigger == "manual"
+	m.mu.Unlock()
+	if !shouldAnalyze {
+		previous := m.Store.Inspections(node.Host, 1)
+		if len(previous) > 0 && previous[0].AIUsed {
+			v.Analysis = previous[0].Analysis
+			v.AIUsed = true
+			v.AIAt = previous[0].AIAt
+			v.Model = previous[0].Model
+		}
+		return v
+	}
+	modelCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	analysis, err := m.Analyze(modelCtx, core.Incident{Host: node.Host, Status: status, Evidence: evidence})
+	if err != nil {
+		m.mu.Lock()
+		m.lastAIError = err.Error()
+		m.mu.Unlock()
+		v.Analysis = summary + ". AI 분석 실패: " + err.Error()
+		return v
+	}
+	v.Analysis = strings.TrimSpace(analysis)
+	v.AIUsed = v.Analysis != ""
+	if v.AIUsed {
+		v.Model = m.Model
+		v.AIAt = now
+		m.mu.Lock()
+		m.lastAI[node.Host] = now
+		m.lastStatus[node.Host] = status
+		m.lastAISuccess = now
+		m.lastAIError = ""
+		m.mu.Unlock()
+	}
+	return v
+}
+
+func monitoringAlert(v core.NodeInspection) (string, []core.Evidence) {
+	severity := ""
+	if up, ok := v.Metrics["up"]; ok && up == 0 {
+		severity = "critical"
+	}
+	for _, key := range []string{"cpu_percent", "memory_percent", "disk_percent"} {
+		if value, ok := v.Metrics[key]; ok && value >= 90 && severity == "" {
+			severity = "warning"
+		}
+	}
+	alerts := []core.Evidence{}
+	for _, evidence := range v.Evidence {
+		if evidence.Source == "systemd" {
+			severity = "critical"
+			alerts = append(alerts, evidence)
+		} else if (evidence.Source == "prometheus" || evidence.Source == "procfs") && severity != "" {
+			alerts = append(alerts, evidence)
+		}
+	}
+	return severity, alerts
+}
+
+func localSystemdEvidence(ctx context.Context, host string, now time.Time) []core.Evidence {
+	if !isLocalNode(host) {
+		return nil
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(checkCtx, "systemctl", "list-units", "--state=failed", "--all", "--no-legend", "--no-pager", "--plain").Output()
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(string(output), "\n")
+	result := []core.Evidence{}
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if len(line) > 300 {
+			line = line[:300]
+		}
+		result = append(result, core.Evidence{Time: now, Source: "systemd", Message: "실패한 유닛: " + line})
+		if len(result) >= 10 {
+			break
+		}
+	}
+	return result
+}
+
+func isLocalNode(host string) bool {
+	local, _ := os.Hostname()
+	alias := os.Getenv("INCIDENT_LOCAL_NODE_HOST")
+	return strings.EqualFold(host, local) || alias != "" && strings.EqualFold(host, alias)
+}
+
+func localProcEvidence(host string, now time.Time) (map[string]float64, []core.Evidence) {
+	values := map[string]float64{}
+	evidence := []core.Evidence{}
+	if !isLocalNode(host) {
+		return values, evidence
+	}
+	if data, err := os.ReadFile("/proc/meminfo"); err == nil {
+		var total, available float64
+		for _, line := range strings.Split(string(data), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) < 2 {
+				continue
+			}
+			value, _ := strconv.ParseFloat(fields[1], 64)
+			if fields[0] == "MemTotal:" {
+				total = value
+			}
+			if fields[0] == "MemAvailable:" {
+				available = value
+			}
+		}
+		if total > 0 {
+			pct := 100 * (1 - available/total)
+			values["memory_percent"] = pct
+			evidence = append(evidence, core.Evidence{Time: now, Source: "procfs", Message: fmt.Sprintf("로컬 메모리 사용률 %.1f%%", pct)})
+		}
+	}
+	if data, err := os.ReadFile("/proc/loadavg"); err == nil {
+		fields := strings.Fields(string(data))
+		if len(fields) > 0 {
+			if load, err := strconv.ParseFloat(fields[0], 64); err == nil {
+				values["load_1m"] = load
+				evidence = append(evidence, core.Evidence{Time: now, Source: "procfs", Message: fmt.Sprintf("로컬 1분 부하 %.2f", load)})
+			}
+		}
+	}
+	if data, err := os.ReadFile("/proc/uptime"); err == nil {
+		fields := strings.Fields(string(data))
+		if len(fields) > 0 {
+			if seconds, err := strconv.ParseFloat(fields[0], 64); err == nil {
+				values["uptime_seconds"] = seconds
+				evidence = append(evidence, core.Evidence{Time: now, Source: "procfs", Message: fmt.Sprintf("로컬 가동 시간 %.0f초", seconds)})
+			}
+		}
+	}
+	return values, evidence
+}
+
+func Matches(node core.NodeStatus, metric collector.NodeMetrics) bool {
+	instance := metric.Instance
+	if host, _, err := net.SplitHostPort(instance); err == nil {
+		instance = host
+	}
+	return strings.EqualFold(instance, node.Host) || node.Address != "" && strings.EqualFold(instance, node.Address)
+}
