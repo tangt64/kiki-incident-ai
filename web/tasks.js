@@ -12,8 +12,9 @@ function appendTaskLink(box, task) {
   const kind=document.createElement('select');kind.id='tasks-kind';kind.setAttribute('aria-label','작업 종류');kind.innerHTML='<option value="">모든 작업 종류</option><option value="repair">복구 작업</option><option value="inspection">읽기 전용 조사안</option><option value="demo">데모 미리보기</option>';element('tasks-search').parentElement.before(kind);
   const pages=document.createElement('div');pages.className='task-actions';for(const [id,label] of [['tasks-previous','이전 50개'],['tasks-next','다음 50개']]){const b=document.createElement('button');b.id=id;b.type='button';b.textContent=label;pages.append(b)}element('tasks-list').after(pages);
   const engineName = engine => ({ ansible: 'Ansible Playbook', shell: 'Shell script', opentofu: 'OpenTofu' })[engine] || engine;
+  const executionCaption=task=>(task.runs||[]).some(run=>run.mode==='execute'&&run.runbook==='generated-service-restart')?'해당 런북을 오토파일럿이 자동 실행한 결과입니다.\n\n':task.kind==='inspection'&&task.runs?.length?'해당 작업의 SSH 읽기 전용 조사 결과입니다.\n\n':'';
   const stateName = state => ({ pending: '대기·진행', completed: '실행 성공', failed: '실행 실패' })[state];
-  const outcomeName = task => ({ready:'실행 전',checking:'사전 점검 중',executing:'원격 실행 중',verifying:'복구 확인 중',executed:'실행 성공 · 복구 확인 필요',recovered:'복구 확인 완료',verification_failed:'실행 성공 · 복구 확인 실패',interrupted:'중단 · 노드 확인 필요',failed:'실행 실패'})[task.outcome] || stateName(task.status);
+  const outcomeName = task => ({inspected:'조사 완료 · 복구 판정 별도',ready:'실행 전',checking:'사전 점검 중',executing:'원격 실행 중',verifying:'복구 확인 중',executed:'실행 성공 · 복구 확인 필요',recovered:'복구 확인 완료',verification_failed:'실행 성공 · 복구 확인 실패',interrupted:'중단 · 노드 확인 필요',failed:'실행 실패'})[task.outcome] || stateName(task.status);
   const kindName = task => ({repair:'복구 작업',inspection:'읽기 전용 조사안',demo:'데모 미리보기'})[task.kind] || '작업';
   let tasks = [], state = 'pending', selectedID = '', busy = false;
   let offset=0,total=0,stored=0,counts={},detailLoadedID='';
@@ -35,12 +36,12 @@ function appendTaskLink(box, task) {
     element('task-engineer').title = '승인은 현재 인증된 사용자로 기록됩니다.';
     const disabled = busy || detailLoadedID!==task.id || ['checking','executing','verifying','interrupted'].includes(task.activity) || task.status !== 'pending' || !task.executable || !!task.block_reason;
     element('task-check').disabled = disabled;
-    element('task-run').disabled = disabled;
-    element('task-verify').hidden = task.status !== 'completed' || task.incident_status === 'resolved';
+    element('task-run').disabled = task.inspectable ? busy : disabled; element('task-run').textContent=task.kind==='inspection'?'SSH 조사 실행':'선택 작업 실행'; element('task-check').hidden=task.kind==='inspection';
+    element('task-verify').hidden = task.kind==='inspection'||task.status !== 'completed' || task.incident_status === 'resolved';
     element('task-verify').disabled = busy;
     element('task-retry').hidden=task.incident_status==='resolved'||!(task.status==='failed'||task.verification&&!task.verification.recovered);
     element('task-retry').disabled=busy;
-    if(task.code)element('task-output').textContent = task.runs?.map(run => `${run.mode === 'execute' ? '실행' : '점검'} · ${new Date(run.at).toLocaleString('ko-KR')} · 종료 코드 ${run.exit_code}\n${run.output}`).join('\n\n') || '아직 실행 기록이 없습니다.';
+    if(task.code)element('task-output').textContent = executionCaption(task)+(task.runs?.map(run => `${run.mode === 'execute' ? '실행' : '점검'} · ${new Date(run.at).toLocaleString('ko-KR')} · 종료 코드 ${run.exit_code}\n${run.output}`).join('\n\n') || '아직 실행 기록이 없습니다.');
     render();
   }
 
@@ -114,6 +115,7 @@ function appendTaskLink(box, task) {
       return result;
     };
     try {
+      if(task.kind==='inspection'){await request('inspect');transcript+='SSH 조사 결과가 저장됐습니다. 상태 변경이 필요한 경우 장애 재분석 후 복구안을 생성하세요.';return}
       if (mode === 'execute') await request('approve');
       await request('check');
       if (mode === 'execute') await request('execute');
@@ -150,18 +152,18 @@ function appendTaskLink(box, task) {
     if(!changedRender('task-progress',[task.id,task.events,task.verification,task.status]))return;const list=element('task-progress');list.replaceChildren();
     for(const event of (task.events||[]).slice(-12)) {const item=document.createElement('li');item.textContent=`${new Date(event.at).toLocaleTimeString('ko-KR')} · ${event.message}`;list.append(item)}
     const v=task.verification;
-    element('task-verification').textContent=v?`${v.recovered?'✓ 복구 검증 완료':'⚠ 복구 미확인'} · ${v.state||'상태 확인 실패'} · ${new Date(v.at).toLocaleString('ko-KR')}\n${v.details}`:task.status==='completed'?'이전 실행 기록입니다. 실제 복구 확인 버튼으로 원격 상태를 검증하세요.':'실행 성공 후 서비스 상태를 두 번 확인하고 최근 journal을 수집합니다.';
+    element('task-verification').textContent=v?`${v.recovered?'✓ 복구 검증 완료':'⚠ 복구 미확인'} · ${v.state||'상태 확인 실패'} · ${new Date(v.at).toLocaleString('ko-KR')}\n${v.details}`:task.status==='completed'?'이전 실행 기록입니다. 실제 복구 확인 버튼으로 원격 상태를 검증하세요.':task.kind==='inspection'?'SSH로 고정된 읽기 전용 검사 명령을 실행하고 결과를 기록합니다. 조사 실행은 복구 완료를 뜻하지 않습니다.':'실행 성공 후 서비스 상태를 두 번 확인하고 최근 journal을 수집합니다.';
   }
   async function loadContext(id) {
     try {
       const full=detailLoadedID!==id;
       const result=await call(`/api/tasks/${encodeURIComponent(id)}${full?'':'?view=summary'}`);if(selectedID!==id)return;
-      if(full){detailLoadedID=id;element('task-code').textContent=result.task.code;const index=tasks.findIndex(t=>t.id===id);if(index>=0)tasks[index]=result.task;element('task-output').textContent=result.task.runs?.map(run=>`${run.mode==='execute'?'실행':'점검'} · 종료 코드 ${run.exit_code}\n${run.output}`).join('\n\n')||'아직 실행 기록이 없습니다.';}
+      if(full){detailLoadedID=id;element('task-code').textContent=result.task.code;const index=tasks.findIndex(t=>t.id===id);if(index>=0)tasks[index]=result.task;element('task-output').textContent=executionCaption(result.task)+(result.task.runs?.map(run=>`${run.mode==='execute'?'실행':'점검'} · 종료 코드 ${run.exit_code}\n${run.output}`).join('\n\n')||'아직 실행 기록이 없습니다.');}
       const t=result.task,disabled=busy||['checking','executing','verifying','interrupted'].includes(t.activity)||t.status!=='pending'||!t.executable||!!t.block_reason;
       const local=tasks.find(task=>task.id===id);if(local&&local.outcome!==t.outcome){local.outcome=t.outcome;local.activity=t.activity;local.status=t.status;local.block_reason=t.block_reason;render();}
-      element('task-check').disabled=disabled;element('task-run').disabled=disabled;
+      element('task-check').disabled=disabled;element('task-check').hidden=t.kind==='inspection';element('task-run').disabled=t.inspectable?busy:disabled;element('task-run').textContent=t.kind==='inspection'?'SSH 조사 실행':'선택 작업 실행';
       element('task-condition').textContent=t.block_reason||`${kindName(t)} · ${outcomeName(t)}${t.approved_by?' · 승인 '+t.approved_by:''}`;
-      element('task-verify').hidden=t.status!=='completed'||t.incident_status==='resolved';
+      element('task-verify').hidden=t.kind==='inspection'||t.status!=='completed'||t.incident_status==='resolved';
       element('task-meta').textContent=`${kindName(result.task)} · ${result.task.host} · ${result.task.unit} · ${outcomeName(result.task)}`;
       renderProgress(result.task);
       const i=result.incident;if(!changedRender('task-context',[id,i,result.messages,result.task.parent_task_id]))return;const box=element('task-context');box.replaceChildren();

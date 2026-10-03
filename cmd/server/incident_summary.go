@@ -12,6 +12,7 @@ type incidentSummary struct {
 	core.Incident
 	EvidenceCount  int      `json:"evidence_count"`
 	EvidenceLevels []string `json:"evidence_levels"`
+	AnalysisFresh  bool     `json:"analysis_fresh"`
 	SummaryOnly    bool     `json:"summary_only"`
 	LiveDemo       bool     `json:"live_demo"`
 }
@@ -28,6 +29,7 @@ func previewText(s string, limit int) string {
 }
 func summarizeIncident(v core.Incident) incidentSummary {
 	result := incidentSummary{Incident: v, EvidenceCount: len(v.Evidence) + v.ArchivedEvidenceCount, SummaryOnly: true, LiveDemo: v.EvidenceLiveDemo}
+	result.AnalysisFresh = analysisFresh(v)
 	result.EvidenceArchives = nil
 	levels := map[string]bool{}
 	for _, level := range v.ArchivedEvidenceLevels {

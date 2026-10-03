@@ -527,7 +527,22 @@ func main() {
 		respond(w, 200, map[string]any{"target_id": target.ID, "events": n, "incidents_created": created})
 	})
 	mux.HandleFunc("POST /api/incidents/{id}/diagnose", func(w http.ResponseWriter, r *http.Request) {
-		v, err := s.Diagnose(r.PathValue("id"))
+		id := r.PathValue("id")
+		if _, exists := s.Get(id); !exists {
+			http.Error(w, "incident not found", 404)
+			return
+		}
+		release, ok := lockDiagnosis(id)
+		if !ok {
+			http.Error(w, "이 장애의 분석이 진행 중입니다", 409)
+			return
+		}
+		defer release()
+		if current, ok := s.Get(id); ok && analysisFresh(current) {
+			respond(w, 200, current)
+			return
+		}
+		v, err := s.Diagnose(id)
 		if err != nil {
 			fail(w, err)
 			return
@@ -593,12 +608,24 @@ func main() {
 	})
 	mux.HandleFunc("POST /api/incidents/{id}/feedback", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Engineer   string `json:"engineer"`
-			Resolution string `json:"resolution"`
-			Verified   bool   `json:"verified"`
+			Engineer           string `json:"engineer"`
+			Resolution         string `json:"resolution"`
+			Verified           bool   `json:"verified"`
+			ManualConfirmation bool   `json:"manual_confirmation"`
 		}
 		if !decode(w, r, &req) {
 			return
+		}
+		if req.Verified {
+			v, ok := s.Get(r.PathValue("id"))
+			if !ok {
+				http.Error(w, "incident not found", 404)
+				return
+			}
+			if v.VerifiedAt == nil && !req.ManualConfirmation {
+				http.Error(w, "복구 검증을 완료하거나 현장 검증 확인을 체크하세요. 과정만 기록하려면 처리 과정 저장을 사용하세요", 409)
+				return
+			}
 		}
 		if err := s.Learn(r.PathValue("id"), req.Engineer, req.Resolution, req.Verified); err != nil {
 			fail(w, err)

@@ -12,8 +12,9 @@ import (
 )
 
 type taskView struct {
-	Kind    string `json:"kind"`
-	Outcome string `json:"outcome"`
+	Inspectable bool   `json:"inspectable"`
+	Kind        string `json:"kind"`
+	Outcome     string `json:"outcome"`
 	core.GeneratedTask
 	Status         string            `json:"status"`
 	IncidentStatus string            `json:"incident_status"`
@@ -45,7 +46,7 @@ func (s *runbookService) taskView(task core.GeneratedTask) (v taskView) {
 	for _, run := range task.Runs {
 		if (run.Runbook == "generated-"+task.Engine+"-"+task.Unit || task.Engine == "ansible" && run.Runbook == autoRepairRunbookID) && run.Fingerprint == task.Fingerprint {
 			v.Runs = append(v.Runs, run)
-			if run.Mode == "execute" {
+			if run.Mode == "execute" || run.Mode == "inspect" && !task.Executable {
 				v.Status = "failed"
 				if run.ExitCode == 0 {
 					v.Status = "completed"
@@ -61,6 +62,7 @@ func (s *runbookService) taskView(task core.GeneratedTask) (v taskView) {
 		return v
 	}
 	if !task.Executable {
+		v.Inspectable = s.inspectionEligible(task, incident) == nil
 		v.BlockReason = task.Reason
 		return v
 	}
@@ -84,6 +86,7 @@ func (s *runbookService) taskView(task core.GeneratedTask) (v taskView) {
 
 func (s *runbookService) registerGeneratedTasks(mux *http.ServeMux, root string) {
 	s.registerTaskWorkflow(mux, root)
+	s.registerTaskInspection(mux)
 	mux.HandleFunc("POST /api/incidents/{id}/tasks", func(w http.ResponseWriter, r *http.Request) {
 		incident, ok := s.store.Get(r.PathValue("id"))
 		if !ok {
@@ -115,7 +118,7 @@ func (s *runbookService) registerGeneratedTasks(mux *http.ServeMux, root string)
 				http.Error(w, "조사 코드가 없습니다", 400)
 				return
 			}
-			plan = incidentEnginePlan{Engine: input.Engine, Host: incident.Host, Unit: incident.Unit, Code: code, Fingerprint: playbookFingerprint([]byte(code), []byte(incident.ID)), Reason: "읽기 전용 조사안입니다. 원격 실행 경로는 지원하지 않습니다"}
+			plan = incidentEnginePlan{Engine: input.Engine, Host: incident.Host, Unit: incident.Unit, Code: code, Fingerprint: playbookFingerprint([]byte(code), []byte(incident.ID)), Reason: "읽기 전용 조사 코드입니다. 생성 작업의 SSH 조사 실행으로 상태·로그를 수집할 수 있습니다. 복구 변경은 수행하지 않습니다"}
 		}
 		task, err := s.saveTask(incident, plan)
 		if err != nil {
