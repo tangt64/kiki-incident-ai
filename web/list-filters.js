@@ -23,7 +23,7 @@ function appendResponseDecision(card,item){
  const reason=document.createElement('p');reason.textContent=d.reason;
  const runbook=document.createElement('p');runbook.textContent='런북: '+(d.need==='pending'?'장애 분석 후 생성 가능 여부 판단':({repair:'복구 런북 구성 필요',inspect:'읽기 전용 조사 절차 우선',none:'복구 런북 불필요',preview:'모의 대응안 미리보기'}[d.runbook]||'추가 검토 필요'));
  const execution=document.createElement('p');execution.textContent='실행: '+(d.need==='required'?'검증된 절차·SSH 접속·담당자 승인·실행 전 점검을 충족한 뒤 가능':d.need==='unnecessary'?'실제 복구 명령 실행 불필요':'복구 실행 판단 보류');
- const next=document.createElement('p');next.textContent='다음 단계: '+(d.next_action||'장애 분석').replace(/Incident 진단|현재 서비스 상태 재진단/g,'장애 분석');
+ const next=document.createElement('p');next.textContent='다음 단계: '+(d.need==='investigate'&&item.status!=='resolved'?'사용자 수동 검증 필요 · ':'')+(d.next_action||'장애 분석').replace(/Incident 진단|현재 서비스 상태 재진단/g,'장애 분석');
  const source=document.createElement('small');source.textContent=(d.source==='ssh-systemd'?'SSH 서비스 상태 확인':d.source==='ssh-podman'?'SSH Podman 상태 확인':'규칙·처리 상태 기준')+(d.service_state?' · '+d.service_state:'')+(d.checked_at&&!d.checked_at.startsWith('0001-')?' · '+new Date(d.checked_at).toLocaleString('ko-KR'):'');
  const availability=document.createElement('p');availability.className='runbook-availability';
  if(d.need==='pending')availability.textContent='생성 보류: 먼저 장애 분석을 실행하면 조사·복구 절차의 생성 가능 여부를 확인합니다.';
