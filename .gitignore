@@ -25,6 +25,7 @@
 /scripts/deploy-*.sh
 /scripts/*-e2e.py
 /scripts/*-readonly.py
+/scripts/repair-node*
 /scripts/node-install-probe.py
 /scripts/api-size-audit.py
 /docs/terminal-lab-deployment.md
