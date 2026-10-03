@@ -106,7 +106,7 @@ func (c *conversationCoordinator) prepareIncident(ctx context.Context, p automat
 		return
 	}
 	plan, err := remediationFor(i, c.runbooks)
-	if err != nil || plan.Kind != "service-restart-review" {
+	if err != nil || (plan.Kind != "service-restart-review" && plan.Kind != "container-start-review") {
 		c.say(round, "auditor", i.Host, i.ID, "지원하는 자율 복구 절차가 없습니다. 생성 작업에서 조사·처리 범위를 확인하세요.")
 		return
 	}

@@ -188,6 +188,7 @@ func main() {
 	conversation.monitorStatus = func() any { return monitor.Status() }
 	registerAgentFeed(mux, s, conversation.monitorStatus)
 	conversation.autopilot = &autopilotRuntime{}
+	agentDefinitions.workStatus = conversation.nodeWork
 	registerAutopilot(mux, token, s, automation, conversation.autopilot, activities, runbooks.execution, conversation)
 	monitor.AfterRun = conversation.round
 	registerAgentQuestionRoute(mux, s, llm, activities)
