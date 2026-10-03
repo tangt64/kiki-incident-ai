@@ -5,9 +5,11 @@ function watchState(item,status,now=Date.now()){
  return !Number.isFinite(at)||now-at>limit?'stale':(['normal','warning','critical'].includes(item.status)?item.status:'unknown');
 }
 function watchMetric(value){return typeof value==='number'&&Number.isFinite(value)&&value>=0?Math.min(100,value):null;}
+function watchSummary(text){return String(text||'').split('\n').map(line=>line.replace(/^\s*(?:[-*]|\d+\.)\s+/,'').replace(/\*\*|`|^#+\s*/g,'').trim()).filter(line=>line&&!/^(관측 사실|원인 추정|권장 조치)[:：]?$/.test(line)).slice(0,2).join(' ');}
 function watchElement(tag,cls,text){const el=document.createElement(tag);el.className=cls;if(text!==undefined)el.textContent=text;return el;}
 function initWatchPanel(){
  const view=document.getElementById('view-agent');if(!view||document.getElementById('watch-overview'))return;
+ const heading=view.querySelector('.section-heading h2');if(heading?.firstChild?.nodeType===3)heading.firstChild.textContent='감시 현황 ';
  const overview=watchElement('div','watch-overview');overview.id='watch-overview';overview.setAttribute('aria-label','현재 감시 요약');
  for(const [id,label] of [['state','감시 상태'],['nodes','최근 노드 상태'],['llm','AI 분석'],['cycle','점검 주기']]){
   const stat=watchElement('div','watch-stat');stat.append(watchElement('span','watch-stat-label',label));const value=watchElement('strong','watch-stat-value','확인 중');value.id='watch-'+id;stat.append(value);overview.append(stat);
@@ -49,7 +51,7 @@ function renderWatchInspections(latest,status){
    const value=watchMetric(item.metrics?.[key]),metric=watchElement('div','watch-metric');metric.append(watchElement('span','',name),watchElement('strong','',value===null?'—':value.toFixed(1)+'%'));
    const bar=watchElement('span','watch-meter');bar.setAttribute('aria-hidden','true');bar.style.setProperty('--level',(value||0)+'%');if(value!==null&&value>=85)bar.classList.add('high');metric.append(bar);metrics.append(metric);
   }card.append(metrics);
-  const summary=watchElement('p','analysis watch-analysis',item.analysis||'수집된 서비스 상태와 지표를 기준으로 점검했습니다.');card.append(summary);
+  const summary=watchElement('p','analysis watch-analysis',watchSummary(item.analysis)||'수집된 서비스 상태와 지표를 기준으로 점검했습니다.');card.append(summary);
   const details=watchElement('details','watch-evidence'),caption=watchElement('summary','','분석 · 근거 '+(item.evidence||[]).length+'건');details.append(caption);
   details.append(watchElement('p','',item.analysis||'AI 분석 결과가 없습니다. 아래 수집 근거를 확인하세요.'));
   const uncertainty=inspectionUncertainty(item);if(uncertainty)details.append(watchElement('small','',uncertainty));
