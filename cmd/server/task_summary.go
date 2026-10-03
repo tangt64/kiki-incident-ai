@@ -21,6 +21,13 @@ func decorateTaskView(v *taskView) {
 	}
 	if v.Status == "completed" {
 		v.Outcome = "executed"
+		if v.Kind == "inspection" {
+			for _, run := range v.Runs {
+				if run.Mode == "inspect" {
+					v.Outcome = "inspected"
+				}
+			}
+		}
 	}
 	if v.Verification != nil {
 		if v.Verification.Recovered {
@@ -61,7 +68,7 @@ func (s *runbookService) listTaskSummaries(w http.ResponseWriter, r *http.Reques
 			}
 		}
 		for _, run := range t.Runs {
-			if run.Mode == "execute" {
+			if run.Mode == "execute" || run.Mode == "inspect" && !t.Executable {
 				v.Status = "failed"
 				if run.ExitCode == 0 {
 					v.Status = "completed"

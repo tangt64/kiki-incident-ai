@@ -87,6 +87,10 @@ type Incident struct {
 	FirstSeen               time.Time            `json:"first_seen"`
 	LastSeen                time.Time            `json:"last_seen"`
 	Evidence                []Evidence           `json:"evidence"`
+	AnalysisEvidenceCount   int                  `json:"analysis_evidence_count,omitempty"`
+	AnalysisAt              time.Time            `json:"analysis_at,omitempty"`
+	AnalysisEvidenceAt      time.Time            `json:"analysis_evidence_at,omitempty"`
+	AnalysisRunAt           time.Time            `json:"analysis_run_at,omitempty"`
 	Diagnosis               string               `json:"diagnosis,omitempty"`
 	DiagnosisSource         string               `json:"diagnosis_source,omitempty"`
 	ResponseDecision        *ResponseDecision    `json:"response_decision,omitempty"`
@@ -842,6 +846,13 @@ func (s *Store) Diagnose(id string) (Incident, error) {
 			v.ActionProposal = "관련 서비스 상태와 최근 journal을 읽기 전용으로 확인"
 		}
 		v.DiagnosisSource = "rules"
+		v.AnalysisEvidenceCount = len(v.Evidence) + v.ArchivedEvidenceCount
+		v.AnalysisAt = time.Now().UTC()
+		v.AnalysisEvidenceAt = v.LastSeen
+		v.AnalysisRunAt = time.Time{}
+		if len(v.RunbookRuns) > 0 {
+			v.AnalysisRunAt = v.RunbookRuns[len(v.RunbookRuns)-1].At
+		}
 		if v.Status != "approved" {
 			v.Status = "analyzed"
 		}
