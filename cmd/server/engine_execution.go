@@ -44,7 +44,7 @@ func (s *runbookService) incidentEnginePlan(incident core.Incident, engine strin
 	if err != nil {
 		return incidentEnginePlan{}, err
 	}
-	if remediation.Kind != "training-reset-failed" && remediation.Kind != "service-restart-review" && remediation.Kind != "container-start-review" {
+	if remediation.Kind != "training-reset-failed" && remediation.Kind != "service-restart-review" && remediation.Kind != "container-start-review" && remediation.Kind != "managed-duplicate-retire" {
 		return incidentEnginePlan{}, errors.New("이 장애에는 검증 가능한 실행 절차가 없습니다")
 	}
 	if incident.Demo || strings.HasPrefix(incident.Host, "demo-") {

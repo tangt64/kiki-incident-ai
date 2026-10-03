@@ -9,6 +9,9 @@ import (
 )
 
 func (c *conversationCoordinator) prepareResourceReview(i core.Incident, checks []core.NodeInspection) {
+	if managedDuplicateIncident(i) {
+		return
+	}
 	for _, check := range checks {
 		if check.Host != i.Host || time.Since(check.At) > 3*time.Minute || check.Metrics["cpu_percent"] < 90 {
 			continue

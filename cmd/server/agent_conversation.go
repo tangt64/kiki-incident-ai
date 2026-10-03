@@ -63,13 +63,20 @@ func (c *conversationCoordinator) audit(incident core.Incident, plan remediation
 	if incident.Demo || strings.HasPrefix(incident.Host, "demo-") {
 		return fmt.Errorf("모의 Incident는 원격 실행 대상이 아닙니다")
 	}
-	if plan.Kind != "service-restart-review" || plan.RepairPlaybook == "" {
+	managed := plan.Kind == "managed-duplicate-retire" && managedDuplicateIncident(incident)
+	if managed && !c.runbooks.extendedEnabled() {
+		return fmt.Errorf("systemd 외 장애 처리가 꺼져 있습니다")
+	}
+	if (plan.Kind != "service-restart-review" && !managed) || plan.RepairPlaybook == "" {
 		return fmt.Errorf("서비스 실패 복구 Playbook이 없습니다")
 	}
-	if missingKeyPath(incident) != "" {
+	if !managed && missingKeyPath(incident) != "" {
 		return fmt.Errorf("필수 키 파일 누락: 먼저 파일을 복구해야 합니다")
 	}
 	for _, evidence := range incident.Evidence {
+		if managed {
+			break
+		}
 		lower := strings.ToLower(evidence.Message)
 		for _, blocker := range []string{"no such file", "permission denied", "configuration error", "syntax error", "dependency failed"} {
 			if strings.Contains(lower, blocker) {
@@ -116,8 +123,11 @@ registered:
 	if policyConfig.Mode == "autonomous" && (!policyConfig.policyAuthorized() || incident.AutopilotPolicyVersion != policyConfig.PolicyVersion) {
 		return fmt.Errorf("현재 관리자 정책에 연결된 자율 복구 승인이 필요합니다")
 	}
-	if policyConfig.Mode == "autonomous" && (incident.ResponseDecision == nil || incident.ResponseDecision.Source != "ssh-systemd" || incident.ResponseDecision.Need != "required" || incident.ResponseDecision.ServiceState != "failed") {
+	if policyConfig.Mode == "autonomous" && !managed && (incident.ResponseDecision == nil || incident.ResponseDecision.Source != "ssh-systemd" || incident.ResponseDecision.Need != "required" || incident.ResponseDecision.ServiceState != "failed") {
 		return fmt.Errorf("SSH로 확인한 현재 서비스 failed 근거가 필요합니다")
+	}
+	if managed && (time.Since(incident.ResponseDecision.CheckedAt) > 3*time.Minute || incident.ResponseDecision.ServiceState != "restart-loop") {
+		return fmt.Errorf("최신 SSH 중복 재시작 루프 근거가 필요합니다")
 	}
 	inventory, err := c.runbooks.inventoryFor(incident)
 	if err != nil {
@@ -187,7 +197,11 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 	}
 	if prioritizeRepair || !c.discuss(ctx, roundID, inspections, candidate, plan, auditErr) {
 		say("observer", "", "", observerText)
-		say("proposer", candidate.Host, candidate.ID, fmt.Sprintf("검사 에이전트의 장애 판단에 동의합니다. %s의 %s에 사전 점검·재시작·active 검증 Playbook을 제안합니다. %s", candidate.Host, candidate.Unit, plan.RepairReason))
+		proposal := fmt.Sprintf("검사 에이전트의 장애 판단에 동의합니다. %s의 %s에 사전 점검·재시작·active 검증 Playbook을 제안합니다. %s", candidate.Host, candidate.Unit, plan.RepairReason)
+		if plan.Kind == "managed-duplicate-retire" {
+			proposal = candidate.Host + "의 중복 모니터링 재시작 루프 정리를 제안합니다. " + plan.RepairReason
+		}
+		say("proposer", candidate.Host, candidate.ID, proposal)
 		if auditErr != nil {
 			say("auditor", candidate.Host, candidate.ID, "조치 에이전트의 절차 제안은 검토할 수 있지만, 지금 자동 실행하는 데는 반대합니다. 이유: "+auditErr.Error())
 		} else {
@@ -232,7 +246,7 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 		return
 	}
 	if c.autopilot != nil {
-		c.autopilot.stage(candidate.Host, candidate.Unit, candidate.ID, "복구 실행·서비스 검증")
+		c.autopilot.stage(candidate.Host, candidate.Unit, candidate.ID, "복구 실행·대상 검증")
 	}
 	run, err := c.runbooks.runWithPlaybookPolicy(ctx, current, "execute", []byte(plan.RepairPlaybook), autoRepairRunbookID, fingerprint, policy)
 	if err != nil {
@@ -241,6 +255,10 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 	}
 	if run.ExitCode != 0 {
 		say("auditor", candidate.Host, candidate.ID, fmt.Sprintf("자동 실행 종료 코드 %d. 원격 상태를 확인해야 합니다.", run.ExitCode))
+		return
+	}
+	if plan.Kind == "managed-duplicate-retire" {
+		c.sayWithSource(roundID, "auditor", candidate.Host, candidate.ID, "중복 컨테이너 정지·재시작 해제와 정상 대체 스택 검증을 통과했습니다. CPU 정상화와 장애 완료는 후속 두 감시 주기에서 확인합니다.", "verification", "")
 		return
 	}
 	if c.automation.get().policyAuthorized() {
