@@ -1,5 +1,9 @@
 # 감시 근거와 복구 대상 연결
 
+## 중복 모니터링 컨테이너 정리
+
+설치 도구는 `kiki.managed=node-bootstrap`으로 관리하는 기존 Prometheus·Loki 구성을 재사용합니다. 이때 `com.docker.compose.project=kiki-observability`인 동일 종류의 중복 컨테이너만 정지하고 재시작 정책을 `no`로 변경합니다. 먼저 정지하여 빠르게 종료되는 컨테이너의 런타임 설정 변경 충돌을 피합니다. 다른 프로젝트와 다른 종류의 스택은 유지하며 컨테이너·볼륨을 삭제하지 않습니다. 정리 실패 시 성공으로 표시하지 않고 기존 수집 설정을 복원합니다.
+
 ## 실패 서비스
 
 현재 SSH `systemctl list-units --type=service --state=failed`에서 확인한 서비스는 `host|unit.service` 키의 개별 Incident로 저장합니다. journal에서 같은 서비스에 발생한 이벤트와 동일한 장애로 묶습니다. CPU·메모리·디스크 메트릭 경고는 기존 `host|monitoring` 키로 분리합니다. 한 노드의 서로 다른 서비스 실패를 서비스명이 없는 집계 장애로만 저장하지 않습니다.

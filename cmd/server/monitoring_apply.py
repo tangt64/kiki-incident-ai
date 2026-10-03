@@ -52,8 +52,12 @@ if use_bootstrap:
             service = labels(container or {}).get('com.docker.compose.service')
             desired = ['prometheus', 'node-exporter'] if stack == 'prometheus' else ['loki', 'alloy'] if stack == 'loki' else ['prometheus', 'node-exporter', 'loki', 'alloy']
             if container and labels(container).get('com.docker.compose.project') == 'kiki-observability' and service in desired:
+                # Stopping alone leaves an old restart policy armed for the next reboot.
+                # Preserve the container and its data, but retire the duplicate permanently.
+                # Stop first: updating a container that exits every second can race crun.
                 command('podman', 'stop', name)
-                changes.append('도구가 생성한 중복 컨테이너 정지: ' + name)
+                command('podman', 'update', '--restart=no', name)
+                changes.append('도구가 생성한 중복 컨테이너 자동 재시작 해제·정지: ' + name)
         if stack != 'loki':
             command('podman', 'restart', 'kiki-prometheus')
             changes.append('기존 관리형 Prometheus 재사용 · 검증된 수집/알림 규칙 적용')
