@@ -20,13 +20,24 @@ var ErrBusy = errors.New("node inspection already running")
 
 type AnalyzeFunc func(context.Context, core.Incident) (string, error)
 
+type NodeObservation struct {
+	Metrics      map[string]float64
+	Evidence     []core.Evidence
+	SystemdKnown bool
+	Errors       []string
+}
+
 type Manager struct {
-	Store      *core.Store
-	Prometheus collector.Prometheus
-	Analyze    AnalyzeFunc
-	Model      string
-	Interval   time.Duration
-	AIInterval time.Duration
+	Store             *core.Store
+	Prometheus        collector.Prometheus
+	Analyze           AnalyzeFunc
+	AnalyzeConfigured func() bool
+	ModelName         func() string
+	Model             string
+	Interval          time.Duration
+	AIInterval        time.Duration
+	AfterRun          func(context.Context, string, []core.NodeInspection)
+	ObserveNode       func(context.Context, core.NodeStatus) NodeObservation
 
 	mu            sync.Mutex
 	running       bool
@@ -55,7 +66,11 @@ type Status struct {
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	status := Status{Running: m.running, LastRun: m.lastRun, LastError: m.lastError, LastCount: m.lastCount, IntervalSeconds: int(m.interval().Seconds()), AIIntervalSeconds: int(m.aiInterval().Seconds()), AIConfigured: m.Analyze != nil, PrometheusConfigured: m.Prometheus.Endpoint != "", LastAIError: m.lastAIError}
+	configured := m.Analyze != nil
+	if m.AnalyzeConfigured != nil {
+		configured = m.AnalyzeConfigured()
+	}
+	status := Status{Running: m.running, LastRun: m.lastRun, LastError: m.lastError, LastCount: m.lastCount, IntervalSeconds: int(m.interval().Seconds()), AIIntervalSeconds: int(m.aiInterval().Seconds()), AIConfigured: configured, PrometheusConfigured: m.Prometheus.Endpoint != "" || m.ObserveNode != nil, LastAIError: m.lastAIError}
 	if !m.lastAISuccess.IsZero() {
 		at := m.lastAISuccess
 		status.LastAISuccess = &at
@@ -118,6 +133,7 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 	}
 	var firstErr error
 	count := 0
+	roundInspections := make([]core.NodeInspection, 0, len(nodes))
 	for _, node := range nodes {
 		if ctx.Err() != nil {
 			firstErr = ctx.Err()
@@ -137,6 +153,7 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 			}
 			continue
 		}
+		roundInspections = append(roundInspections, inspection)
 		if severity, alerts := monitoringAlert(inspection); severity != "" {
 			if _, err := m.Store.RecordMonitoringAlert(node.Host, severity, alerts); err != nil && firstErr == nil {
 				firstErr = err
@@ -155,6 +172,20 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 		m.lastError = ""
 	}
 	m.mu.Unlock()
+	if _, err := m.Store.Correlate(); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	if m.AfterRun != nil {
+		m.AfterRun(ctx, trigger, roundInspections)
+	}
+	if err := m.Store.ApplyEventRetention(); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	if firstErr != nil {
+		m.mu.Lock()
+		m.lastError = firstErr.Error()
+		m.mu.Unlock()
+	}
 	return firstErr
 }
 
@@ -208,8 +239,16 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 			}
 		}
 	}
+	observation := NodeObservation{}
+	if m.ObserveNode != nil && node.Registered && node.Address != "" {
+		observation = m.ObserveNode(ctx, node)
+		for key, value := range observation.Metrics {
+			values[key] = value
+		}
+		evidence = append(evidence, observation.Evidence...)
+	}
 	status := "unknown"
-	if len(evidence) > 0 {
+	if len(values) > 0 || observation.SystemdKnown {
 		status = "normal"
 	}
 	otherIncident := false
@@ -219,8 +258,10 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 			break
 		}
 	}
-	if otherIncident {
-		status = "critical"
+	for _, item := range evidence {
+		if item.Source == "systemd" && now.Sub(item.Time) < 3*time.Minute {
+			status = "critical"
+		}
 	}
 	if up, ok := values["up"]; ok && up == 0 {
 		status = "critical"
@@ -242,12 +283,25 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 	if metricErr != nil {
 		summary += ". Prometheus 조회 실패: " + metricErr.Error()
 	}
+	if len(observation.Errors) > 0 {
+		summary += ". 수집 확인: " + strings.Join(observation.Errors, "; ")
+	}
 	uncertainty := "관측된 근거만으로 장애 원인을 확정할 수 없습니다."
-	if len(evidence) == 0 {
-		uncertainty = "메트릭과 journal 근거가 없어 노드 상태를 판단할 수 없습니다."
+	if status == "unknown" {
+		if otherIncident {
+			uncertainty = "미해결 Incident는 남아 있으나 현재 서비스·메트릭 상태는 확인되지 않았습니다."
+		} else {
+			uncertainty = "최근 메트릭·journal 근거가 없어 현재 노드 상태를 확인할 수 없습니다."
+		}
+	} else {
+		uncertainty = "현재 서비스·메트릭 관측 결과입니다. 미해결 Incident의 처리 상태와 별개입니다."
 	}
 	v := core.NodeInspection{Host: node.Host, At: now, Status: status, Metrics: values, Evidence: evidence, Summary: summary, Analysis: summary, Trigger: trigger, Uncertainty: uncertainty}
-	if m.Analyze == nil || len(evidence) == 0 {
+	configured := m.Analyze != nil
+	if m.AnalyzeConfigured != nil {
+		configured = m.AnalyzeConfigured()
+	}
+	if !configured || len(evidence) == 0 {
 		return v
 	}
 	m.mu.Lock()
@@ -283,6 +337,9 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 	v.AIUsed = v.Analysis != ""
 	if v.AIUsed {
 		v.Model = m.Model
+		if m.ModelName != nil {
+			v.Model = m.ModelName()
+		}
 		v.AIAt = now
 		m.mu.Lock()
 		m.lastAI[node.Host] = now
@@ -322,7 +379,7 @@ func localSystemdEvidence(ctx context.Context, host string, now time.Time) []cor
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(checkCtx, "systemctl", "list-units", "--state=failed", "--all", "--no-legend", "--no-pager", "--plain").Output()
+	output, err := exec.CommandContext(checkCtx, "systemctl", "list-units", "--type=service", "--state=failed", "--all", "--no-legend", "--no-pager", "--plain").Output()
 	if err != nil {
 		return nil
 	}

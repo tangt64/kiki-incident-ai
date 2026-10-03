@@ -39,6 +39,48 @@ func (r *TargetRegistry) List() ([]Target, error) {
 	return r.load()
 }
 
+// RemoveHost removes explicit node associations; shared or legacy targets remain.
+func (r *TargetRegistry) RemoveHost(host string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	list, err := r.load()
+	if err != nil {
+		return err
+	}
+	remaining := []Target{}
+	for _, target := range list {
+		if target.Host != host {
+			remaining = append(remaining, target)
+		}
+	}
+	if len(remaining) == len(list) {
+		return nil
+	}
+	if r.Path == "" {
+		return errors.New("gatewayd target registry path is required")
+	}
+	if err := os.MkdirAll(filepath.Dir(r.Path), 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(r.Path), ".gatewayd-targets-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := json.NewEncoder(tmp).Encode(remaining); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), r.Path)
+}
+
 func (r *TargetRegistry) load() ([]Target, error) {
 	if r.Path == "" {
 		return LoadTargets("", r.LegacyURL)
