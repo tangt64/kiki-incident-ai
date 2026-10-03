@@ -65,6 +65,7 @@ export INCIDENT_LLM_MODEL=your-model
 
 - [로그인과 사용자 관리](docs/user-accounts.md)
 - [자율 복구 수준](docs/autonomy-levels.md)
+- [실패 서비스 연결·CPU 조사·과거 장애 재검증](docs/observed-recovery.md)
 - [집중 복구·카오스 데모](docs/burst-chaos-demo.md)
 - [모니터링과 검증](docs/live-monitoring.md)
 - [해결 지식과 에이전트](docs/knowledge-and-autopilot-agent.md)

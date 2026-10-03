@@ -1,0 +1,64 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"kiki-incident-ai/internal/core"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestNewSystemdObservationFlowsThroughAutopilotRepair(t *testing.T) {
+	c, _, count := autonomyFixture(t, "autonomous")
+	i, err := c.store.RecordServiceFailure("node", "new.service", core.Evidence{Time: time.Now().UTC(), Source: "systemd", Message: "실패한 서비스: new.service loaded failed failed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.round(context.Background(), "scheduled", []core.NodeInspection{{Host: "node", At: time.Now().UTC(), Status: "critical"}})
+	c.round(context.Background(), "scheduled", []core.NodeInspection{{Host: "node", At: time.Now().UTC(), Status: "critical"}})
+	v, _ := c.store.Get(i.ID)
+	if *count < 1 || v.Status != "resolved" || v.Unit != "new.service" {
+		t.Fatalf("unit observation not repaired: %+v %d", v, *count)
+	}
+}
+
+func TestPastRuntimeFailureRequiresTwoPositiveChecksWithoutRestart(t *testing.T) {
+	for _, second := range []string{"active", "failed", "missing"} {
+		t.Run(second, func(t *testing.T) {
+			c, id, count := autonomyFixture(t, "autonomous")
+			reads := 0
+			c.runbooks.taskRemote = func(context.Context, string, sshCredential, ...string) ([]byte, error) {
+				reads++
+				if reads == 2 && second == "missing" {
+					return nil, errors.New("SSH lost")
+				}
+				state := "active"
+				if reads == 2 {
+					state = second
+				}
+				return []byte("LoadState=loaded\nActiveState=" + state + "\nResult=success\nType=simple\n"), nil
+			}
+			i, _ := c.store.Get(id)
+			first := c.runbooks.assessResponse(context.Background(), i)
+			c.revalidatePastIncident(context.Background(), i, first)
+			v, _ := c.store.Get(id)
+			if (v.Status == "resolved") != (second == "active") || *count != 0 || len(v.RunbookRuns) != 0 {
+				t.Fatalf("false resolution or restart: %s %+v", second, v)
+			}
+		})
+	}
+}
+
+func TestCPUReviewCreatesInspectionOnlyArtifactAndNoRepair(t *testing.T) {
+	c, _, count := autonomyFixture(t, "autonomous")
+	i, _ := c.store.RecordMonitoringAlert("node", "warning", []core.Evidence{{Time: time.Now(), Source: "prometheus", Message: "cpu_percent: 100"}})
+	checks := []core.NodeInspection{{Host: "node", At: time.Now().UTC(), Metrics: map[string]float64{"cpu_percent": 100}, Evidence: []core.Evidence{{Source: "cpu-inspection", Message: "PID 42 · worker · 소속 서비스 app.service"}}}}
+	c.prepareResourceReview(i, checks)
+	c.prepareResourceReview(i, checks)
+	v, _ := c.store.Get(i.ID)
+	tasks := c.store.GeneratedTasks()
+	if v.Status != "analyzed" || v.ResponseDecision.Source != "ssh-procfs" || len(tasks) != 1 || tasks[0].Executable || *count != 0 || strings.Contains(tasks[0].Code, "kill") {
+		t.Fatal(v, tasks)
+	}
+}

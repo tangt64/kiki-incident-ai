@@ -28,7 +28,7 @@ func (c *conversationCoordinator) prepareRecovery(ctx context.Context, inspectio
 	for step := 0; step < len(items) && processed < 5; step++ {
 		i := items[(start+step)%len(items)]
 		c.preparationCursor = (start + step + 1) % len(items)
-		if i.Status == "resolved" || i.Demo || strings.HasPrefix(i.Host, "demo-") || !inspectUnitPattern.MatchString(i.Unit) {
+		if i.Status == "resolved" || i.Demo || strings.HasPrefix(i.Host, "demo-") || (!inspectUnitPattern.MatchString(i.Unit) && !(c.runbooks.extendedEnabled() && containerID(i.Unit) != "") && i.Key != i.Host+"|monitoring") {
 			continue
 		}
 		scope := p
@@ -36,16 +36,7 @@ func (c *conversationCoordinator) prepareRecovery(ctx context.Context, inspectio
 		if scope.allows(i, time.Now()) != nil {
 			continue
 		}
-		// Already attempted work is never automatically re-approved or re-executed.
-		attempted := false
-		for _, r := range i.RunbookRuns {
-			if r.Mode == "execute" {
-				attempted = true
-			}
-		}
-		if attempted {
-			continue
-		}
+		// Previously attempted repairs may be revalidated, never re-executed.
 		fresh := false
 		for _, check := range inspections {
 			if check.Host == i.Host && check.Status != "unknown" && time.Since(check.At) <= 3*time.Minute {
@@ -59,6 +50,10 @@ func (c *conversationCoordinator) prepareRecovery(ctx context.Context, inspectio
 			continue
 		}
 		processed++
+		if i.Key == i.Host+"|monitoring" {
+			c.prepareResourceReview(i, inspections)
+			continue
+		}
 		c.prepareIncident(ctx, p, i)
 	}
 }
@@ -70,6 +65,15 @@ func (c *conversationCoordinator) prepareIncident(ctx context.Context, p automat
 	decision := c.runbooks.assessResponse(ctx, i)
 	if ctx.Err() != nil {
 		return
+	}
+	if decision.Need == "unnecessary" {
+		c.revalidatePastIncident(ctx, i, decision)
+		return
+	}
+	for _, run := range i.RunbookRuns {
+		if run.Mode == "execute" {
+			return
+		}
 	}
 	if i.Status == "open" {
 		if _, err := c.store.Diagnose(i.ID); err != nil {
