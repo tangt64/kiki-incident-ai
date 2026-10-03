@@ -208,7 +208,7 @@ func registerAutopilot(mux *http.ServeMux, root string, s *core.Store, settings 
 		if len(coordinators) > 0 && coordinators[0] != nil {
 			decisions, counts = coordinators[0].readiness(active)
 		}
-		data := map[string]any{"name": "KIKI Autopilot", "policy": settings.get(), "active_hosts": runtime.hosts(), "active_tasks": active, "goal": autopilotGoal(s, settings.get(), active), "activities": activities.snapshot(), "execution_ready": executionReady, "decisions": decisions, "counts": counts, "checked_at": time.Now().UTC(), "capabilities": map[string]any{"autonomous_engine": "ansible", "retry_limit": 1, "node_concurrency": 1, "burst_concurrency": 2, "requires_approval": settings.get().Mode != "autonomous", "requires_policy_approval": true, "supported_repair": "failed systemd service restart", "llm_code_rewrite": false, "cancel_remote_guaranteed": false}}
+		data := map[string]any{"name": "KIKI Autopilot", "policy": settings.get(), "active_hosts": runtime.hosts(), "active_tasks": active, "goal": autopilotGoal(s, settings.get(), active), "activities": activities.snapshot(), "execution_ready": executionReady, "decisions": decisions, "counts": counts, "checked_at": time.Now().UTC(), "capabilities": map[string]any{"autonomous_engine": "ansible", "retry_limit": 1, "node_concurrency": 1, "burst_concurrency": 2, "requires_approval": settings.get().Mode != "autonomous", "requires_policy_approval": true, "supported_repair": "failed systemd service restart; verified failed rootful Podman container start; managed duplicate retirement", "llm_code_rewrite": false, "cancel_remote_guaranteed": false}}
 		if len(coordinators) > 0 && coordinators[0] != nil && coordinators[0].monitorStatus != nil {
 			data["monitor"] = coordinators[0].monitorStatus()
 		}

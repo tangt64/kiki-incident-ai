@@ -3,7 +3,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css?v=workflow-20261003">
 <link rel="stylesheet" href="/operations-theme.css?v=live-20261003">
-<link rel="stylesheet" href="/watch-panel.css?v=watch-20261004">
+<link rel="stylesheet" href="/watch-panel.css?v=work-20261004">
 <div class="app-shell">
 <aside class="sidebar">
   <a class="brand" href="#nodes" aria-label="Incident AI 노드 목록"><span class="brand-mark">K</span><span><strong>Incident AI</strong><small>KIKI Operations</small></span></a>
@@ -109,7 +109,7 @@
 </div>
 <dialog id="page-load-dialog" class="page-load-dialog" aria-labelledby="page-load-title" aria-describedby="page-load-label"><div id="page-load-status" data-state="loading" role="status"><span class="page-load-spinner" aria-hidden="true"></span><h2 id="page-load-title">잠시만 기다려 주세요</h2><p id="page-load-label">화면 정보를 불러오는 중…</p></div><button id="page-load-dismiss" type="button">화면 보기</button></dialog>
 <aside id="live-demo-toolbar" class="live-demo-toolbar" aria-label="실제 화면 시연 제어" hidden><div><strong id="live-demo-screen"></strong><p id="live-demo-state" role="status"></p><small id="live-demo-notice"></small></div><div class="form-actions"><button id="live-demo-pause" type="button">일시정지</button><button id="live-demo-next" type="button">다음 화면</button><button id="live-demo-incident" type="button">시연 장애 보기</button><button id="live-demo-fullscreen" type="button">전체 화면</button><button id="live-demo-controls" type="button">시연 설정</button><button id="live-demo-end" class="secondary" type="button">화면 보기 종료</button></div></aside>
-<script src="/watch-panel.js?v=watch-20261004"></script><script src="/loading.js?v=consistency-20261003"></script><script src="/partial-refresh.js?v=partial-20261003b"></script><script src="/users.js?v=users-20261002"></script><script src="/knowledge.js?v=burst-20261003"></script><script src="/list-filters.js?v=consistency-20261003"></script><script src="/agents.js?v=burst-20261003"></script><script src="/workflow.js?v=workflow-20261003"></script><script src="/ux.js?v=workflow-20261003"></script><script>
+<script src="/node-work.js?v=work-20261004"></script><script src="/watch-panel.js?v=work-20261004"></script><script src="/loading.js?v=consistency-20261003"></script><script src="/partial-refresh.js?v=partial-20261003b"></script><script src="/users.js?v=users-20261002"></script><script src="/knowledge.js?v=burst-20261003"></script><script src="/list-filters.js?v=consistency-20261003"></script><script src="/agents.js?v=work-20261004"></script><script src="/workflow.js?v=workflow-20261003"></script><script src="/ux.js?v=workflow-20261003"></script><script>
 const $=id=>document.getElementById(id);const message=(s,err=false)=>{$('message').textContent=s;$('message').className=err?'error':''};
 document.body.append($('ssh-dialog'));
 const tokenStorageKey='kiki-incident-api-token';

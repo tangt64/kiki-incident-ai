@@ -67,7 +67,7 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 			if c.automation.get().policyAuthorized() {
 				v.Next = "다음 감시 주기에 SSH 상태 확인·자동 분석을 수행합니다."
 			}
-		case !inspectUnitPattern.MatchString(i.Unit) && !managedDuplicateIncident(i):
+		case !inspectUnitPattern.MatchString(i.Unit) && !managedDuplicateIncident(i) && containerID(i.Unit) == "":
 			v.State = "unsupported"
 			v.Reason = "현재 자율 복구는 systemd 서비스 재시작을 지원합니다."
 			v.Next = "확장 장애 검사를 하거나 생성 작업에서 수동 승인·실행하세요."
@@ -97,7 +97,7 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 				p, e := remediationFor(i, c.runbooks)
 				if e != nil {
 					v.Reason = e.Error()
-				} else if p.Kind != "service-restart-review" && p.Kind != "managed-duplicate-retire" {
+				} else if p.Kind != "service-restart-review" && p.Kind != "managed-duplicate-retire" && p.Kind != "container-start-review" {
 					v.State = "unsupported"
 					v.Reason = "자동 재시작 복구안이 없는 장애입니다."
 					v.Next = "런북 미리보기와 장애 근거를 확인하세요."

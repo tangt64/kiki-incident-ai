@@ -7,6 +7,7 @@ import (
 	"kiki-incident-ai/internal/core"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -79,12 +80,16 @@ func (s *runbookService) assessContainer(ctx context.Context, v core.Incident) c
 		return d
 	}
 	d.ServiceState = parts[0]
-	if parts[0] == "exited" && parts[1] != "0" {
+	exitCode, parseErr := strconv.Atoi(parts[1])
+	if parseErr != nil || exitCode < 0 {
+		return d
+	}
+	if parts[0] == "exited" && exitCode != 0 {
 		d.Need = "required"
 		d.Runbook = "repair"
 		d.Reason = "Podman 컨테이너의 오류 종료를 SSH로 확인했습니다. 원인을 검토한 후 동일 컨테이너 시작 절차를 생성할 수 있습니다."
 		d.NextAction = "원인 검토 → 대응안 생성 → 승인 → 점검 → 실행 → running 검증"
-	} else if parts[0] == "running" || parts[0] == "exited" && parts[1] == "0" {
+	} else if parts[0] == "running" || parts[0] == "exited" && exitCode == 0 {
 		d.Need = "unnecessary"
 		d.Runbook = "none"
 		d.Reason = "컨테이너가 실행 중이거나 정상 종료했습니다. 이 상태만으로 시작·재시작은 필요하지 않습니다. 애플리케이션 정상 여부는 별도 확인하세요."
@@ -94,7 +99,7 @@ func (s *runbookService) assessContainer(ctx context.Context, v core.Incident) c
 
 func (s *runbookService) registerExtendedIncidents(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/incident-capabilities", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, 200, map[string]any{"non_systemd": s.extendedEnabled(), "scope": "resource inspection; rootful Podman failed exited containers; manual approved execution"})
+		respond(w, 200, map[string]any{"non_systemd": s.extendedEnabled(), "scope": "resource inspection; rootful Podman failed exited containers; approved manual or authorized autonomous execution"})
 	})
 	mux.HandleFunc("PUT /api/settings/incident-scope", func(w http.ResponseWriter, r *http.Request) {
 		if actor, ok := r.Context().Value(principalKey{}).(issuedToken); !ok || actor.Role != "admin" {

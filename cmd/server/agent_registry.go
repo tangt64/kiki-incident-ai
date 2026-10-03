@@ -27,6 +27,7 @@ type agentDefinition struct {
 	Kind        string `json:"kind"`
 }
 type agentRegistry struct {
+	workStatus func([]core.AgentExecution) []nodeWork
 	activities *agentActivityRegistry
 	mu         sync.Mutex
 	path       string
@@ -147,7 +148,12 @@ func (a *agentRegistry) register(mux *http.ServeMux, root string, runtime *execu
 	}
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		respond(w, 200, map[string]any{"agents": a.all(), "executions": runtime.snapshot(), "activities": a.activities.snapshot()})
+		executions := runtime.snapshot()
+		data := map[string]any{"agents": a.all(), "executions": executions, "activities": a.activities.snapshot()}
+		if a.workStatus != nil {
+			data["node_work"] = a.workStatus(executions)
+		}
+		respond(w, 200, data)
 	})
 	save := func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) {

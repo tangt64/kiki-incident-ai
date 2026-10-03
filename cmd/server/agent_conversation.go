@@ -64,10 +64,11 @@ func (c *conversationCoordinator) audit(incident core.Incident, plan remediation
 		return fmt.Errorf("모의 Incident는 원격 실행 대상이 아닙니다")
 	}
 	managed := plan.Kind == "managed-duplicate-retire" && managedDuplicateIncident(incident)
-	if managed && !c.runbooks.extendedEnabled() {
+	container := plan.Kind == "container-start-review" && containerID(incident.Unit) != ""
+	if (managed || container) && !c.runbooks.extendedEnabled() {
 		return fmt.Errorf("systemd 외 장애 처리가 꺼져 있습니다")
 	}
-	if (plan.Kind != "service-restart-review" && !managed) || plan.RepairPlaybook == "" {
+	if (plan.Kind != "service-restart-review" && !managed && !container) || plan.RepairPlaybook == "" {
 		return fmt.Errorf("서비스 실패 복구 Playbook이 없습니다")
 	}
 	if !managed && missingKeyPath(incident) != "" {
@@ -93,7 +94,7 @@ func (c *conversationCoordinator) audit(incident core.Incident, plan remediation
 	if !c.runbooks.execution {
 		return fmt.Errorf("서버의 Ansible 실행 설정이 꺼져 있습니다")
 	}
-	if incident.LastSeen.IsZero() || time.Since(incident.LastSeen) > 15*time.Minute || time.Until(incident.LastSeen) > 5*time.Minute {
+	if !container && (incident.LastSeen.IsZero() || time.Since(incident.LastSeen) > 15*time.Minute || time.Until(incident.LastSeen) > 5*time.Minute) {
 		return fmt.Errorf("15분 이내의 서비스 실패 근거가 필요합니다")
 	}
 	inspected := false
@@ -123,8 +124,11 @@ registered:
 	if policyConfig.Mode == "autonomous" && (!policyConfig.policyAuthorized() || incident.AutopilotPolicyVersion != policyConfig.PolicyVersion) {
 		return fmt.Errorf("현재 관리자 정책에 연결된 자율 복구 승인이 필요합니다")
 	}
-	if policyConfig.Mode == "autonomous" && !managed && (incident.ResponseDecision == nil || incident.ResponseDecision.Source != "ssh-systemd" || incident.ResponseDecision.Need != "required" || incident.ResponseDecision.ServiceState != "failed") {
+	if policyConfig.Mode == "autonomous" && !managed && !container && (incident.ResponseDecision == nil || incident.ResponseDecision.Source != "ssh-systemd" || incident.ResponseDecision.Need != "required" || incident.ResponseDecision.ServiceState != "failed") {
 		return fmt.Errorf("SSH로 확인한 현재 서비스 failed 근거가 필요합니다")
+	}
+	if container && (incident.ResponseDecision == nil || incident.ResponseDecision.Source != "ssh-podman" || incident.ResponseDecision.Need != "required" || incident.ResponseDecision.ServiceState != "exited" || time.Since(incident.ResponseDecision.CheckedAt) > 3*time.Minute || time.Until(incident.ResponseDecision.CheckedAt) > 5*time.Second) {
+		return fmt.Errorf("최신 SSH 컨테이너 오류 종료 근거가 필요합니다")
 	}
 	if managed && (time.Since(incident.ResponseDecision.CheckedAt) > 3*time.Minute || incident.ResponseDecision.ServiceState != "restart-loop") {
 		return fmt.Errorf("최신 SSH 중복 재시작 루프 근거가 필요합니다")
@@ -200,6 +204,9 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 		proposal := fmt.Sprintf("검사 에이전트의 장애 판단에 동의합니다. %s의 %s에 사전 점검·재시작·active 검증 Playbook을 제안합니다. %s", candidate.Host, candidate.Unit, plan.RepairReason)
 		if plan.Kind == "managed-duplicate-retire" {
 			proposal = candidate.Host + "의 중복 모니터링 재시작 루프 정리를 제안합니다. " + plan.RepairReason
+		}
+		if plan.Kind == "container-start-review" {
+			proposal = candidate.Host + "에서 오류 종료된 동일 컨테이너의 시작·running 검증을 제안합니다. " + plan.Reason
 		}
 		say("proposer", candidate.Host, candidate.ID, proposal)
 		if auditErr != nil {
@@ -295,11 +302,11 @@ func (c *conversationCoordinator) repairCandidate(inspections []core.NodeInspect
 		if len(excluded) > 0 && excluded[0][incident.Host] {
 			continue
 		}
-		if (incident.Status != "analyzed" && incident.Status != "approved") || !inspectUnitPattern.MatchString(incident.Unit) {
+		if (incident.Status != "analyzed" && incident.Status != "approved") || (!inspectUnitPattern.MatchString(incident.Unit) && !(c.runbooks.extendedEnabled() && containerID(incident.Unit) != "")) {
 			continue
 		}
 		generated, err := remediationFor(incident, c.runbooks)
-		if err != nil || generated.Kind != "service-restart-review" {
+		if err != nil || (generated.Kind != "service-restart-review" && generated.Kind != "container-start-review") {
 			continue
 		}
 		score := 0
