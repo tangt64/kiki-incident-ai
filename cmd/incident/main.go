@@ -97,7 +97,12 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		n, err := s.Ingest(bytes.NewReader(body), source, *host, *limit)
+		var n int
+		if *host == "unknown" {
+			n, err = s.Ingest(bytes.NewReader(body), source, *host, *limit)
+		} else {
+			n, err = s.IngestGateway(bytes.NewReader(body), source, *host, *limit)
+		}
 		if err != nil {
 			return err
 		}

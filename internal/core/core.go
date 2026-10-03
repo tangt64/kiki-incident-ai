@@ -3,6 +3,7 @@ package core
 import (
 	"bufio"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +25,7 @@ type Event struct {
 	Cursor     string    `json:"cursor,omitempty"`
 	Time       time.Time `json:"time"`
 	Host       string    `json:"host"`
+	SourceHost string    `json:"source_host,omitempty"`
 	Unit       string    `json:"unit,omitempty"`
 	PID        string    `json:"pid,omitempty"`
 	UID        string    `json:"uid,omitempty"`
@@ -34,10 +37,11 @@ type Event struct {
 }
 
 type Evidence struct {
-	EventID string    `json:"event_id"`
-	Time    time.Time `json:"time"`
-	Message string    `json:"message"`
-	Source  string    `json:"source"`
+	Severity string    `json:"severity,omitempty"`
+	EventID  string    `json:"event_id"`
+	Time     time.Time `json:"time"`
+	Message  string    `json:"message"`
+	Source   string    `json:"source"`
 }
 
 type Feedback struct {
@@ -47,30 +51,211 @@ type Feedback struct {
 	Verified   bool      `json:"verified"`
 }
 
+type RunbookRun struct {
+	AutomaticRepair []AutomaticRepairStep `json:"automatic_repair,omitempty"`
+	At              time.Time             `json:"at"`
+	Mode            string                `json:"mode"`
+	Runbook         string                `json:"runbook"`
+	Target          string                `json:"target"`
+	Fingerprint     string                `json:"fingerprint,omitempty"`
+	ExitCode        int                   `json:"exit_code"`
+	Output          string                `json:"output"`
+}
+
+type AutomaticRepairStep struct {
+	At             time.Time `json:"at"`
+	Stage          string    `json:"stage"`
+	Classification string    `json:"classification,omitempty"`
+	Action         string    `json:"action"`
+	Success        bool      `json:"success"`
+}
+
 type Incident struct {
-	ID             string     `json:"id"`
-	Key            string     `json:"key"`
-	Title          string     `json:"title"`
-	Host           string     `json:"host"`
-	Unit           string     `json:"unit,omitempty"`
-	Status         string     `json:"status"`
-	FirstSeen      time.Time  `json:"first_seen"`
-	LastSeen       time.Time  `json:"last_seen"`
-	Evidence       []Evidence `json:"evidence"`
-	Diagnosis      string     `json:"diagnosis,omitempty"`
-	Related        []string   `json:"related,omitempty"`
-	ActionProposal string     `json:"action_proposal,omitempty"`
-	ApprovedBy     string     `json:"approved_by,omitempty"`
-	Feedback       []Feedback `json:"feedback,omitempty"`
-	Demo           bool       `json:"demo,omitempty"`
-	VerifiedAt     *time.Time `json:"verified_at,omitempty"`
+	AutopilotApproved       bool                 `json:"autopilot_approved,omitempty"`
+	AutopilotPolicyVersion  string               `json:"autopilot_policy_version,omitempty"`
+	EvidenceLiveDemo        bool                 `json:"evidence_live_demo,omitempty"`
+	EvidenceArchives        []string             `json:"evidence_archives,omitempty"`
+	ArchivedEvidenceCount   int                  `json:"archived_evidence_count,omitempty"`
+	ArchivedEvidenceLevels  []string             `json:"archived_evidence_levels,omitempty"`
+	KnowledgeReferences     []KnowledgeReference `json:"knowledge_references,omitempty"`
+	ID                      string               `json:"id"`
+	Key                     string               `json:"key"`
+	Title                   string               `json:"title"`
+	Host                    string               `json:"host"`
+	Unit                    string               `json:"unit,omitempty"`
+	Status                  string               `json:"status"`
+	FirstSeen               time.Time            `json:"first_seen"`
+	LastSeen                time.Time            `json:"last_seen"`
+	Evidence                []Evidence           `json:"evidence"`
+	Diagnosis               string               `json:"diagnosis,omitempty"`
+	DiagnosisSource         string               `json:"diagnosis_source,omitempty"`
+	ResponseDecision        *ResponseDecision    `json:"response_decision,omitempty"`
+	Related                 []string             `json:"related,omitempty"`
+	ActionProposal          string               `json:"action_proposal,omitempty"`
+	ApprovedBy              string               `json:"approved_by,omitempty"`
+	AutoApprovedFingerprint string               `json:"auto_approved_fingerprint,omitempty"`
+	AutoApprovedAt          *time.Time           `json:"auto_approved_at,omitempty"`
+	AutoApprovedBy          string               `json:"auto_approved_by,omitempty"`
+	Feedback                []Feedback           `json:"feedback,omitempty"`
+	RunbookRuns             []RunbookRun         `json:"runbook_runs,omitempty"`
+	Demo                    bool                 `json:"demo,omitempty"`
+	DemoScenario            string               `json:"demo_scenario,omitempty"`
+	VerifiedAt              *time.Time           `json:"verified_at,omitempty"`
+}
+
+func (s *Store) RecordRunbook(id string, run RunbookRun) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.state.Incidents {
+		if s.state.Incidents[i].ID == id {
+			for j := range s.state.GeneratedTasks {
+				task := &s.state.GeneratedTasks[j]
+				if task.IncidentID == id && (run.Runbook == "generated-"+task.Engine+"-"+task.Unit || task.Engine == "ansible" && run.Runbook == "generated-service-restart") && run.Fingerprint == task.Fingerprint {
+					task.Runs = append(task.Runs, run)
+					if len(task.Runs) > 20 {
+						task.Runs = task.Runs[len(task.Runs)-20:]
+					}
+				}
+			}
+			s.state.Incidents[i].RunbookRuns = append(s.state.Incidents[i].RunbookRuns, run)
+			if len(s.state.Incidents[i].RunbookRuns) > 20 {
+				s.state.Incidents[i].RunbookRuns = s.state.Incidents[i].RunbookRuns[len(s.state.Incidents[i].RunbookRuns)-20:]
+			}
+			return s.save()
+		}
+	}
+	return os.ErrNotExist
+}
+
+func (s *Store) AuthorizeAutoRemediation(id, fingerprint, operator string) error {
+	if len(fingerprint) != 64 || strings.TrimSpace(operator) == "" || len(operator) > 100 {
+		return errors.New("valid fingerprint and operator required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.state.Incidents {
+		incident := &s.state.Incidents[i]
+		if incident.ID != id {
+			continue
+		}
+		if incident.Status != "approved" || incident.ApprovedBy == "" {
+			return errors.New("incident approval required")
+		}
+		previous := *incident
+		now := time.Now().UTC()
+		incident.AutoApprovedFingerprint = fingerprint
+		incident.AutoApprovedAt = &now
+		incident.AutoApprovedBy = strings.TrimSpace(operator)
+		if err := s.save(); err != nil {
+			*incident = previous
+			return err
+		}
+		return nil
+	}
+	return os.ErrNotExist
 }
 
 type State struct {
-	Events          []Event          `json:"events"`
-	Incidents       []Incident       `json:"incidents"`
-	RegisteredNodes []RegisteredNode `json:"registered_nodes,omitempty"`
-	Inspections     []NodeInspection `json:"inspections,omitempty"`
+	CorrelatedEventIDs []string                 `json:"correlated_event_ids,omitempty"`
+	ArchivedEventKeys  []string                 `json:"archived_event_keys,omitempty"`
+	Events             []Event                  `json:"events"`
+	Incidents          []Incident               `json:"incidents"`
+	RegisteredNodes    []RegisteredNode         `json:"registered_nodes,omitempty"`
+	RemovedNodes       map[string]bool          `json:"removed_nodes,omitempty"`
+	Inspections        []NodeInspection         `json:"inspections,omitempty"`
+	AgentMessages      []AgentMessage           `json:"agent_messages,omitempty"`
+	NodeReadiness      map[string]NodeReadiness `json:"node_readiness,omitempty"`
+	GeneratedTasks     []GeneratedTask          `json:"generated_tasks,omitempty"`
+}
+
+type AgentExecution struct {
+	ID         string    `json:"id"`
+	Host       string    `json:"host"`
+	IncidentID string    `json:"incident_id"`
+	Address    string    `json:"address"`
+	Port       int       `json:"port"`
+	Engine     string    `json:"engine"`
+	Mode       string    `json:"mode"`
+	State      string    `json:"state"`
+	StartedAt  time.Time `json:"started_at"`
+	FinishedAt time.Time `json:"finished_at,omitempty"`
+}
+type AgentMessage struct {
+	AgentName   string          `json:"agent_name,omitempty"`
+	Execution   *AgentExecution `json:"execution,omitempty"`
+	ID          string          `json:"id"`
+	RoundID     string          `json:"round_id"`
+	At          time.Time       `json:"at"`
+	Role        string          `json:"role"`
+	Source      string          `json:"source,omitempty"`
+	ContextHash string          `json:"context_hash,omitempty"`
+	Host        string          `json:"host,omitempty"`
+	IncidentID  string          `json:"incident_id,omitempty"`
+	Text        string          `json:"text"`
+}
+
+func (s *Store) AddAgentMessage(message AgentMessage) (AgentMessage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if message.ID == "" {
+		message.ID = newID("msg-")
+	}
+	if message.At.IsZero() {
+		message.At = time.Now().UTC()
+	}
+	if text := []rune(message.Text); len(text) > 1200 {
+		message.Text = string(text[:1200])
+	}
+	previousTasks := append([]GeneratedTask{}, s.state.GeneratedTasks...)
+	for i := range s.state.GeneratedTasks {
+		t := &s.state.GeneratedTasks[i]
+		if message.RoundID == t.ID || message.IncidentID != "" && message.IncidentID == t.IncidentID {
+			t.Messages = append(append([]AgentMessage{}, t.Messages...), message)
+			if len(t.Messages) > 100 {
+				t.Messages = t.Messages[len(t.Messages)-100:]
+			}
+		}
+	}
+	previous := append([]AgentMessage{}, s.state.AgentMessages...)
+	s.state.AgentMessages = append(s.state.AgentMessages, message)
+	if len(s.state.AgentMessages) > 300 {
+		s.state.AgentMessages = s.state.AgentMessages[len(s.state.AgentMessages)-300:]
+	}
+	if err := s.save(); err != nil {
+		s.state.AgentMessages = previous
+		s.state.GeneratedTasks = previousTasks
+		return AgentMessage{}, err
+	}
+	return message, nil
+}
+
+func (s *Store) RecentAgentMessages(limit int) []AgentMessage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if limit < 1 || limit > 100 {
+		limit = 60
+	}
+	// Fold older repeated messages as well, so an upgraded server does not
+	// display the same conclusion from every previous polling round.
+	latest := make(map[string]string)
+	visible := make([]AgentMessage, 0, len(s.state.AgentMessages))
+	for _, message := range s.state.AgentMessages {
+		if message.Role == "user" || message.Role == "assistant" {
+			visible = append(visible, message)
+			continue
+		}
+		key := message.Role + "\x00" + message.Host + "\x00" + message.IncidentID
+		if latest[key] == message.Text {
+			continue
+		}
+		latest[key] = message.Text
+		visible = append(visible, message)
+	}
+	start := len(visible) - limit
+	if start < 0 {
+		start = 0
+	}
+	return append([]AgentMessage{}, visible[start:]...)
 }
 
 type RegisteredNode struct {
@@ -85,6 +270,10 @@ type NodeStatus struct {
 	LastSeen        time.Time `json:"last_seen"`
 	Address         string    `json:"address,omitempty"`
 	Registered      bool      `json:"registered"`
+	LastCollected   time.Time `json:"last_collected,omitempty"`
+	LastChecked     time.Time `json:"last_checked,omitempty"`
+	CollectionState string    `json:"collection_state"`
+	StatusReason    string    `json:"status_reason"`
 }
 
 func (s *Store) RegisterNode(host, address string) (RegisteredNode, error) {
@@ -116,6 +305,7 @@ func (s *Store) RegisterNode(host, address string) (RegisteredNode, error) {
 	}
 	node := RegisteredNode{Host: host, Address: address}
 	s.state.RegisteredNodes = append(s.state.RegisteredNodes, node)
+	delete(s.state.RemovedNodes, host)
 	if err := s.save(); err != nil {
 		s.state.RegisteredNodes = s.state.RegisteredNodes[:len(s.state.RegisteredNodes)-1]
 		return RegisteredNode{}, err
@@ -123,20 +313,78 @@ func (s *Store) RegisterNode(host, address string) (RegisteredNode, error) {
 	return node, nil
 }
 
+func (s *Store) RemoveNode(host string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.RemovedNodes[host] {
+		return nil
+	}
+	found := false
+	previous := append([]RegisteredNode{}, s.state.RegisteredNodes...)
+	remaining := []RegisteredNode{}
+	for _, node := range previous {
+		if node.Host == host {
+			found = true
+		} else {
+			remaining = append(remaining, node)
+		}
+	}
+	for _, event := range s.state.Events {
+		if event.Host == host {
+			found = true
+			break
+		}
+	}
+	for _, check := range s.state.Inspections {
+		if check.Host == host {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return os.ErrNotExist
+	}
+	if s.state.RemovedNodes == nil {
+		s.state.RemovedNodes = map[string]bool{}
+	}
+	readiness, hadReadiness := s.state.NodeReadiness[host]
+	s.state.RegisteredNodes = remaining
+	s.state.RemovedNodes[host] = true
+	delete(s.state.NodeReadiness, host)
+	if err := s.save(); err != nil {
+		s.state.RegisteredNodes = previous
+		delete(s.state.RemovedNodes, host)
+		if hadReadiness {
+			s.state.NodeReadiness[host] = readiness
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *Store) IsNodeRemoved(host string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state.RemovedNodes[host]
+}
+
 type Store struct {
-	mu    sync.Mutex
-	path  string
-	state State
+	workMu sync.Mutex
+	work   map[string]*nodeWorkGate
+	mu     sync.Mutex
+	path   string
+	state  State
 }
 
 func Open(path string) (*Store, error) {
 	s := &Store{path: path, state: State{Events: []Event{}, Incidents: []Incident{}}}
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	if err == nil && len(b) > 0 {
-		if err := json.Unmarshal(b, &s.state); err != nil {
+	if err == nil {
+		defer f.Close()
+		if err := readState(f, &s.state); err != nil {
 			return nil, fmt.Errorf("read store: %w", err)
 		}
 	}
@@ -145,10 +393,6 @@ func Open(path string) (*Store, error) {
 
 func (s *Store) save() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0700); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(s.state, "", "  ")
-	if err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(filepath.Dir(s.path), ".incident-*")
@@ -160,7 +404,7 @@ func (s *Store) save() error {
 		f.Close()
 		return err
 	}
-	if _, err = f.Write(b); err != nil {
+	if err = writeState(f, s.state); err != nil {
 		f.Close()
 		return err
 	}
@@ -183,6 +427,16 @@ func newID(prefix string) string {
 }
 
 func (s *Store) Ingest(r io.Reader, source, host string, limit int) (int, error) {
+	return s.ingest(r, source, host, limit, false)
+}
+
+// IngestGateway uses the configured target name as the node identity while
+// preserving the hostname reported by the remote journal.
+func (s *Store) IngestGateway(r io.Reader, source, host string, limit int) (int, error) {
+	return s.ingest(r, source, host, limit, true)
+}
+
+func (s *Store) ingest(r io.Reader, source, host string, limit int, targetHost bool) (int, error) {
 	if limit <= 0 || limit > 10000 {
 		return 0, errors.New("event limit must be 1..10000")
 	}
@@ -200,6 +454,9 @@ func (s *Store) Ingest(r io.Reader, source, host string, limit int) (int, error)
 			continue
 		}
 		e := Normalize(line, source, host, now)
+		if targetHost && host != "" && e.Host != host {
+			e.SourceHost, e.Host = e.Host, host
+		}
 		incoming = append(incoming, e)
 	}
 	if err := scanner.Err(); err != nil {
@@ -211,19 +468,37 @@ func (s *Store) Ingest(r io.Reader, source, host string, limit int) (int, error)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	seen := make(map[string]bool)
+	identities := map[string]bool{}
+	for _, key := range s.state.ArchivedEventKeys {
+		identities[key] = true
+	}
 	for _, event := range s.state.Events {
+		identities[eventIdentity(event)] = true
 		if event.Cursor != "" {
 			seen[event.Source+"\x00"+event.Cursor] = true
 		}
 	}
 	added := 0
+	originalLen := len(s.state.Events)
 	for _, event := range incoming {
+		if s.state.RemovedNodes[event.Host] {
+			continue
+		}
+		identity := eventIdentity(event)
+		if identities[identity] {
+			continue
+		}
+		identities[identity] = true
 		if event.Cursor != "" {
 			key := event.Source + "\x00" + event.Cursor
 			if seen[key] {
 				continue
 			}
 			seen[key] = true
+		}
+		if len(s.state.Events) >= retentionPolicy().MaxEvents*2 {
+			s.state.Events = s.state.Events[:originalLen]
+			return 0, errors.New("원본 이벤트 저장 한도에 도달했습니다. 보관 정책·보관 파일을 확인하세요")
 		}
 		s.state.Events = append(s.state.Events, event)
 		added++
@@ -237,8 +512,14 @@ func (s *Store) Ingest(r io.Reader, source, host string, limit int) (int, error)
 	return added, nil
 }
 
+func eventDigest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
 func Normalize(line, source, host string, now time.Time) Event {
 	e := Event{ID: newID("evt-"), Time: now, Host: host, Severity: "info", Message: line, Source: source}
+	structuredSeverity := false
 	var raw map[string]json.RawMessage
 	if json.Unmarshal([]byte(line), &raw) == nil && raw != nil {
 		get := func(keys ...string) string {
@@ -264,11 +545,44 @@ func Normalize(line, source, host string, now time.Time) Event {
 		e.Command = get("_COMM")
 		e.Executable = get("_EXE")
 		if v := get("PRIORITY", "priority"); v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 7 {
+				structuredSeverity = true
+			}
 			switch v {
-			case "0", "1", "2", "3":
+			case "0", "1", "2":
+				e.Severity = "critical"
+			case "3":
 				e.Severity = "error"
 			case "4":
 				e.Severity = "warning"
+			}
+		}
+		if !structuredSeverity {
+			for _, key := range []string{"PRIORITY", "priority"} {
+				var n int
+				if json.Unmarshal(raw[key], &n) == nil && len(raw[key]) > 0 && string(raw[key]) != "null" && n >= 0 && n <= 7 {
+					structuredSeverity = true
+					if n <= 2 {
+						e.Severity = "critical"
+					} else if n == 3 {
+						e.Severity = "error"
+					} else if n == 4 {
+						e.Severity = "warning"
+					}
+					break
+				}
+			}
+		}
+		if !structuredSeverity {
+			switch strings.ToLower(get("level", "severity")) {
+			case "info", "debug", "notice":
+				structuredSeverity = true
+			case "warn", "warning":
+				e.Severity = "warning"
+				structuredSeverity = true
+			case "error", "fatal", "critical":
+				e.Severity = "error"
+				structuredSeverity = true
 			}
 		}
 		if v := get("__REALTIME_TIMESTAMP", "timestamp"); v != "" {
@@ -279,11 +593,24 @@ func Normalize(line, source, host string, now time.Time) Event {
 			}
 		}
 	}
-	if e.Severity == "info" {
+	if e.Severity == "info" && !structuredSeverity {
 		lower := strings.ToLower(e.Message)
-		if strings.Contains(lower, "failed") || strings.Contains(lower, "error") || strings.Contains(lower, "fatal") {
+		if match := messageLevel.FindStringSubmatch(lower); len(match) > 1 {
+			switch match[1] {
+			case "info", "debug", "notice":
+				structuredSeverity = true
+			case "warn", "warning":
+				e.Severity = "warning"
+				structuredSeverity = true
+			case "error", "fatal", "critical":
+				e.Severity = "error"
+				structuredSeverity = true
+			}
+		}
+		lower = benignFailureCount.ReplaceAllString(lower, " ")
+		if !structuredSeverity && failureWord.MatchString(lower) {
 			e.Severity = "error"
-		} else if strings.Contains(lower, "warning") || strings.Contains(lower, "warn") {
+		} else if !structuredSeverity && warningWord.MatchString(lower) {
 			e.Severity = "warning"
 		}
 	}
@@ -293,11 +620,19 @@ func Normalize(line, source, host string, now time.Time) Event {
 	return e
 }
 
+var messageLevel = regexp.MustCompile(`\blevel[=:]\s*(info|debug|notice|warning|warn|error|fatal|critical)\b`)
+var benignFailureCount = regexp.MustCompile(`\b(?:no|without|zero|0)\s+(?:errors?|failures?|failed(?:\s+(?:services?|units?|tasks?))?|warnings?)\b|\b(?:errors?|failures?|failed|warnings?)\s*[=:]\s*0\b`)
+var failureWord = regexp.MustCompile(`\b(?:error|errors|failed|failure|fatal|panic)\b`)
+var warningWord = regexp.MustCompile(`\b(?:warning|warnings|warn)\b`)
+
 func (s *Store) Correlate() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	index := map[string]int{}
 	seen := map[string]bool{}
+	for _, id := range s.state.CorrelatedEventIDs {
+		seen[id] = true
+	}
 	for i, v := range s.state.Incidents {
 		if v.Status != "resolved" {
 			index[v.Key] = i
@@ -308,7 +643,7 @@ func (s *Store) Correlate() (int, error) {
 	}
 	count := 0
 	for _, e := range s.state.Events {
-		if seen[e.ID] || e.Severity == "info" {
+		if s.state.RemovedNodes[e.Host] || seen[e.ID] || e.Severity == "info" {
 			continue
 		}
 		key := e.Host + "|" + e.Unit
@@ -317,20 +652,33 @@ func (s *Store) Correlate() (int, error) {
 		}
 		i, ok := index[key]
 		if !ok {
-			demo := e.Source == "demo" && strings.HasPrefix(e.Host, "demo-") && e.Unit == "incident-demo-fault.service"
-			s.state.Incidents = append(s.state.Incidents, Incident{ID: newID("inc-"), Key: key, Title: "Issue on " + key, Host: e.Host, Unit: e.Unit, Status: "open", FirstSeen: e.Time, LastSeen: e.Time, Evidence: []Evidence{}, Demo: demo})
+			scenario := ""
+			if e.Source == "demo" && strings.HasPrefix(e.Host, "demo-") {
+				scenario = demoScenarioForUnit(e.Unit)
+			}
+			s.state.Incidents = append(s.state.Incidents, Incident{ID: newID("inc-"), Key: key, Title: "Issue on " + key, Host: e.Host, Unit: e.Unit, Status: "open", FirstSeen: e.Time, LastSeen: e.Time, Evidence: []Evidence{}, Demo: scenario != "", DemoScenario: scenario})
 			i = len(s.state.Incidents) - 1
 			index[key] = i
 			count++
 		}
 		v := &s.state.Incidents[i]
-		v.Evidence = append(v.Evidence, Evidence{EventID: e.ID, Time: e.Time, Message: e.Message, Source: e.Source})
+		v.Evidence = append(v.Evidence, Evidence{EventID: e.ID, Time: e.Time, Message: e.Message, Source: e.Source, Severity: e.Severity})
+		seen[e.ID] = true
 		if e.Time.After(v.LastSeen) {
 			v.LastSeen = e.Time
 		}
 		if e.Time.Before(v.FirstSeen) {
 			v.FirstSeen = e.Time
 		}
+	}
+	s.state.CorrelatedEventIDs = nil
+	for _, e := range s.state.Events {
+		if seen[e.ID] {
+			s.state.CorrelatedEventIDs = append(s.state.CorrelatedEventIDs, e.ID)
+		}
+	}
+	if err := s.compactEvidenceLocked(); err != nil {
+		return count, err
 	}
 	return count, s.save()
 }
@@ -339,6 +687,19 @@ func (s *Store) List() []Incident {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := append([]Incident{}, s.state.Incidents...)
+	levels := make(map[string]string, len(s.state.Events))
+	for _, event := range s.state.Events {
+		levels[event.ID] = event.Severity
+	}
+	for i := range out {
+		out[i].Evidence = append([]Evidence{}, out[i].Evidence...)
+		for j := range out[i].Evidence {
+			if out[i].Evidence[j].Severity == "" {
+				out[i].Evidence[j].Severity = levels[out[i].Evidence[j].EventID]
+			}
+		}
+		out[i].ResponseDecision = s.effectiveResponseDecision(out[i])
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
 	return out
 }
@@ -351,7 +712,7 @@ func (s *Store) Nodes() []NodeStatus {
 		byHost[registered.Host] = &NodeStatus{Host: registered.Host, Address: registered.Address, Registered: true, Status: "미수집"}
 	}
 	for _, e := range s.state.Events {
-		if e.Host == "" || e.Host == "unknown" {
+		if e.Host == "" || e.Host == "unknown" || s.state.RemovedNodes[e.Host] {
 			continue
 		}
 		n, ok := byHost[e.Host]
@@ -360,14 +721,21 @@ func (s *Store) Nodes() []NodeStatus {
 			byHost[e.Host] = n
 		}
 		n.Status = "정상"
+		if e.Time.After(n.LastCollected) {
+			n.LastCollected = e.Time
+		}
 		if e.Time.After(n.LastSeen) {
 			n.LastSeen = e.Time
 		}
 	}
 	seenInspection := map[string]bool{}
-	cutoff := time.Now().UTC().Add(-10 * time.Minute)
+	currentStatusInspection := map[string]bool{}
+	cutoff := time.Now().UTC().Add(-3 * time.Minute)
 	for i := len(s.state.Inspections) - 1; i >= 0; i-- {
 		check := s.state.Inspections[i]
+		if s.state.RemovedNodes[check.Host] {
+			continue
+		}
 		if seenInspection[check.Host] || check.At.Before(cutoff) {
 			continue
 		}
@@ -380,17 +748,20 @@ func (s *Store) Nodes() []NodeStatus {
 		if check.At.After(n.LastSeen) {
 			n.LastSeen = check.At
 		}
+		n.LastChecked = check.At
+		n.StatusReason = check.Uncertainty
 		switch check.Status {
 		case "normal":
 			n.Status = "정상"
+			currentStatusInspection[check.Host] = true
 		case "warning":
 			n.Status = "주의"
+			currentStatusInspection[check.Host] = true
 		case "critical":
 			n.Status = "장애"
+			currentStatusInspection[check.Host] = true
 		default:
-			if n.Status == "" {
-				n.Status = "미수집"
-			}
+			n.Status = "상태 미확인"
 		}
 	}
 	for _, incident := range s.state.Incidents {
@@ -399,11 +770,29 @@ func (s *Store) Nodes() []NodeStatus {
 		}
 		if n, ok := byHost[incident.Host]; ok {
 			n.ActiveIncidents++
-			n.Status = "장애"
 		}
 	}
 	out := make([]NodeStatus, 0, len(byHost))
 	for _, n := range byHost {
+		freshCutoff := time.Now().UTC().Add(-3 * time.Minute)
+		n.CollectionState = "waiting"
+		if !n.LastCollected.IsZero() {
+			n.CollectionState = "fresh"
+			if n.LastCollected.Before(freshCutoff) {
+				n.CollectionState = "stale"
+			}
+		}
+		if !seenInspection[n.Host] {
+			n.Status = "상태 미확인"
+			if n.LastCollected.IsZero() {
+				n.Status = "미수집"
+			}
+			n.StatusReason = "현재 서비스·메트릭 점검 결과가 없습니다. 미해결 Incident는 별도 업무 기록입니다."
+		}
+		if n.LastChecked.Before(freshCutoff) && n.CollectionState == "stale" {
+			n.Status = "수집 지연"
+			n.StatusReason = "최근 수집과 상태 점검이 지연됐습니다."
+		}
 		out = append(out, *n)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Host < out[j].Host })
@@ -415,6 +804,7 @@ func (s *Store) Get(id string) (Incident, bool) {
 	defer s.mu.Unlock()
 	for _, v := range s.state.Incidents {
 		if v.ID == id {
+			v.ResponseDecision = s.effectiveResponseDecision(v)
 			return v, true
 		}
 	}
@@ -436,12 +826,22 @@ func (s *Store) Diagnose(id string) (Incident, error) {
 			return Incident{}, errors.New("resolved incident cannot be re-diagnosed")
 		}
 		if isDemoIncident(*v) {
-			v.Diagnosis = "검증용 모의 서비스 장애 이벤트가 감지되었습니다. 실제 노드의 서비스 상태를 뜻하지 않습니다."
-			v.ActionProposal = "승인 후 모의 서비스 상태를 복구하고 정상 상태를 검증"
+			switch demoScenarioForUnit(v.Unit) {
+			case "critical":
+				v.Diagnosis = "검증용 심각 장애 시나리오입니다. 메모리 고갈과 요청 중단은 모의 근거이며 실제 노드 상태가 아닙니다."
+				v.ActionProposal = "영향 범위와 우선순위를 검토한 뒤 모의 복구·검증"
+			case "runbook":
+				v.Diagnosis = "검증용 런북 생성 시나리오입니다. 서비스 실패 근거는 모의 기록이며 실제 노드의 서비스 상태가 아닙니다."
+				v.ActionProposal = "Ansible·OpenTofu·Shell 대응안을 검토한 뒤 모의 복구·검증"
+			default:
+				v.Diagnosis = "검증용 모의 일반 장애 시나리오입니다. 실제 노드의 서비스 상태를 뜻하지 않습니다."
+				v.ActionProposal = "승인 후 모의 서비스 상태를 복구하고 정상 상태를 검증"
+			}
 		} else {
 			v.Diagnosis = "장애 신호가 수집되었습니다. 현재 근거만으로 원인을 확정할 수 없습니다. 서비스 상태와 동일 시간대의 journal을 추가 확인하세요."
 			v.ActionProposal = "관련 서비스 상태와 최근 journal을 읽기 전용으로 확인"
 		}
+		v.DiagnosisSource = "rules"
 		if v.Status != "approved" {
 			v.Status = "analyzed"
 		}
@@ -468,6 +868,7 @@ func (s *Store) SetDiagnosis(id, diagnosis string) (Incident, error) {
 			return Incident{}, errors.New("incident must be analyzed")
 		}
 		v.Diagnosis = diagnosis
+		v.DiagnosisSource = "local_llm"
 		if err := s.save(); err != nil {
 			return Incident{}, err
 		}
@@ -485,10 +886,15 @@ func (s *Store) Approve(id, engineer string) error {
 	for i := range s.state.Incidents {
 		v := &s.state.Incidents[i]
 		if v.ID == id {
-			if v.Status != "analyzed" {
+			if v.Status != "analyzed" && !(v.Status == "approved" && v.AutopilotApproved) {
 				return errors.New("incident must be analyzed")
 			}
 			v.ApprovedBy = engineer
+			v.AutopilotApproved = false
+			v.AutopilotPolicyVersion = ""
+			v.AutoApprovedFingerprint = ""
+			v.AutoApprovedAt = nil
+			v.AutoApprovedBy = ""
 			v.Status = "approved"
 			return s.save()
 		}
@@ -505,7 +911,7 @@ func (s *Store) Learn(id, engineer, resolution string, verified bool) error {
 	for i := range s.state.Incidents {
 		v := &s.state.Incidents[i]
 		if v.ID == id {
-			if verified && isDemoIncident(*v) {
+			if verified && (isDemoIncident(*v) || isLiveDemoIncident(*v)) {
 				return errors.New("검증용 모의 Incident는 복구 버튼으로 검증하세요")
 			}
 			v.Feedback = append(v.Feedback, Feedback{At: time.Now().UTC(), Engineer: engineer, Resolution: resolution, Verified: verified})
@@ -519,7 +925,7 @@ func (s *Store) Learn(id, engineer, resolution string, verified bool) error {
 }
 
 func isDemoIncident(v Incident) bool {
-	if v.Unit != "incident-demo-fault.service" || !strings.HasPrefix(v.Host, "demo-") {
+	if demoScenarioForUnit(v.Unit) == "" || !strings.HasPrefix(v.Host, "demo-") {
 		return false
 	}
 	for _, evidence := range v.Evidence {
@@ -528,6 +934,64 @@ func isDemoIncident(v Incident) bool {
 		}
 	}
 	return false
+}
+
+func isLiveDemoIncident(v Incident) bool {
+	if v.Demo || strings.HasPrefix(v.Host, "demo-") || v.Unit != "kiki-demo-fault-agent.service" {
+		return false
+	}
+	for _, evidence := range v.Evidence {
+		if evidence.Source == "demo-live" {
+			return true
+		}
+	}
+	return false
+}
+
+// VerifyLiveDemo records a completed training run after the caller checks the remote unit state.
+func (s *Store) VerifyLiveDemo(id, state string) error {
+	if state != "inactive" && state != "unknown" && state != "active" {
+		return errors.New("invalid verified unit state")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.state.Incidents {
+		v := &s.state.Incidents[i]
+		if v.ID != id {
+			continue
+		}
+		if !isLiveDemoIncident(*v) || v.Status != "approved" || v.ApprovedBy == "" {
+			return errors.New("승인된 실제 시험 Incident만 검증할 수 있습니다")
+		}
+		executed := false
+		for _, run := range v.RunbookRuns {
+			if run.Mode == "execute" && run.ExitCode == 0 && strings.HasPrefix(run.Runbook, "generated-") {
+				executed = true
+			}
+		}
+		if !executed {
+			return errors.New("성공한 런북 실행 기록이 필요합니다")
+		}
+		now := time.Now().UTC()
+		v.Feedback = append(v.Feedback, Feedback{At: now, Engineer: v.ApprovedBy, Resolution: "실습 전용 서비스 실패 상태 정리 및 SSH 재확인: " + state, Verified: true})
+		v.VerifiedAt = &now
+		v.Status = "resolved"
+		return s.save()
+	}
+	return os.ErrNotExist
+}
+
+func demoScenarioForUnit(unit string) string {
+	switch unit {
+	case "incident-demo-fault.service", "incident-demo-normal.service":
+		return "normal"
+	case "incident-demo-critical.service":
+		return "critical"
+	case "incident-demo-runbook.service":
+		return "runbook"
+	default:
+		return ""
+	}
 }
 
 // RecoverDemo는 실제 노드에 명령을 보내지 않고 승인된 모의 장애만 복구·검증한다.
@@ -570,7 +1034,7 @@ func (s *Store) Retrieve(id string) ([]Incident, error) {
 	all := s.List()
 	out := []Incident{}
 	for _, v := range all {
-		if v.ID != id && v.Status == "resolved" && (v.Unit == target.Unit && v.Unit != "" || v.Host == target.Host) {
+		if v.ID != id && v.Status == "resolved" && VerifiedKnowledgeIndex(v) >= 0 && (v.Unit == target.Unit && v.Unit != "" || v.Host == target.Host) {
 			out = append(out, v)
 		}
 	}

@@ -47,6 +47,9 @@ func (s *Store) SaveInspection(v NodeInspection) (NodeInspection, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v.ID = newID("check-")
+	if s.state.RemovedNodes[v.Host] {
+		return NodeInspection{}, errors.New("node was removed")
+	}
 	s.state.Inspections = append(s.state.Inspections, v)
 	if len(s.state.Inspections) > 1000 {
 		s.state.Inspections = append([]NodeInspection(nil), s.state.Inspections[len(s.state.Inspections)-1000:]...)

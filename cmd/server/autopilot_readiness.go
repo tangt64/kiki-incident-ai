@@ -1,0 +1,123 @@
+package main
+
+import (
+	"sort"
+	"strings"
+	"time"
+
+	"kiki-incident-ai/internal/core"
+)
+
+type autopilotDecision struct {
+	ID       string    `json:"id"`
+	Host     string    `json:"host"`
+	Unit     string    `json:"unit"`
+	State    string    `json:"state"`
+	Reason   string    `json:"reason"`
+	Next     string    `json:"next"`
+	LastSeen time.Time `json:"last_seen"`
+	Priority int       `json:"priority"`
+}
+
+func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autopilotDecision, map[string]int) {
+	out := []autopilotDecision{}
+	counts := map[string]int{"ready": 0, "blocked": 0, "needs_analysis": 0, "unsupported": 0, "not_needed": 0, "completed": 0, "failed": 0, "running": 0}
+	inspections := []core.NodeInspection{}
+	for _, node := range c.store.Nodes() {
+		inspections = append(inspections, c.store.Inspections(node.Host, 1)...)
+	}
+	running := map[string]autopilotActivity{}
+	for _, a := range active {
+		running[a.IncidentID] = a
+	}
+	for _, i := range c.store.List() {
+		if i.Status == "resolved" {
+			continue
+		}
+		v := autopilotDecision{ID: i.ID, Host: i.Host, Unit: i.Unit, LastSeen: i.LastSeen, State: "blocked", Priority: repairSeverity(i), Next: "장애 상세와 실행 정책을 확인하세요."}
+		switch {
+		case running[i.ID].IncidentID != "":
+			v.State = "running"
+			v.Reason = running[i.ID].Stage
+			v.Next = "실행 에이전트의 점검·실행 결과를 기다립니다."
+		case i.Demo || strings.HasPrefix(i.Host, "demo-"):
+			v.State = "unsupported"
+			v.Reason = "모의 장애는 실제 서버 자동 실행 대상에서 제외됩니다."
+			v.Next = "실제 시험 장애 또는 실제 서비스 장애를 사용하세요."
+		case i.ResponseDecision != nil && i.ResponseDecision.Need == "unnecessary":
+			v.State = "not_needed"
+			v.Reason = i.ResponseDecision.Reason
+			v.Next = "노드 상태를 관찰합니다. 상태가 바뀌면 재분석하세요."
+		case i.Status != "analyzed" && i.Status != "approved":
+			v.State = "needs_analysis"
+			v.Reason = "아직 장애 분석이 완료되지 않았습니다."
+			v.Next = "장애목록에서 장애 분석을 수행하세요."
+			if c.automation.get().policyAuthorized() {
+				v.Next = "다음 감시 주기에 SSH 상태 확인·자동 분석을 수행합니다."
+			}
+		case !inspectUnitPattern.MatchString(i.Unit):
+			v.State = "unsupported"
+			v.Reason = "현재 자율 복구는 systemd 서비스 재시작을 지원합니다."
+			v.Next = "확장 장애 검사를 하거나 생성 작업에서 수동 승인·실행하세요."
+		default:
+			attempted := false
+			for _, run := range i.RunbookRuns {
+				if run.Runbook == autoRepairRunbookID && run.Mode == "execute" {
+					attempted = true
+					v.State = "completed"
+					v.Reason = "자동 실행 1회 완료 · 장애 해결 확정은 별도 확인이 필요합니다."
+					v.Next = "실제 서비스 상태와 해결 결과를 확인하세요."
+					for _, t := range c.store.GeneratedTaskSummaries() {
+						if t.IncidentID == i.ID && t.Verification != nil && !t.Verification.Recovered {
+							v.State = "failed"
+							v.Reason = "명령 실행 성공 · 실제 복구 확인 실패"
+							v.Next = "실행 기록과 SSH 상태 확인 후 최신 근거로 재진단하세요."
+						}
+					}
+					if run.ExitCode != 0 {
+						v.State = "failed"
+						v.Reason = "자동 실행 실패 · 같은 장애의 반복 실행은 차단됩니다."
+						v.Next = "실행 기록의 오류와 실제 노드 상태를 확인하세요."
+					}
+				}
+			}
+			if !attempted {
+				p, e := remediationFor(i, c.runbooks)
+				if e != nil {
+					v.Reason = e.Error()
+				} else if p.Kind != "service-restart-review" {
+					v.State = "unsupported"
+					v.Reason = "자동 재시작 복구안이 없는 장애입니다."
+					v.Next = "런북 미리보기와 장애 근거를 확인하세요."
+				} else if e = c.audit(i, p, inspections); e != nil {
+					v.Reason = e.Error()
+					if strings.Contains(v.Reason, "담당자") {
+						v.Next = "장애목록에서 담당자 승인을 기록하세요."
+					} else if strings.Contains(v.Reason, "관리자 자동 실행 승인") {
+						v.Next = "장애목록에서 생성된 복구안의 자동 실행을 관리자 계정으로 승인하세요."
+					} else if strings.Contains(v.Reason, "근거") {
+						v.Next = "노드 수집·점검 후 최신 근거로 다시 분석하세요."
+					}
+				} else {
+					v.State = "ready"
+					v.Reason = "정책·최신 근거·노드·담당자 및 복구안 승인을 통과했습니다."
+					v.Next = "다음 감시 주기에 사전 점검 후 실행합니다."
+					if c.automation.get().prioritize() {
+						v.Next = "장애 복구 우선 · 심각도 순으로 사전 점검·복구·검증합니다. 추가 LLM 토론은 실행을 지연시키지 않습니다."
+					}
+				}
+			}
+		}
+		counts[v.State]++
+		out = append(out, v)
+	}
+	if c.automation.get().prioritize() {
+		sort.SliceStable(out, func(a, b int) bool {
+			if (out[a].State == "ready") != (out[b].State == "ready") {
+				return out[a].State == "ready"
+			}
+			return out[a].Priority > out[b].Priority
+		})
+	}
+	return out, counts
+}

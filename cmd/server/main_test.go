@@ -54,6 +54,63 @@ func TestCreateDemoFaultsForTenNodes(t *testing.T) {
 	}
 }
 
+func TestDemoScenariosGenerateIsolatedIncidentsAndRunbookPreviews(t *testing.T) {
+	s, err := core.Open(t.TempDir() + "/incidents.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scenario := range []string{"normal", "critical", "runbook"} {
+		if events, created, err := createDemoScenarioFaults(s, []string{"rocky-lab-01"}, scenario); err != nil || events != 1 || created != 1 {
+			t.Fatalf("%s: events=%d created=%d err=%v", scenario, events, created, err)
+		}
+	}
+	if _, _, err := createDemoScenarioFaults(s, []string{"rocky-lab-01"}, "other"); err == nil {
+		t.Fatal("unknown scenario accepted")
+	}
+	var runbook core.Incident
+	for _, incident := range s.List() {
+		if !incident.Demo || incident.Host != "demo-rocky-lab-01" || len(incident.Evidence) != 1 {
+			t.Fatalf("scenario escaped the demo host: %+v", incident)
+		}
+		if incident.DemoScenario == "runbook" {
+			runbook = incident
+		}
+	}
+	if runbook.ID == "" || len(s.List()) != 3 {
+		t.Fatal("missing separate runbook scenario incident")
+	}
+	runbook, err = s.Diagnose(runbook.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &runbookService{store: s}
+	for _, engine := range []string{"ansible", "opentofu", "shell"} {
+		plan, err := service.incidentEnginePlan(runbook, engine)
+		if err != nil || plan.Code == "" || plan.Executable {
+			t.Fatalf("%s preview: %+v %v", engine, plan, err)
+		}
+		if engine == "opentofu" && (!strings.Contains(plan.Code, "allow_execution") || !strings.Contains(plan.Code, "target_host")) {
+			t.Fatal("OpenTofu preview lacks an explicit test target and execution gate")
+		}
+		if err := service.manualExecutionEligible(runbook, plan, "check"); err == nil {
+			t.Fatalf("%s demo preview allowed remote check", engine)
+		}
+	}
+	for _, incident := range s.List() {
+		if incident.Status == "open" {
+			if _, err := s.Diagnose(incident.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.Approve(incident.ID, "검증 담당자"); err != nil {
+			t.Fatal(err)
+		}
+		if resolved, err := s.RecoverDemo(incident.ID); err != nil || resolved.Status != "resolved" {
+			t.Fatalf("%s recovery: %+v %v", incident.DemoScenario, resolved, err)
+		}
+	}
+}
+
 func TestTLSRequiredForExternalAddress(t *testing.T) {
 	for _, addr := range []string{"0.0.0.0:8443", ":8443", "192.0.2.10:8443", "[::]:8443"} {
 		if _, _, err := tlsConfig(addr, "", "", ""); err == nil {
