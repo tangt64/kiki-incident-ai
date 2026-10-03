@@ -74,6 +74,9 @@ func remediationFor(incident core.Incident, service *runbookService) (remediatio
 		return remediationPlan{}, fmt.Errorf("먼저 Incident를 진단해야 합니다")
 	}
 	if !inspectUnitPattern.MatchString(incident.Unit) {
+		if managedDuplicateIncident(incident) {
+			return managedDuplicatePlan(incident, service), nil
+		}
 		return extendedRemediation(incident, service)
 	}
 	unit := incident.Unit

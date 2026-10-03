@@ -52,6 +52,7 @@ func (c *conversationCoordinator) prepareRecovery(ctx context.Context, inspectio
 		processed++
 		if i.Key == i.Host+"|monitoring" {
 			c.prepareResourceReview(i, inspections)
+			c.prepareManagedDuplicateRecovery(ctx, p, i, inspections)
 			continue
 		}
 		c.prepareIncident(ctx, p, i)
