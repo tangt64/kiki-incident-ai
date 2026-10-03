@@ -8,19 +8,20 @@ import (
 
 // NodeInspection은 AI 감시기가 한 노드에서 확인한 근거와 판단을 보존한다.
 type NodeInspection struct {
-	ID          string             `json:"id"`
-	Host        string             `json:"host"`
-	At          time.Time          `json:"at"`
-	Status      string             `json:"status"`
-	Metrics     map[string]float64 `json:"metrics,omitempty"`
-	Evidence    []Evidence         `json:"evidence,omitempty"`
-	Summary     string             `json:"summary"`
-	Analysis    string             `json:"analysis"`
-	AIUsed      bool               `json:"ai_used"`
-	AIAt        time.Time          `json:"ai_at,omitempty"`
-	Model       string             `json:"model,omitempty"`
-	Trigger     string             `json:"trigger"`
-	Uncertainty string             `json:"uncertainty,omitempty"`
+	SystemdKnown bool               `json:"systemd_known,omitempty"`
+	ID           string             `json:"id"`
+	Host         string             `json:"host"`
+	At           time.Time          `json:"at"`
+	Status       string             `json:"status"`
+	Metrics      map[string]float64 `json:"metrics,omitempty"`
+	Evidence     []Evidence         `json:"evidence,omitempty"`
+	Summary      string             `json:"summary"`
+	Analysis     string             `json:"analysis"`
+	AIUsed       bool               `json:"ai_used"`
+	AIAt         time.Time          `json:"ai_at,omitempty"`
+	Model        string             `json:"model,omitempty"`
+	Trigger      string             `json:"trigger"`
+	Uncertainty  string             `json:"uncertainty,omitempty"`
 }
 
 func (s *Store) RecentNodeEvidence(host string, limit int) []Evidence {

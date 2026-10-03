@@ -19,7 +19,7 @@ import (
 )
 
 // Only fixed, read-only localhost queries are sent over the registered node's SSH connection.
-const monitoringReadScript = `import json,time,urllib.request,urllib.parse,concurrent.futures,subprocess
+const monitoringReadScript = `import json,time,urllib.request,urllib.parse,concurrent.futures,subprocess,os,re
 now=time.time()
 queries={
  'cpu_percent':'100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle",job="node"}[2m])))',
@@ -45,6 +45,36 @@ def read(item):
  except Exception as error: return key,{'error':str(error)}
 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
  results=dict(pool.map(read,jobs.items()))
+try:
+ values=results.get('cpu_percent',{}).get('data',{}).get('result',[])
+ high=bool(values) and float(values[0]['value'][1])>=90
+ if high:
+  def process_samples():
+   samples={}
+   for pid in sorted(p for p in os.listdir('/proc') if p.isdigit())[:4096]:
+    try:
+     raw=open('/proc/'+pid+'/stat').read(4096)
+     end=raw.rfind(')');fields=raw[end+2:].split()
+     samples[pid]=(int(fields[11])+int(fields[12]),fields[19],raw[raw.find('(')+1:end].replace('\n',' ')[:64])
+    except (OSError,ValueError,IndexError): pass
+   return samples
+  first=process_samples();started=time.monotonic();time.sleep(1);second=process_samples();elapsed=time.monotonic()-started
+  hz=os.sysconf('SC_CLK_TCK');items=[]
+  for pid,after in second.items():
+   before=first.get(pid)
+   if not before or before[1]!=after[1]:continue
+   cpu=100*max(0,after[0]-before[0])/hz/elapsed
+   if cpu<0.1:continue
+   unit=''
+   try:
+    groups=open('/proc/'+pid+'/cgroup').read(4096)
+    matches=re.findall(r'(?:^|/)([a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service)(?:/|$)',groups,re.M)
+    if matches:unit=matches[-1]
+   except OSError:pass
+   items.append({'pid':int(pid),'name':after[2],'cpu_percent':round(cpu,1),'unit':unit})
+  items.sort(key=lambda p:p['cpu_percent'],reverse=True)
+  results['cpu_processes']={'data':{'known':True,'sample_seconds':round(elapsed,2),'items':items[:5]}}
+except Exception:results['cpu_processes']={'error':'CPU process sampling unavailable'}
 try:
  status=subprocess.run(['systemctl','list-units','--type=service','--state=failed','--all','--no-legend','--no-pager','--plain'],capture_output=True,text=True,timeout=3)
  results['systemd']={'data':{'known':status.returncode==0,'failed':status.stdout.splitlines()[:20]}}
@@ -113,7 +143,7 @@ func (c *monitoringClient) readMetric(ctx context.Context, host string, fresh bo
 	if metric != "memory_percent" {
 		script = strings.Replace(script, "'query':queries['memory_percent'],'start'", "'query':queries['"+metric+"'],'start'", 1)
 	}
-	finishActivity := c.activities.begin("observer", "ssh", "Prometheus·Loki·systemd 읽기 전용 SSH 조회", []agentTarget{{Host: host, Address: address, Port: credential.port(), Registered: true}})
+	finishActivity := c.activities.begin("observer", "ssh", "Prometheus·Loki·systemd·자원 읽기 전용 SSH 조회", []agentTarget{{Host: host, Address: address, Port: credential.port(), Registered: true}})
 	output, err := c.remote(ctx, address, credential, "python3", "-c", "'"+strings.ReplaceAll(script, "'", "'\"'\"'")+"'")
 	finishActivity(err)
 	if err != nil {
@@ -167,6 +197,31 @@ func (c *monitoringClient) observe(ctx context.Context, node core.NodeStatus) ag
 	}
 	if !fresh {
 		observation.Errors = append(observation.Errors, "Prometheus 최신 샘플 미확인 또는 수집 지연")
+	}
+	var processes struct {
+		Data struct {
+			Known         bool    `json:"known"`
+			SampleSeconds float64 `json:"sample_seconds"`
+			Items         []struct {
+				PID  int     `json:"pid"`
+				Name string  `json:"name"`
+				CPU  float64 `json:"cpu_percent"`
+				Unit string  `json:"unit"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(sources["cpu_processes"], &processes) == nil && processes.Data.Known && observation.Metrics["cpu_percent"] >= 90 {
+		for n, p := range processes.Data.Items {
+			if n >= 5 {
+				break
+			}
+			observation.Evidence = append(observation.Evidence, core.Evidence{Time: now, Source: "cpu-inspection", Message: fmt.Sprintf("CPU 원인 조사 · %.2f초 실측 · PID %d · %s · 코어 기준 %.1f%% · 소속 서비스 %s", processes.Data.SampleSeconds, p.PID, p.Name, p.CPU, p.Unit)})
+		}
+		text := "CPU 과부하 조사 완료 · 실측 상위 프로세스 기록. 소속 서비스가 비어 있으면 미확인입니다. 재시작·종료는 원인과 영향 검토 후 별도 승인 필요."
+		if len(processes.Data.Items) == 0 {
+			text = "CPU 과부하 조사 · 지속 실행 프로세스를 샘플에서 포착하지 못했습니다. 짧게 생성·종료되는 프로세스와 시스템 부하를 추가 확인하세요."
+		}
+		observation.Evidence = append(observation.Evidence, core.Evidence{Time: now, Source: "cpu-inspection", Message: text})
 	}
 	var systemd struct {
 		Data struct {

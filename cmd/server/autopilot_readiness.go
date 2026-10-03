@@ -48,6 +48,18 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 			v.State = "not_needed"
 			v.Reason = i.ResponseDecision.Reason
 			v.Next = "노드 상태를 관찰합니다. 상태가 바뀌면 재분석하세요."
+		case i.Key == i.Host+"|monitoring" && i.ResponseDecision != nil && i.ResponseDecision.Source == "ssh-procfs":
+			v.State = "blocked"
+			v.Reason = "CPU 원인 조사 완료 · 상위 프로세스·소속 서비스 근거를 저장했습니다. 자원 장애에는 일괄 재시작 복구를 적용하지 않습니다."
+			v.Next = i.ResponseDecision.NextAction
+		case !inspectUnitPattern.MatchString(i.Unit) && containerID(i.Unit) == "" && i.Key != i.Host+"|monitoring":
+			v.State = "unsupported"
+			v.Reason = "일반 서비스 복구 대상이 아닌 과거 세션·기타 로그입니다. 자동 분석 예정으로 표시하지 않습니다."
+			v.Next = "현재 영향과 로그 원인을 확인한 후 수동 처리하세요. 대상이 사라졌다는 이유만으로 해결 처리하지 않습니다."
+		case containerID(i.Unit) != "" && !c.runbooks.extendedEnabled():
+			v.State = "unsupported"
+			v.Reason = "컨테이너 재검증에는 설정의 확장 장애 검사가 필요합니다. 현재 설정에서는 자동 분석 예정으로 표시하지 않습니다."
+			v.Next = "확장 장애 검사 허용 여부를 확인하세요."
 		case i.Status != "analyzed" && i.Status != "approved":
 			v.State = "needs_analysis"
 			v.Reason = "아직 장애 분석이 완료되지 않았습니다."

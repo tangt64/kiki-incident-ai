@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 )
 
 var ErrBusy = errors.New("node inspection already running")
+var failedServiceUnit = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service$`)
 
 type AnalyzeFunc func(context.Context, core.Incident) (string, error)
 
@@ -154,10 +156,27 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 			continue
 		}
 		roundInspections = append(roundInspections, inspection)
+		for _, evidence := range inspection.Evidence {
+			if !inspection.SystemdKnown || evidence.Source != "systemd" {
+				continue
+			}
+			for _, unit := range strings.Fields(evidence.Message) {
+				if !failedServiceUnit.MatchString(unit) {
+					continue
+				}
+				if _, err := m.Store.RecordServiceFailure(node.Host, unit, evidence); err != nil && firstErr == nil {
+					firstErr = err
+				}
+				break
+			}
+		}
 		if severity, alerts := monitoringAlert(inspection); severity != "" {
 			if _, err := m.Store.RecordMonitoringAlert(node.Host, severity, alerts); err != nil && firstErr == nil {
 				firstErr = err
 			}
+		}
+		if err := m.Store.ReconcileMonitoringRecovery(node.Host); err != nil && firstErr == nil {
+			firstErr = err
 		}
 		count++
 	}
@@ -296,7 +315,7 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 	} else {
 		uncertainty = "현재 서비스·메트릭 관측 결과입니다. 미해결 Incident의 처리 상태와 별개입니다."
 	}
-	v := core.NodeInspection{Host: node.Host, At: now, Status: status, Metrics: values, Evidence: evidence, Summary: summary, Analysis: summary, Trigger: trigger, Uncertainty: uncertainty}
+	v := core.NodeInspection{SystemdKnown: observation.SystemdKnown, Host: node.Host, At: now, Status: status, Metrics: values, Evidence: evidence, Summary: summary, Analysis: summary, Trigger: trigger, Uncertainty: uncertainty}
 	configured := m.Analyze != nil
 	if m.AnalyzeConfigured != nil {
 		configured = m.AnalyzeConfigured()
@@ -363,10 +382,7 @@ func monitoringAlert(v core.NodeInspection) (string, []core.Evidence) {
 	}
 	alerts := []core.Evidence{}
 	for _, evidence := range v.Evidence {
-		if evidence.Source == "systemd" {
-			severity = "critical"
-			alerts = append(alerts, evidence)
-		} else if (evidence.Source == "prometheus" || evidence.Source == "procfs") && severity != "" {
+		if (evidence.Source == "prometheus" || evidence.Source == "procfs" || evidence.Source == "cpu-inspection") && severity != "" {
 			alerts = append(alerts, evidence)
 		}
 	}

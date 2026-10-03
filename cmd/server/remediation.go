@@ -45,6 +45,8 @@ func incidentSignal(incident core.Incident) string {
 		evidence += " " + strings.ToLower(item.Message)
 	}
 	switch {
+	case incident.Unit == "" && (strings.Contains(evidence, "cpu_percent") || strings.Contains(evidence, "cpu 과부하")):
+		return "cpu"
 	case strings.Contains(evidence, "out of memory") || strings.Contains(evidence, "oom") || strings.Contains(evidence, "메모리"):
 		return "memory"
 	case strings.Contains(evidence, "no space left") || strings.Contains(evidence, "disk full") || strings.Contains(evidence, "디스크"):
