@@ -43,7 +43,7 @@ func acceptsGzip(value string) bool {
 }
 func compressAPI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || !strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/api/history/archives/") {
+		if r.Method != "GET" || !strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/api/history/archives/") || (strings.HasPrefix(r.URL.Path, "/api/ssh/sessions/") && strings.HasSuffix(r.URL.Path, "/output")) {
 			next.ServeHTTP(w, r)
 			return
 		}
