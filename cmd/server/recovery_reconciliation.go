@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const cpuReviewScript = "#!/bin/sh\nset -eu\n# Read-only CPU investigation; process names only, no command-line secrets.\ntop -b -n 2 -d 1 | head -80\nps -eo pid,comm,pcpu,pmem --sort=-pcpu | head -16\ncat /proc/loadavg\n"
+
 func (c *conversationCoordinator) prepareResourceReview(i core.Incident, checks []core.NodeInspection) {
 	if managedDuplicateIncident(i) {
 		return
@@ -33,7 +35,7 @@ func (c *conversationCoordinator) prepareResourceReview(i core.Incident, checks 
 		if err = c.store.RecordObservedDiagnosis(i.ID, d); err != nil {
 			return
 		}
-		code := "#!/bin/sh\nset -eu\n# Read-only CPU investigation; process names only, no command-line secrets.\ntop -b -n 2 -d 1 | head -80\nps -eo pid,comm,pcpu,pmem --sort=-pcpu | head -16\ncat /proc/loadavg\n"
+		code := cpuReviewScript
 		fingerprint := playbookFingerprint([]byte(code), []byte(address))
 		_, err = c.store.SaveGeneratedTask(core.GeneratedTask{IncidentID: i.ID, Host: i.Host, Unit: i.Unit, Engine: "shell", Code: code, Fingerprint: fingerprint, Executable: false, Reason: "CPU 원인 조사 참고 스크립트입니다. 실제 짧은 구간의 프로세스·소속 서비스 조사는 상시 감시에서 수행했습니다. 임의 종료·재시작은 포함하지 않습니다."})
 		if err == nil {
