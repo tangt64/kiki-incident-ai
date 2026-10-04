@@ -107,6 +107,7 @@ func main() {
 		log.Fatal(err)
 	}
 	sshCredentials.register(mux, token, s)
+	registerSSHConsole(mux, s, sshCredentials)
 	installer := newNodeInstaller(s, sshCredentials, path+".node-installations.json")
 	installer.register(mux, token)
 	registerNodeRegistration(mux, s, sshCredentials, installer, token)
