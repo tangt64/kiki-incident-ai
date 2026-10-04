@@ -7,6 +7,7 @@ import (
 	"kiki-incident-ai/internal/core"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -81,5 +82,46 @@ func TestInspectionTaskExecutesReadOnlyAndDoesNotResolve(t *testing.T) {
 	saved.Code += "\nrm -rf /"
 	if c.runbooks.inspectionEligible(saved, current) == nil {
 		t.Fatal("tampered inspection accepted")
+	}
+}
+
+func TestCPUReferenceTaskRunsAndBindsAddress(t *testing.T) {
+	c, _, count := autonomyFixture(t, "observe")
+	c.runbooks.automation = c.automation
+	c.automation.value.NonSystemd = true
+	i, err := c.store.RecordMonitoringAlert("node", "warning", []core.Evidence{{Time: time.Now(), Source: "prometheus", Message: "cpu_percent: 100"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := c.store.SaveGeneratedTask(core.GeneratedTask{IncidentID: i.ID, Engine: "shell", Host: i.Host, Code: cpuReviewScript, Fingerprint: playbookFingerprint([]byte(cpuReviewScript), []byte("127.0.0.1"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.runbooks.inspectionEligible(task, i); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	c.runbooks.registerGeneratedTasks(mux, "root")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/tasks/"+task.ID+"/inspect", bytes.NewBufferString("{}")))
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	var run core.RunbookRun
+	json.Unmarshal(rec.Body.Bytes(), &run)
+	if !strings.Contains(run.Output, "Read-only CPU investigation") || run.Mode != "inspect" {
+		t.Fatalf("wrong CPU inspection: %+v", run)
+	}
+	task.Code += "\nexit 1"
+	if c.runbooks.inspectionEligible(task, i) == nil {
+		t.Fatal("modified CPU script accepted")
+	}
+	task.Code = cpuReviewScript
+	task.Fingerprint = playbookFingerprint([]byte(cpuReviewScript), []byte("192.0.2.1"))
+	if c.runbooks.inspectionEligible(task, i) == nil {
+		t.Fatal("changed address accepted")
+	}
+	if *count != 0 {
+		t.Fatal("CPU investigation invoked repair")
 	}
 }

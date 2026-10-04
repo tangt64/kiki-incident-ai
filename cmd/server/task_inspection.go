@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+func cpuReviewTask(t core.GeneratedTask, i core.Incident) bool {
+	return !t.Executable && t.Engine == "shell" && i.Key == i.Host+"|monitoring" && t.Code == cpuReviewScript
+}
+
 func (s *runbookService) inspectionEligible(t core.GeneratedTask, i core.Incident) error {
 	if t.Executable || i.Demo || strings.HasPrefix(i.Host, "demo-") || !s.execution {
 		return errors.New("등록 노드의 읽기 전용 조사 작업과 서버 실행 설정이 필요합니다")
@@ -17,8 +21,15 @@ func (s *runbookService) inspectionEligible(t core.GeneratedTask, i core.Inciden
 	if !inspectUnitPattern.MatchString(i.Unit) && !s.extendedEnabled() {
 		return errors.New("확장 장애 검사가 꺼져 있습니다")
 	}
-	if _, _, err := liveDemoTarget(s.store, s.credentials, i.Host); err != nil {
-		return err
+	address, _, targetErr := liveDemoTarget(s.store, s.credentials, i.Host)
+	if targetErr != nil {
+		return targetErr
+	}
+	if cpuReviewTask(t, i) {
+		if t.Fingerprint != playbookFingerprint([]byte(cpuReviewScript), []byte(address)) {
+			return errors.New("CPU 조사 작업의 노드 주소가 변경됐습니다. 조사안을 다시 생성하세요")
+		}
+		return nil
 	}
 	p, err := remediationFor(i, s)
 	if err != nil {
@@ -79,6 +90,9 @@ func (s *runbookService) registerTaskInspection(mux *http.ServeMux) {
 		defer s.store.SetTaskActivity(t.ID, "idle")
 		s.taskEvent(t, "check", "저장된 조사안 대상에 SSH 읽기 전용 조사 실행 중")
 		commands := extendedCommands(i)
+		if cpuReviewTask(t, i) {
+			commands = [][]string{{"sh", "-c", "'" + cpuReviewScript + "'"}}
+		}
 		if inspectUnitPattern.MatchString(i.Unit) {
 			commands = [][]string{{"systemctl", "status", "--no-pager", i.Unit}, {"sudo", "-n", "journalctl", "-u", i.Unit, "-n", "50", "--no-pager"}}
 		}

@@ -152,7 +152,7 @@ function appendTaskLink(box, task) {
     if(!changedRender('task-progress',[task.id,task.events,task.verification,task.status]))return;const list=element('task-progress');list.replaceChildren();
     for(const event of (task.events||[]).slice(-12)) {const item=document.createElement('li');item.textContent=`${new Date(event.at).toLocaleTimeString('ko-KR')} · ${event.message}`;list.append(item)}
     const v=task.verification;
-    element('task-verification').textContent=v?`${v.recovered?'✓ 복구 검증 완료':'⚠ 복구 미확인'} · ${v.state||'상태 확인 실패'} · ${new Date(v.at).toLocaleString('ko-KR')}\n${v.details}`:task.status==='completed'?'이전 실행 기록입니다. 실제 복구 확인 버튼으로 원격 상태를 검증하세요.':task.kind==='inspection'?'SSH로 고정된 읽기 전용 검사 명령을 실행하고 결과를 기록합니다. 조사 실행은 복구 완료를 뜻하지 않습니다.':'실행 성공 후 서비스 상태를 두 번 확인하고 최근 journal을 수집합니다.';
+    element('task-verification').textContent=task.kind==='inspection'?'SSH 읽기 전용 조사 결과를 기록합니다. 이 작업은 복구 변경이나 해결 완료 판정을 수행하지 않습니다.':v?`${v.recovered?'✓ 복구 검증 완료':'⚠ 복구 미확인'} · ${v.state||'상태 확인 실패'} · ${new Date(v.at).toLocaleString('ko-KR')}\n${v.details}`:task.status==='completed'?'이전 실행 기록입니다. 실제 복구 확인 버튼으로 원격 상태를 검증하세요.':task.kind==='inspection'?'SSH로 고정된 읽기 전용 검사 명령을 실행하고 결과를 기록합니다. 조사 실행은 복구 완료를 뜻하지 않습니다.':'실행 성공 후 서비스 상태를 두 번 확인하고 최근 journal을 수집합니다.';
   }
   async function loadContext(id) {
     try {

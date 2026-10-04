@@ -62,8 +62,12 @@ func (s *runbookService) taskView(task core.GeneratedTask) (v taskView) {
 		return v
 	}
 	if !task.Executable {
-		v.Inspectable = s.inspectionEligible(task, incident) == nil
-		v.BlockReason = task.Reason
+		if err := s.inspectionEligible(task, incident); err != nil {
+			v.BlockReason = err.Error()
+		} else {
+			v.Inspectable = true
+			v.BlockReason = "SSH 읽기 전용 조사 실행 가능 · 조사 결과를 기록하며 복구 완료로 처리하지 않습니다."
+		}
 		return v
 	}
 	p, err := s.incidentEnginePlan(incident, task.Engine)
