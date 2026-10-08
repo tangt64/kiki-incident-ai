@@ -120,16 +120,32 @@ func main() {
 		log.Fatal(err)
 	}
 	runbooks := newRunbookService(s)
+	storage, err := openStorage(path, s)
+	if err != nil {
+		log.Fatal(err)
+	}
+	storage.credentials = sshCredentials
+	storage.register(mux, token)
+	runbooks.storage = storage
+	installer.storage = storage
 	runbooks.automation = automation
 	runbooks.registerExtendedIncidents(mux)
 	activities := &agentActivityRegistry{store: s, credentials: sshCredentials}
+	storage.activities = activities
 	agentDefinitions.activities = activities
 	agentDefinitions.register(mux, token, runbooks.agentRuntime, llm)
 	installer.agentRuntime = runbooks.agentRuntime
 	observabilityExecutor := registerObservabilityRoutes(mux, s, token, sshCredentials)
+	observabilityExecutor.storage = storage
 	observabilityExecutor.agentRuntime = runbooks.agentRuntime
 	observabilityExecutor.monitoring.activities = activities
 	runbooks.credentials = sshCredentials
+	operations, err := openOperations(path+".operations.json", runbooks)
+	if err != nil {
+		log.Fatal(err)
+	}
+	runbooks.operations = operations
+	operations.register(mux)
 	runbooks.taskDiagnose = func(ctx context.Context, next, previous core.Incident) (string, error) {
 		config := llm.get()
 		if config.URL == "" {
@@ -143,6 +159,12 @@ func main() {
 	runbooks.registerGeneratedTasks(mux, token)
 	registerLiveDemoVerification(mux, s, sshCredentials, token)
 	registerChaosDemo(mux, runbooks, activities, token)
+	daybreak, err := openDaybreak(path+".daybreak.json", s, sshCredentials, activities)
+	if err != nil {
+		log.Fatal(err)
+	}
+	activities.security = daybreak
+	daybreak.register(mux)
 	targetPath := os.Getenv("INCIDENT_GATEWAYD_TARGETS_FILE")
 	if targetPath == "" {
 		targetPath = "data/gatewayd-targets.json"
@@ -194,6 +216,7 @@ func main() {
 	monitor.AfterRun = conversation.round
 	registerAgentQuestionRoute(mux, s, llm, activities)
 	registerIncidentList(mux, s)
+	registerIncidentReferenceRoute(mux, s)
 	mux.HandleFunc("GET /api/nodes", func(w http.ResponseWriter, r *http.Request) { respond(w, http.StatusOK, s.Nodes()) })
 	mux.HandleFunc("POST /api/nodes", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
@@ -299,6 +322,7 @@ func main() {
 	mux.HandleFunc("GET /api/inspections", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, s.Inspections(r.URL.Query().Get("host"), 20))
 	})
+	mux.HandleFunc("GET /api/watch/nodes", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, s.WatchSummaries()) })
 	mux.HandleFunc("POST /api/ask", func(w http.ResponseWriter, r *http.Request) {
 		config := llm.get()
 		if config.URL == "" {
@@ -318,7 +342,7 @@ func main() {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
-		evidence := askContext(s, input.Question)
+		evidence := askContext(s, input.Question) + daybreak.evidence(input.Question)
 		answer, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).Ask(ctx, input.Question, evidence, input.History)
 		if err != nil {
 			log.Printf("LLM question failed: %v", err)
@@ -645,6 +669,7 @@ func main() {
 		mux.ServeHTTP(w, r)
 	}), users)), ReadHeaderTimeout: 5 * time.Second}
 	installer.startCollection(context.Background())
+	storage.start(context.Background())
 	monitor.Start(context.Background())
 	if certFile != "" {
 		log.Printf("incident-ai listening on https://%s", addr)

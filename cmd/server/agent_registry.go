@@ -59,6 +59,7 @@ func (a *agentRegistry) all() []agentDefinition {
 	items := []agentDefinition{{ID: "observer", Name: "검사 에이전트", Enabled: true, Builtin: true, Kind: "analysis"}, {ID: "proposer", Name: "조치 에이전트", Enabled: true, Builtin: true, Kind: "analysis"}, {ID: "auditor", Name: "감사 에이전트", Enabled: true, Builtin: true, Kind: "audit"}, {ID: "executor", Name: "실행 에이전트", Enabled: true, Builtin: true, Kind: "execution", Instruction: "승인·사전 점검을 통과한 Ansible·Shell·OpenTofu 작업 실행"}}
 	items = append(items, agentDefinition{ID: "autopilot", Name: "오토파일럿 에이전트", Enabled: true, Builtin: true, Kind: "coordination", Instruction: "검사·조치·감사 결과와 실행 정책을 조율하고 승인된 복구를 실행 에이전트에 전달. 서버 정책 기반 조율 역할이며 별도 LLM 모델이 아닙니다."})
 	items = append(items, agentDefinition{ID: "chaos", Name: "카오스 에이전트", Enabled: true, Builtin: true, Kind: "demo", Instruction: "관리자가 실제 시연을 시작한 경우에만 전용 시험 장애를 생성하는 규칙 기반 역할"})
+	items = append(items, agentDefinition{ID: "daybreak", Name: "Daybreak 보안 에이전트", Enabled: true, Builtin: true, Kind: "security", Instruction: "설정에서 활성화하면 등록 노드를 순차적으로 읽기 전용 보안 검사. 카오스 장애 생성과 별도 동작"})
 	return append(items, a.custom()...)
 }
 func (a *agentRegistry) saveLocked() error {

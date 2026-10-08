@@ -11,14 +11,14 @@ test('live presentation uses actual routes, pauses on manual navigation and neve
  vm.runInNewContext(fs.readFileSync('web/live-demo.js','utf8'),ctx);
  authenticated=false;element('live-demo-start').onclick();assert.equal(location.hash,'#demo');assert.equal(window.realDemoPresentation.enabled,false);
  authenticated=true;element('live-demo-start').onclick();await new Promise(setImmediate);
- assert.equal(location.hash,'#nodes');assert.equal(element('live-demo-toolbar').hidden,false);assert.equal(typeof timer,'function');
- await timer();assert.equal(location.hash,'#incidents');
+ assert.equal(location.hash,'#agent');assert.equal(element('live-demo-toolbar').hidden,false);assert.equal(typeof timer,'function');
+ await timer();assert.equal(location.hash,'#ask');assert.match(element('live-demo-notice').textContent,/同|同じ|같은 대화/);
  element('live-demo-pause').onclick();assert.equal(timer,null);
- element('live-demo-pause').onclick();await timer();assert.equal(location.hash,'#tasks');
+ element('live-demo-pause').onclick();await timer();assert.equal(location.hash,'#incidents');
  location.hash='#settings';listeners.get('hashchange')();assert.equal(timer,null);
  listeners.get('chaos-state')({detail:{incident_id:'inc-real',running:false,completed:1,limit:1,stage:'검증 완료',host:'node-1'}});
  await element('live-demo-incident').onclick();assert.equal(location.hash,'#incidents');assert.equal(ctx.incidentView,'done');assert.equal(element('incident-search').value,'inc-real');assert.match(element('live-demo-state').textContent,/검증 완료/);
  listeners.get('chaos-state-error')();assert.match(element('live-demo-state').textContent,/확인 불가/);assert.equal(element('live-demo-incident').disabled,true);
  element('live-demo-end').onclick();assert.equal(location.hash,'#demo');assert.equal(element('live-demo-toolbar').hidden,true);assert.equal(timer,null);
- assert.deepEqual(reads,['refresh','refresh','/api/incidents','refresh']);
+ assert.deepEqual(reads,['refresh','/api/incidents','refresh']);
 });

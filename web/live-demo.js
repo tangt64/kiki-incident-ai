@@ -1,7 +1,17 @@
 (() => {
  'use strict';
  const el=id=>document.getElementById(id);
- const screens=[['nodes','노드 목록'],['incidents','장애목록'],['tasks','생성 작업'],['agent','에이전트 협업'],['autopilot','오토파일럿'],['history','기록조회']];
+ const screens=[
+  ['agent','상시 AI 감시','전체 현황에서 장애·진행 작업을 확인하고, 노드를 선택해 대화와 접근 대상을 좁힙니다.'],
+  ['ask','AI에게 묻기','상시 감시와 같은 대화입니다. 선택한 노드와 대화를 이어갑니다. 질문은 직접 입력하며 자동 전송하지 않습니다.'],
+  ['incidents','장애목록','장애 근거와 분석 결과를 확인합니다. 현재 노드 상태와 미해결 기록은 구분합니다.'],
+  ['tasks','생성 작업','조사안과 복구안을 구분하고, 승인·사전 점검·실행·검증 상태를 확인합니다.'],
+  ['autopilot','오토파일럿','현재 대상 노드, 진행 작업과 보류 이유를 확인합니다. 화면 재생만으로 자동 복구 정책이 변경되지 않습니다.'],
+  ['history','기록조회','실행 결과와 복구 검증을 확인합니다. 명령 성공만으로 장애 해결을 확정하지 않습니다.'],
+  ['knowledge','해결 지식(KB)','검증된 해결 과정과 결과를 모아 다음 장애 분석에 활용합니다.'],
+  ['nodes','노드 목록','등록 노드의 현재 상태와 SSH·수집 정보를 확인합니다.'],
+  ['observability','모니터링','실제 수집된 메트릭과 로그를 확인합니다. 설치 완료와 데이터 유입은 별도 상태입니다.']
+ ];
  let enabled=false,paused=false,index=0,timer=null,expected='',state=null,loading=false;
  function render(){
   el('live-demo-toolbar').hidden=!enabled;
@@ -14,7 +24,7 @@
  function schedule(){clearTimeout(timer);if(enabled&&!paused&&!document.hidden)timer=setTimeout(next,Number(el('live-demo-speed').value)||15000)}
  async function show(){
   if(loading)return;loading=true;
-  const route=screens[index][0];expected='#'+route;location.hash=expected;render();
+  const route=screens[index][0];expected='#'+route;location.hash=expected;el('live-demo-notice').textContent='실제 데이터 · '+screens[index][2]+' 화면 전환은 조회만 수행합니다.';render();
   try{if(route==='nodes'||route==='incidents')await refresh();}
   catch(e){paused=true;el('live-demo-notice').textContent='화면 조회 실패: '+e.message;render();}
   finally{loading=false;schedule()}
@@ -35,7 +45,7 @@
  el('live-demo-fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){el('live-demo-notice').textContent='전체 화면을 시작하지 못했습니다: '+e.message}};
  el('live-demo-incident').onclick=async()=>{
   if(!state?.incident_id)return;
-  paused=true;index=1;expected='#incidents';location.hash=expected;
+  paused=true;index=screens.findIndex(s=>s[0]==='incidents');expected='#incidents';location.hash=expected;
   incidentNodeFilter='';incidentSearchQuery=state.incident_id;incidentView='open';
   el('incident-search').value=state.incident_id;el('incident-node-filter').value='';
   // Completed demo incidents must remain visible in the completed tab.

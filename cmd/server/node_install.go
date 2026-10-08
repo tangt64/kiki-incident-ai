@@ -27,6 +27,7 @@ type nodeInstall struct {
 	JournalEvents int       `json:"journal_events"`
 }
 type nodeInstaller struct {
+	storage      *storageService
 	agentRuntime *executionAgentRuntime
 	mu           sync.Mutex
 	jobs         map[string]nodeInstall
@@ -69,6 +70,9 @@ func (n *nodeInstaller) saveLocked() error {
 	return os.Rename(n.path+".tmp", n.path)
 }
 func (n *nodeInstaller) start(host string) (nodeInstall, error) {
+	if err := n.storage.guard(); err != nil {
+		return nodeInstall{}, err
+	}
 	address, credential, err := liveDemoTarget(n.store, n.credentials, host)
 	if err != nil {
 		return nodeInstall{}, err
@@ -115,6 +119,9 @@ func (n *nodeInstaller) install(job nodeInstall, credential sshCredential) {
 		if _, _, e := liveDemoTarget(n.store, n.credentials, job.Host); e != nil {
 			err = e
 		}
+	}
+	if err == nil {
+		err = n.storage.guard()
 	}
 	if err == nil && n.agentRuntime != nil {
 		finish, err = n.agentRuntime.beginContext(ctx, core.Incident{Host: job.Host}, job.Address, credential.port(), "shell", "install")

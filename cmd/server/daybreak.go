@@ -1,0 +1,427 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"kiki-incident-ai/internal/core"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed daybreak_scan.py
+var daybreakScript string
+
+type securityFinding struct {
+	Code     string `json:"code"`
+	Severity string `json:"severity"`
+	Title    string `json:"title"`
+	Evidence string `json:"evidence"`
+	Action   string `json:"action"`
+}
+type securityCheck struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+type securityResult struct {
+	Host     string            `json:"host"`
+	Address  string            `json:"address"`
+	At       time.Time         `json:"at"`
+	Findings []securityFinding `json:"findings"`
+	Checks   []securityCheck   `json:"checks"`
+	Error    string            `json:"error,omitempty"`
+}
+type daybreakPolicy struct {
+	Enabled       bool     `json:"enabled"`
+	IntervalHours int      `json:"interval_hours"`
+	Hosts         []string `json:"hosts"`
+}
+type daybreakDisk struct {
+	Workflow map[string]securityWorkflow `json:"workflow,omitempty"`
+	Policy   daybreakPolicy              `json:"policy"`
+	Results  map[string]securityResult   `json:"results"`
+	History  []securityResult            `json:"history"`
+}
+type daybreakService struct {
+	mu               sync.Mutex
+	path             string
+	disk             daybreakDisk
+	store            *core.Store
+	credentials      *sshCredentialStore
+	activities       *agentActivityRegistry
+	remote           liveDemoRemote
+	running          bool
+	host             string
+	completed        int
+	total            int
+	cancel           context.CancelFunc
+	persistenceError string
+}
+
+func openDaybreak(path string, store *core.Store, creds *sshCredentialStore, activities *agentActivityRegistry) (*daybreakService, error) {
+	d := &daybreakService{path: path, store: store, credentials: creds, activities: activities, remote: runLiveDemoRemote, disk: daybreakDisk{Policy: daybreakPolicy{IntervalHours: 24, Hosts: []string{}}, Results: map[string]securityResult{}, History: []securityResult{}}}
+	b, e := os.ReadFile(path)
+	if e == nil {
+		e = json.Unmarshal(b, &d.disk)
+	}
+	if e != nil && !os.IsNotExist(e) {
+		return nil, e
+	}
+	if d.disk.Results == nil {
+		d.disk.Results = map[string]securityResult{}
+	}
+	if d.disk.Policy.IntervalHours == 0 {
+		d.disk.Policy.IntervalHours = 24
+	}
+	if d.disk.Policy.IntervalHours < 1 || d.disk.Policy.IntervalHours > 168 {
+		return nil, errors.New("invalid Daybreak interval")
+	}
+	for _, r := range d.disk.Results {
+		d.reconcileFindingsLocked(r)
+	}
+	return d, nil
+}
+func (d *daybreakService) saveLocked() error {
+	b, e := json.Marshal(d.disk)
+	if e != nil {
+		return e
+	}
+	if e = os.MkdirAll(filepath.Dir(d.path), 0700); e != nil {
+		return e
+	}
+	if e = os.WriteFile(d.path+".tmp", b, 0600); e != nil {
+		return e
+	}
+	return os.Rename(d.path+".tmp", d.path)
+}
+func (d *daybreakService) snapshot(history bool) map[string]any {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	rows := []securityResult{}
+	registered := map[string]bool{}
+	for _, n := range d.store.Nodes() {
+		if n.Registered {
+			registered[n.Host] = true
+		}
+	}
+	var next *time.Time
+	for h, r := range d.disk.Results {
+		if !registered[h] {
+			continue
+		}
+		copy := r
+		copy.Findings = append([]securityFinding{}, r.Findings...)
+		for i := range copy.Findings {
+			copy.Findings[i].Evidence = ""
+			copy.Findings[i].Action = ""
+		}
+		rows = append(rows, copy)
+		at := r.At.Add(time.Duration(d.disk.Policy.IntervalHours) * time.Hour)
+		if next == nil || at.Before(*next) {
+			v := at
+			next = &v
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Host < rows[j].Host })
+	out := map[string]any{"policy": d.disk.Policy, "running": d.running, "host": d.host, "completed": d.completed, "total": d.total, "results": rows, "next_scan": next, "persistence_error": d.persistenceError, "read_only": true}
+	if history {
+		out["history"] = d.disk.History
+	}
+	return out
+}
+func (d *daybreakService) targets(force bool) []core.NodeStatus {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.disk.Policy.Enabled {
+		return nil
+	}
+	allowed := map[string]bool{}
+	for _, h := range d.disk.Policy.Hosts {
+		allowed[h] = true
+	}
+	nodes := []core.NodeStatus{}
+	for _, n := range d.store.Nodes() {
+		if !n.Registered || n.Address == "" || len(allowed) > 0 && !allowed[n.Host] {
+			continue
+		}
+		r, ok := d.disk.Results[n.Host]
+		if force || !ok || r.Address != n.Address || time.Since(r.At) >= time.Duration(d.disk.Policy.IntervalHours)*time.Hour {
+			nodes = append(nodes, n)
+		}
+	}
+	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Host < nodes[j].Host })
+	return nodes
+}
+func (d *daybreakService) start(force bool) bool {
+	nodes := d.targets(force)
+	d.mu.Lock()
+	if d.running || !d.disk.Policy.Enabled || len(nodes) == 0 {
+		d.mu.Unlock()
+		return false
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	d.cancel = cancel
+	d.running = true
+	d.completed = 0
+	d.total = len(nodes)
+	d.mu.Unlock()
+	go func() {
+		defer func() {
+			cancel()
+			d.mu.Lock()
+			d.running = false
+			d.host = ""
+			d.cancel = nil
+			d.mu.Unlock()
+		}()
+		for _, n := range nodes {
+			if ctx.Err() != nil {
+				return
+			}
+			d.mu.Lock()
+			d.host = n.Host
+			d.mu.Unlock()
+			r := d.scan(ctx, n)
+			if ctx.Err() != nil {
+				return
+			}
+			d.record(r)
+			d.mu.Lock()
+			d.completed++
+			d.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+		}
+	}()
+	return true
+}
+func (d *daybreakService) scan(parent context.Context, n core.NodeStatus) securityResult {
+	r := securityResult{Host: n.Host, Address: n.Address, At: time.Now().UTC(), Findings: []securityFinding{}, Checks: []securityCheck{}}
+	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
+	defer cancel()
+	cred := d.credentials.get(n.Host)
+	release, e := d.store.AcquireNodeWork(ctx, n.Host, fmt.Sprintf("%s:%d", n.Address, cred.port()), "daybreak-security")
+	if e != nil {
+		r.Error = "노드 작업 대기 실패"
+		return r
+	}
+	defer release()
+	finish := d.activities.begin("daybreak", "ssh", "읽기 전용 보안 검사", d.activities.targets([]string{n.Host}))
+	defer func() {
+		var e error
+		if r.Error != "" {
+			e = errors.New(r.Error)
+		}
+		finish(e)
+	}()
+	// The only remote payload is the embedded fixed inspection script; never use user commands.
+	output, e := d.remote(ctx, n.Address, cred, "python3", "-c", "'"+strings.ReplaceAll(daybreakScript, "'", "'\"'\"'")+"'")
+	if e != nil {
+		r.Error = "SSH 보안 검사 실패 · 접속 정보·권한·python3 확인 필요"
+		return r
+	}
+	if len(output) > 256*1024 || json.Unmarshal(output, &r) != nil {
+		r.Error = "보안 검사 결과 해석 실패"
+	}
+	r.Host = n.Host
+	r.Address = n.Address
+	r.At = time.Now().UTC()
+	return r
+}
+func securitySignature(r securityResult) string {
+	keys := []string{}
+	for _, f := range r.Findings {
+		keys = append(keys, f.Code+":"+f.Severity+":"+f.Evidence)
+	}
+	sort.Strings(keys)
+	return strings.Join(keys, ",") + "|" + r.Error
+}
+func (d *daybreakService) record(r securityResult) {
+	d.mu.Lock()
+	d.reconcileFindingsLocked(r)
+	old, exists := d.disk.Results[r.Host]
+	d.disk.Results[r.Host] = r
+	d.disk.History = append(d.disk.History, r)
+	if len(d.disk.History) > 100 {
+		d.disk.History = d.disk.History[len(d.disk.History)-100:]
+	}
+	e := d.saveLocked()
+	d.persistenceError = ""
+	if e != nil {
+		d.persistenceError = "보안 검사 기록 저장 실패"
+	}
+	d.mu.Unlock()
+	if (!exists && len(r.Findings) > 0) || exists && securitySignature(old) != securitySignature(r) || !exists && r.Error != "" {
+		text := fmt.Sprintf("Daybreak 보안 검사 변화 · %s · 발견 %d건 · 읽기 전용 검사, 자동 변경 없음", r.Host, len(r.Findings))
+		if r.Error != "" {
+			text = r.Error
+		}
+		d.store.AddAgentMessage(core.AgentMessage{Role: "daybreak", Host: r.Host, Source: "security", Text: text})
+	}
+}
+func (d *daybreakService) evidence(question string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var b strings.Builder
+	fmt.Fprintf(&b, "\nDaybreak 읽기 전용 보안 검사 (전체 %d대, 켜짐=%t; 보안 점검 결과를 서비스 장애와 구분):\n", len(d.disk.Results), d.disk.Policy.Enabled)
+	hosts := []string{}
+	for h := range d.disk.Results {
+		hosts = append(hosts, h)
+	}
+	matchedHosts := []string{}
+	for _, h := range hosts {
+		if contextHostMention(question, h) {
+			matchedHosts = append(matchedHosts, h)
+		}
+	}
+	if len(matchedHosts) > 0 {
+		hosts = matchedHosts
+		fmt.Fprintln(&b, "선택 노드의 결과만 아래에 제공합니다. 전체 집계를 선택 노드의 결과와 혼동하지 마세요.")
+	}
+	high := 0
+	for _, r := range d.disk.Results {
+		for _, f := range r.Findings {
+			if f.Severity == "high" {
+				high++
+			}
+		}
+	}
+	fmt.Fprintf(&b, "전체 높은 위험 %d건. 아래는 질문 관련·위험 우선 최대 8대 발췌입니다.\n", high)
+	risk := func(h string) int {
+		v := 0
+		for _, f := range d.disk.Results[h].Findings {
+			if f.Severity == "high" {
+				v += 10
+			} else {
+				v++
+			}
+		}
+		return v
+	}
+	sort.Slice(hosts, func(i, j int) bool {
+		if risk(hosts[i]) != risk(hosts[j]) {
+			return risk(hosts[i]) > risk(hosts[j])
+		}
+		return hosts[i] < hosts[j]
+	})
+	count := 0
+	for pass := 0; pass < 2; pass++ {
+		for _, h := range hosts {
+			r := d.disk.Results[h]
+			match := contextHostMention(question, h)
+			if (pass == 0) != match || count >= 8 {
+				continue
+			}
+			fmt.Fprintf(&b, "- %s 검사=%s 발견사항=%d건 오류=%s. 위험 분류는 high/medium이며 숫자 위험등급은 없습니다.\n", h, r.At.Format(time.RFC3339), len(r.Findings), r.Error)
+			limited := []string{}
+			for _, c := range r.Checks {
+				if c.State == "unknown" {
+					limited = append(limited, c.Name)
+				}
+			}
+			fmt.Fprintf(&b, "  확인 제한 항목=%s (도구·권한·캐시 제한; 다른 미확인 항목을 추측하지 마세요)\n", strings.Join(limited, ", "))
+			for i, f := range r.Findings {
+				if i >= 4 {
+					break
+				}
+				fmt.Fprintf(&b, "  %s %s 근거=%s 권장=%s\n", f.Severity, f.Title, truncateContext(f.Evidence, 180), truncateContext(f.Action, 120))
+			}
+			count++
+		}
+	}
+	return b.String()
+}
+func (d *daybreakService) register(mux *http.ServeMux) {
+	d.registerWorkflow(mux)
+	mux.HandleFunc("GET /api/daybreak/results/{host}", func(w http.ResponseWriter, r *http.Request) {
+		d.mu.Lock()
+		v, ok := d.disk.Results[r.PathValue("host")]
+		d.mu.Unlock()
+		if !ok {
+			http.Error(w, "검사 기록 없음", 404)
+			return
+		}
+		respond(w, 200, v)
+	})
+	mux.HandleFunc("GET /api/daybreak", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, 200, d.snapshot(r.URL.Query().Get("history") == "1"))
+	})
+	admin := func(w http.ResponseWriter, r *http.Request) bool {
+		p, ok := r.Context().Value(principalKey{}).(issuedToken)
+		if !ok || p.Role != "admin" {
+			http.Error(w, "관리자만 Daybreak 설정·검사를 실행할 수 있습니다", 403)
+			return false
+		}
+		return true
+	}
+	mux.HandleFunc("PUT /api/daybreak/policy", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		var p daybreakPolicy
+		if !decode(w, r, &p) {
+			return
+		}
+		if p.IntervalHours < 1 || p.IntervalHours > 168 || len(p.Hosts) > 1000 {
+			http.Error(w, "검사 주기는 1~168시간입니다", 400)
+			return
+		}
+		valid := map[string]bool{}
+		for _, n := range d.store.Nodes() {
+			if n.Registered {
+				valid[n.Host] = true
+			}
+		}
+		for _, h := range p.Hosts {
+			if !valid[h] {
+				http.Error(w, "등록된 노드만 선택하세요", 400)
+				return
+			}
+		}
+		d.mu.Lock()
+		old := d.disk.Policy
+		d.disk.Policy = p
+		if e := d.saveLocked(); e != nil {
+			d.disk.Policy = old
+			d.mu.Unlock()
+			http.Error(w, "설정 저장 실패", 500)
+			return
+		}
+		if !p.Enabled && d.cancel != nil {
+			d.cancel()
+		}
+		d.mu.Unlock()
+		if p.Enabled {
+			d.start(false)
+		}
+		respond(w, 200, d.snapshot(false))
+	})
+	mux.HandleFunc("POST /api/daybreak/run", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		if !d.start(true) {
+			http.Error(w, "Daybreak가 꺼져 있거나 검사 중이거나 대상 노드가 없습니다", 409)
+			return
+		}
+		respond(w, 202, d.snapshot(false))
+	})
+	go func() {
+		d.start(false)
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			d.start(false)
+		}
+	}()
+}

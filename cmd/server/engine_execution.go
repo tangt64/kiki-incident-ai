@@ -146,6 +146,10 @@ resource "terraform_data" "incident_demo_preview" {
 }
 
 func (s *runbookService) executeIncidentEngine(ctx context.Context, incident core.Incident, p incidentEnginePlan, mode string) (core.RunbookRun, error) {
+	if err := s.storage.guard(); err != nil {
+		return core.RunbookRun{}, err
+	}
+	ctx = storageContext(ctx, s.storage)
 	if mode != "check" && mode != "execute" {
 		return core.RunbookRun{}, errors.New("invalid execution mode")
 	}
@@ -212,6 +216,11 @@ func (s *runbookService) executeIncidentEngine(ctx context.Context, incident cor
 			return core.RunbookRun{}, e
 		}
 	}
+	if mode == "execute" && s.operations != nil {
+		if e := s.operations.baseline(ctx, incident); e != nil {
+			return core.RunbookRun{}, e
+		}
+	}
 	output, runErr, steps := automaticExecution(ctx, mode, func(next string) ([]byte, error) { return invoke(ctx, p, next) }, func(class string) (string, error) {
 		current, ok := s.store.Get(incident.ID)
 		if !ok {
@@ -233,6 +242,9 @@ func (s *runbookService) executeIncidentEngine(ctx context.Context, incident cor
 	output = append(output, []byte(automaticRepairSummary(steps))...)
 	if finish != nil {
 		finish(runErr)
+	}
+	if ctx.Err() != nil {
+		output = append(output, []byte("\n작업 취소/시간초과 · 원격 프로세스 종료 미확인\n")...)
 	}
 	exitCode := 0
 	if runErr != nil {
@@ -303,6 +315,9 @@ func validPriorEngineCheck(incident core.Incident, runbookID, fingerprint string
 }
 
 func runIncidentEngineCommand(ctx context.Context, p incidentEnginePlan, mode string) ([]byte, error) {
+	if err := storageFromContext(ctx).guard(); err != nil {
+		return nil, err
+	}
 	sshArgs := []string{"-T", "-p", fmt.Sprint(p.port), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", "--", p.sshTarget}
 	sshBin := "ssh"
 	if p.password != "" {
@@ -338,11 +353,11 @@ func runIncidentEngineCommand(ctx context.Context, p incidentEnginePlan, mode st
 		cmd.Stdin = strings.NewReader(p.script)
 		return cmd.CombinedOutput()
 	}
-	dir, err := os.MkdirTemp("", "kiki-tofu-incident-*")
+	dir, done, err := storageFromContext(ctx).workspace("tofu", ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	defer done()
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(p.Code), 0600); err != nil {
 		return nil, err
 	}

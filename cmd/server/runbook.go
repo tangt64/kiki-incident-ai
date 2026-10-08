@@ -24,6 +24,8 @@ var demoUnitPattern = regexp.MustCompile(`^kiki-demo-fault-(kubelet|containerd|n
 var demoHostPattern = regexp.MustCompile(`^kiki-node-(0[1-9]|10)$`)
 
 type runbookService struct {
+	storage      *storageService
+	operations   *operationsService
 	automation   *automationSettings
 	agentRuntime *executionAgentRuntime
 	store        *core.Store
@@ -53,6 +55,9 @@ func newRunbookService(store *core.Store) *runbookService {
 }
 
 func (s *runbookService) executeCommand(ctx context.Context, incident core.Incident, mode, inventory, playbook string) (output []byte, err error) {
+	if err := s.storage.guard(); err != nil {
+		return nil, err
+	}
 	if (mode == "check" || mode == "execute") && s.agentRuntime != nil {
 		address := ""
 		for _, node := range s.store.Nodes() {
@@ -141,6 +146,9 @@ func (s *runbookService) runWithPlaybook(ctx context.Context, incident core.Inci
 }
 
 func (s *runbookService) runWithPlaybookPolicy(ctx context.Context, incident core.Incident, mode string, playbook []byte, runbookID, expectedFingerprint string, eligible func(core.Incident) error) (core.RunbookRun, error) {
+	if err := s.storage.guard(); err != nil {
+		return core.RunbookRun{}, err
+	}
 	if err := eligible(incident); err != nil {
 		return core.RunbookRun{}, err
 	}
@@ -204,11 +212,15 @@ func (s *runbookService) runWithPlaybookPolicy(ctx context.Context, incident cor
 		return core.RunbookRun{}, errors.New("노드 접속 정보가 변경됐습니다. 다시 점검하세요")
 	}
 	defer cancel()
-	inventoryFile, err := os.CreateTemp("", "kiki-ansible-inventory-*.json")
+	dir, done, err := s.storage.workspace("ansible", ctx)
 	if err != nil {
 		return core.RunbookRun{}, err
 	}
-	defer os.Remove(inventoryFile.Name())
+	defer done()
+	inventoryFile, err := os.CreateTemp(dir, "inventory-*.json")
+	if err != nil {
+		return core.RunbookRun{}, err
+	}
 	if err := inventoryFile.Chmod(0600); err != nil {
 		inventoryFile.Close()
 		return core.RunbookRun{}, err
@@ -221,11 +233,10 @@ func (s *runbookService) runWithPlaybookPolicy(ctx context.Context, incident cor
 		return core.RunbookRun{}, err
 	}
 	inventory := inventoryFile.Name()
-	playbookFile, err := os.CreateTemp("", "kiki-ansible-playbook-*.yml")
+	playbookFile, err := os.CreateTemp(dir, "playbook-*.yml")
 	if err != nil {
 		return core.RunbookRun{}, err
 	}
-	defer os.Remove(playbookFile.Name())
 	if err := playbookFile.Chmod(0600); err != nil {
 		playbookFile.Close()
 		return core.RunbookRun{}, err
@@ -261,6 +272,11 @@ func (s *runbookService) runWithPlaybookPolicy(ctx context.Context, incident cor
 			}
 		}
 		return s.executeCommand(ctx, incident, next, inventory, playbookPath)
+	}
+	if mode == "execute" && s.operations != nil {
+		if e := s.operations.baseline(ctx, incident); e != nil {
+			return core.RunbookRun{}, e
+		}
 	}
 	output, err, steps := automaticExecution(ctx, mode, invoke, func(class string) (string, error) {
 		current, ok := s.store.Get(incident.ID)
@@ -358,6 +374,11 @@ func (s *runbookService) record(incident core.Incident, mode, runbookID, fingerp
 	}
 	if err := s.store.RecordRunbook(incident.ID, run); err != nil {
 		return core.RunbookRun{}, err
+	}
+	if mode == "execute" && s.operations != nil {
+		if e := s.operations.finished(incident, run); e != nil {
+			return run, e
+		}
 	}
 	return run, nil
 }

@@ -24,6 +24,7 @@ type agentActivity struct {
 	FinishedAt *time.Time    `json:"finished_at,omitempty"`
 }
 type agentActivityRegistry struct {
+	security    *daybreakService
 	mu          sync.Mutex
 	active      map[string]agentActivity
 	latest      map[string]agentActivity

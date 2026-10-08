@@ -41,7 +41,7 @@ func decorateTaskView(v *taskView) {
 	}
 	if v.Activity == "interrupted" {
 		v.Outcome = "interrupted"
-		v.BlockReason = "서버 재시작으로 작업이 중단됐습니다. 노드 상태와 실행 기록을 확인하세요."
+		v.BlockReason = "서버 재시작·취소·시간초과로 작업이 중단됐습니다. 노드 상태와 실행 기록을 확인하세요."
 	}
 }
 func lastTaskMessages(items []core.AgentMessage, n int) []core.AgentMessage {
@@ -83,6 +83,9 @@ func (s *runbookService) listTaskSummaries(w http.ResponseWriter, r *http.Reques
 	filtered := []taskView{}
 	query := strings.ToLower(r.URL.Query().Get("q"))
 	for _, v := range items {
+		if outcome := r.URL.Query().Get("outcome"); outcome != "" && v.Outcome != outcome {
+			continue
+		}
 		if status := r.URL.Query().Get("status"); status != "" && v.Status != status {
 			continue
 		}

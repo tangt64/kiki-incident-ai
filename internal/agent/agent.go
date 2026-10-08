@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,9 +51,13 @@ type Manager struct {
 	lastStatus    map[string]string
 	lastAISuccess time.Time
 	lastAIError   string
+	roundOffset   int
+	fleetCount    int
 }
 
 type Status struct {
+	FleetCount           int        `json:"fleet_count"`
+	BatchLimit           int        `json:"batch_limit"`
 	Running              bool       `json:"running"`
 	LastRun              time.Time  `json:"last_run,omitempty"`
 	LastError            string     `json:"last_error,omitempty"`
@@ -73,6 +78,8 @@ func (m *Manager) Status() Status {
 		configured = m.AnalyzeConfigured()
 	}
 	status := Status{Running: m.running, LastRun: m.lastRun, LastError: m.lastError, LastCount: m.lastCount, IntervalSeconds: int(m.interval().Seconds()), AIIntervalSeconds: int(m.aiInterval().Seconds()), AIConfigured: configured, PrometheusConfigured: m.Prometheus.Endpoint != "" || m.ObserveNode != nil, LastAIError: m.lastAIError}
+	status.FleetCount = m.fleetCount
+	status.BatchLimit = 25
 	if !m.lastAISuccess.IsZero() {
 		at := m.lastAISuccess
 		status.LastAISuccess = &at
@@ -123,9 +130,19 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); m.running = false; m.mu.Unlock() }()
 	nodes := m.Store.Nodes()
-	if len(nodes) > 100 {
-		nodes = nodes[:100]
+	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Host < nodes[j].Host })
+	m.mu.Lock()
+	m.fleetCount = len(nodes)
+	if len(nodes) > 25 {
+		offset := m.roundOffset % len(nodes)
+		batch := make([]core.NodeStatus, 0, 25)
+		for i := 0; i < 25; i++ {
+			batch = append(batch, nodes[(offset+i)%len(nodes)])
+		}
+		m.roundOffset = (offset + 25) % len(nodes)
+		nodes = batch
 	}
+	m.mu.Unlock()
 	metrics := []collector.NodeMetrics{}
 	var metricErr error
 	if m.Prometheus.Endpoint != "" {

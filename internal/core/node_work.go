@@ -21,6 +21,9 @@ type nodeWorkGate struct {
 // Waiting respects the caller's timeout/cancellation; approval is checked again
 // by each executor after this gate is acquired.
 func (s *Store) AcquireNodeWork(ctx context.Context, host, target, kind string) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	s.workMu.Lock()
 	if s.work == nil {
 		s.work = map[string]*nodeWorkGate{}
@@ -34,6 +37,13 @@ func (s *Store) AcquireNodeWork(ctx context.Context, host, target, kind string) 
 	s.workMu.Unlock()
 	select {
 	case g.gate <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			<-g.gate
+			s.workMu.Lock()
+			g.status.Waiting--
+			s.workMu.Unlock()
+			return nil, err
+		}
 		s.workMu.Lock()
 		g.status.Waiting--
 		g.status.Host = host

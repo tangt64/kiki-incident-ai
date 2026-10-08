@@ -31,3 +31,11 @@
 /docs/terminal-lab-deployment.md
 /docs/rocky-lab-01-e2e-validation.md
 /docs/generated-playbook-rocky-e2e.md
+
+# Local PoC operations, deployment probes and machine-specific verification
+__pycache__/
+*.pyc
+/scripts/poc-*
+/scripts/*-deploy-check.py
+/scripts/storage-ui.test.cjs
+/docs/terminal-lab-20-node-poc.md

@@ -2,11 +2,19 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	"kiki-incident-ai/internal/core"
 )
+
+func contextHostMention(question, host string) bool {
+	if host == "" {
+		return false
+	}
+	return regexp.MustCompile(`(?i)(^|[^a-z0-9_-])` + regexp.QuoteMeta(host) + `($|[^a-z0-9_-])`).MatchString(question)
+}
 
 func askContext(s *core.Store, question string) string {
 	var b strings.Builder
@@ -33,13 +41,13 @@ func askContext(s *core.Store, question string) string {
 		}
 		fmt.Fprintf(&b, "- %s 주소=%s 상태=%s 미해결=%d 최근=%s\n", node.Host, node.Address, node.Status, node.ActiveIncidents, node.LastSeen.Format(time.RFC3339))
 	}
-	incidents := s.List()
+	incidents := s.ListPreviews()
 	fmt.Fprintf(&b, "Incident 총 %d건 (다음은 질문 관련·미해결 우선 최대 8건):\n", len(incidents))
 	query := strings.ToLower(question)
 	selected := 0
 	for pass := 0; pass < 3 && selected < 8; pass++ {
 		for _, v := range incidents {
-			matched := strings.Contains(query, strings.ToLower(v.Host)) || strings.Contains(query, strings.ToLower(v.ID))
+			matched := contextHostMention(query, v.Host) || strings.Contains(query, strings.ToLower(v.ID))
 			if len(v.Host) < 3 {
 				matched = strings.Contains(query, strings.ToLower(v.ID))
 			}

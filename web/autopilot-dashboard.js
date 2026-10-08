@@ -39,7 +39,7 @@ function renderAutopilot(data){
 }
 function renderAutopilotDecisions(){
  if(!autopilotData)return;const list=partialRegion('autopilot-decisions'),filter=$('autopilot-decision-filter').value;
- for(const v of autopilotData.decisions||[]){if(filter!=='all'&&v.state!==filter)continue;const row=autoElement('article','','auto-decision');row.dataset.key=v.id;row.append(autoBadge(v.state),autoElement('strong',v.host+' · '+(v.unit||'운영 근거')),autoElement('p',v.reason),autoElement('p','다음 조치: '+v.next,'meta'),autoElement('small','마지막 근거 '+autoTime(v.last_seen)+' · '+v.id),autoIncidentLink(v.id));list.append(row)}
+ for(const v of autopilotData.decisions||[]){if(filter!=='all'&&v.state!==filter)continue;const row=autoElement('article','','auto-decision');row.dataset.key=v.id;row.append(autoBadge(v.state),autoElement('strong',v.host+' · '+(v.unit||'운영 근거')),autoElement('p',v.reason),autoElement('p','다음 조치: '+v.next,'meta'),autoElement('small','마지막 근거 '+autoTime(v.last_seen)+' · '+v.id),autoIncidentLink(v.id));if(v.action_url){const a=autoElement('a',v.action_label||'다음 조치 확인');a.href=v.action_url;if(v.action_url==='#incidents')a.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:v.id}));row.append(a)}list.append(row)}
  if(!list.children.length)list.append(autoElement('p',filter==='all'?'검토할 열린 장애가 없습니다.':'선택한 상태의 장애가 없습니다.','meta'));commitPartial(list);
 }
 function renderAutopilotJobs(){

@@ -117,6 +117,15 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 	if journalErr != nil {
 		v.Details = "journal 수집 실패 · 복구 검증 보류\n" + v.Details
 	}
+	var operationSample *recoverySample
+	if s.operations != nil {
+		sample := s.operations.sample(ctx, t)
+		operationSample = &sample
+		if !healthyRecoverySample(t, sample) {
+			v.Recovered = false
+			v.Details += "\n서비스 또는 로컬 HTTP 요청 추가 검증 실패 · 장애 완료 보류"
+		}
+	}
 	if v.Recovered {
 		if isLiveDemoTrainingIncident(incident) {
 			err = s.store.VerifyLiveDemo(incident.ID, v.State)
@@ -133,6 +142,11 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 	}
 	if e := s.store.UpdateTask(t.ID, core.TaskEvent{Phase: "verify", Message: fmt.Sprintf("복구 검증 %t · %s", v.Recovered, v.State)}, &v); e != nil {
 		return v, e
+	}
+	if s.operations != nil {
+		if e := s.operations.verified(ctx, t, v, *operationSample); e != nil {
+			return v, e
+		}
 	}
 	return v, err
 }
