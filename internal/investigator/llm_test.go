@@ -48,3 +48,31 @@ func TestDiagnoseRejectsRemoteHTTP(t *testing.T) {
 		t.Fatal("remote HTTP accepted")
 	}
 }
+
+func TestServingAliasReturnsOperationalAnswerWithinBudget(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			ChatTemplateKwargs map[string]bool `json:"chat_template_kwargs"`
+			Messages           []ChatMessage   `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+			http.Error(w, "bad request", 400)
+			return
+		}
+		thinking, present := request.ChatTemplateKwargs["enable_thinking"]
+		if !present || thinking || !strings.HasPrefix(request.Messages[len(request.Messages)-1].Content, "/no_think") {
+			t.Errorf("serving alias must disable reasoning: %+v", request)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Operational answer"}}]}`))
+	}))
+	defer server.Close()
+	client := Client{Endpoint: server.URL + "/v1/chat/completions", Model: "kiki-ops"}
+	if _, err := client.Diagnose(context.Background(), core.Incident{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Ask(context.Background(), "status?", "", nil); err != nil {
+		t.Fatal(err)
+	}
+}

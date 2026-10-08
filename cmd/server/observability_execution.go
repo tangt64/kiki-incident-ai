@@ -52,6 +52,7 @@ type observabilityRun struct {
 	Output          string                     `json:"output"`
 }
 type observabilityExecutor struct {
+	storage      *storageService
 	monitoring   *monitoringClient
 	agentRuntime *executionAgentRuntime
 	store        *core.Store
@@ -162,6 +163,10 @@ func (e *observabilityExecutor) admin(w http.ResponseWriter, r *http.Request) bo
 	return false
 }
 func (e *observabilityExecutor) run(ctx context.Context, fingerprint, engine, mode string) (observabilityRun, error) {
+	if err := e.storage.guard(); err != nil {
+		return observabilityRun{}, err
+	}
+	ctx = storageContext(ctx, e.storage)
 	if engine != "ansible" && engine != "shell" && engine != "opentofu" {
 		return observabilityRun{}, errors.New("select Ansible, OpenTofu or Shell")
 	}
@@ -435,11 +440,11 @@ func obsTar(files map[string]string) ([]byte, error) {
 	return out.Bytes(), tw.Close()
 }
 func runObservabilityCommand(ctx context.Context, b observabilityBundle, engine, mode string) ([]byte, error) {
-	dir, err := os.MkdirTemp("", "kiki-observability-*")
+	dir, done, err := storageFromContext(ctx).workspace("observability", ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	defer done()
 	if err := obsFiles(dir, b); err != nil {
 		return nil, err
 	}

@@ -49,6 +49,9 @@ func (c *conversationCoordinator) sayWithSource(round, role, host, incidentID, m
 }
 
 func (c *conversationCoordinator) audit(incident core.Incident, plan remediationPlan, inspections []core.NodeInspection) error {
+	if err := c.runbooks.storage.guard(); err != nil {
+		return err
+	}
 	if c.automation.get().policyAuthorized() {
 		if current, ok := c.store.Get(incident.ID); ok {
 			incident = current
@@ -235,6 +238,28 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 	}
 	fingerprint := playbookFingerprint([]byte(plan.RepairPlaybook), inventory)
 	policy := func(current core.Incident) error { return c.audit(current, plan, inspections) }
+	pendingTask, saveTaskErr := c.store.SaveGeneratedTask(core.GeneratedTask{IncidentID: candidate.ID, Engine: "ansible", Host: candidate.Host, Unit: candidate.Unit, Code: plan.RepairPlaybook, Fingerprint: fingerprint, Executable: true, Reason: "오토파일럿 정책으로 생성·실행한 복구 작업"})
+	if saveTaskErr != nil {
+		say("auditor", candidate.Host, candidate.ID, "실행 작업 저장 실패: "+saveTaskErr.Error())
+		return
+	}
+	if pendingTask.Activity == "interrupted" {
+		say("auditor", candidate.Host, candidate.ID, "이전 작업이 중단되어 원격 상태 재확인이 필요합니다. 자동 재실행하지 않습니다.")
+		return
+	}
+	if e := c.store.SetTaskActivity(pendingTask.ID, "checking"); e != nil {
+		say("auditor", candidate.Host, candidate.ID, "작업 상태 저장 실패: "+e.Error())
+		return
+	}
+	defer func() {
+		state := "idle"
+		if ctx.Err() != nil {
+			state = "interrupted"
+			_ = c.runbooks.taskEvent(pendingTask, "verify", "취소·시간초과 후 원격 상태 재확인 필요 · 원격 프로세스 종료는 미확인")
+		}
+		_ = c.store.SetTaskActivity(pendingTask.ID, state)
+	}()
+
 	if c.autopilot != nil {
 		c.autopilot.stage(candidate.Host, candidate.Unit, candidate.ID, "실행 전 점검")
 	}
@@ -254,6 +279,10 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 	}
 	if c.autopilot != nil {
 		c.autopilot.stage(candidate.Host, candidate.Unit, candidate.ID, "복구 실행·대상 검증")
+	}
+	if e := c.store.SetTaskActivity(pendingTask.ID, "executing"); e != nil {
+		say("auditor", candidate.Host, candidate.ID, "작업 상태 저장 실패: "+e.Error())
+		return
 	}
 	run, err := c.runbooks.runWithPlaybookPolicy(ctx, current, "execute", []byte(plan.RepairPlaybook), autoRepairRunbookID, fingerprint, policy)
 	if err != nil {
@@ -276,6 +305,7 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 		planTask, saveErr := c.store.SaveGeneratedTask(core.GeneratedTask{IncidentID: candidate.ID, Engine: "ansible", Host: candidate.Host, Unit: candidate.Unit, Code: plan.RepairPlaybook, Fingerprint: fingerprint, Executable: true, Reason: "오토파일럿 정책으로 생성·실행한 복구 작업"})
 		if saveErr == nil {
 			planTask.Runs = latest.RunbookRuns
+			_ = c.store.SetTaskActivity(planTask.ID, "verifying")
 			verification, verifyErr := c.runbooks.verifyTask(ctx, planTask)
 			if verifyErr == nil && verification.Recovered {
 				say("observer", candidate.Host, candidate.ID, "SSH 서비스 상태 재확인과 journal 수집을 통과했습니다. 복구 확인 완료로 기록했습니다.")

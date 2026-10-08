@@ -78,6 +78,42 @@ func (s *Store) Inspections(host string, limit int) []NodeInspection {
 	return result
 }
 
+// WatchSummaries returns one compact record per registered node, including uncollected nodes.
+// Evidence and execution output are loaded only when the user opens a node's details.
+func (s *Store) WatchSummaries() []NodeInspection {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	latest := map[string]NodeInspection{}
+	for i := len(s.state.Inspections) - 1; i >= 0; i-- {
+		v := s.state.Inspections[i]
+		if _, ok := latest[v.Host]; ok {
+			continue
+		}
+		v.Evidence = nil
+		short := func(text string) string {
+			r := []rune(text)
+			if len(r) > 240 {
+				return string(r[:240]) + "…"
+			}
+			return text
+		}
+		v.Analysis = short(v.Analysis)
+		v.Summary = short(v.Summary)
+		v.Uncertainty = short(v.Uncertainty)
+		latest[v.Host] = v
+	}
+	rows := []NodeInspection{}
+	for _, n := range s.state.RegisteredNodes {
+		v, ok := latest[n.Host]
+		if !ok {
+			v = NodeInspection{Host: n.Host, Status: "unknown", Summary: "수집 대기"}
+		}
+		rows = append(rows, v)
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Host < rows[j].Host })
+	return rows
+}
+
 // RecordMonitoringAlert는 메트릭·systemd 이상을 같은 호스트의 열린 Incident로 묶는다.
 func (s *Store) RecordMonitoringAlert(host, severity string, evidence []Evidence) (Incident, error) {
 	if host == "" || len(evidence) == 0 || (severity != "warning" && severity != "critical") {

@@ -42,12 +42,12 @@ func (c Client) Ask(ctx context.Context, question, evidence string, history []Ch
 	if len(messages) > 8 {
 		messages = append(messages[:2], messages[len(messages)-6:]...)
 	}
-	if strings.Contains(strings.ToLower(model), "qwen3") {
+	if disableThinking(model) {
 		question = "/no_think\n" + question
 	}
 	messages = append(messages, ChatMessage{Role: "user", Content: question})
 	request := map[string]any{"model": model, "temperature": 0.1, "max_tokens": 280, "messages": messages}
-	if strings.Contains(strings.ToLower(model), "qwen3") {
+	if disableThinking(model) {
 		request["chat_template_kwargs"] = map[string]bool{"enable_thinking": false}
 	}
 	body, err := json.Marshal(request)

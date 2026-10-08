@@ -13,7 +13,12 @@ func registerAgentFeed(mux *http.ServeMux, s *core.Store, status func() any) {
 			http.Error(w, "invalid cursor", 400)
 			return
 		}
-		all := s.RecentAgentMessages(60)
+		host := r.URL.Query().Get("host")
+		if len(host) > 253 {
+			http.Error(w, "invalid host", 400)
+			return
+		}
+		all := s.RecentAgentMessages(60, host)
 		messages := all
 		reset := true
 		if cursor != "" {

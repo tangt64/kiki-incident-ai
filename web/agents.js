@@ -1,12 +1,12 @@
 let agentDefinitions=[],lastExecutionMessages=new Set(),agentMetadataBusy=false,customAgentLatest=new Map(),customReviewBusy=new Set();
 let agentActivities=[];
 function renderAgentActivities(activities){
- if(!changedRender("agent-activities",[activities,agentDefinitions]))return;
- agentActivities=activities||[];if(typeof updateTeamActivity==='function')updateTeamActivity(agentActivities);
+ if(!changedRender("agent-activities",[activities,agentDefinitions,watchSelectedHost]))return;
+ agentActivities=activities||[];if(typeof updateTeamActivity==='function')updateTeamActivity(agentActivities);if(typeof refreshWatchConsole==='function')refreshWatchConsole();
  const flow=$('agent-node-access'),sidebar=$('conversation-agent-targets');flow.replaceChildren();sidebar.replaceChildren();
  const modes={execution:'SSH 변경 실행',ssh:'SSH 읽기 전용 조회',analysis:'Local LLM · 근거 분석',evidence:'서버 내부 · 근거 검토'};
  for(const spec of agentDefinitions.filter(s=>s.enabled&&s.id!=='executor')){
-  const items=agentActivities.filter(v=>v.role===spec.id),active=items.filter(v=>v.state==='running'),selected=active.length?active:items.slice(-1),latest=selected.at(-1);
+  const items=agentActivities.filter(v=>v.role===spec.id&&(!watchSelectedHost||v.targets?.some(t=>t.host===watchSelectedHost))),active=items.filter(v=>v.state==='running'),selected=active.length?active:items.slice(-1),latest=selected.at(-1);
   const targets=[...new Map(selected.flatMap(v=>v.targets||[]).map(t=>[t.host,t])).values()];
   const targetNames=targets.map(t=>t.host),mode=[...new Set(selected.map(v=>modes[v.mode]||v.mode))].join(' / '),state=active.length?'동작 중':latest?(latest.state==='failed'?'최근 활동 실패':'최근 활동'):'활동 대기';
   const row=document.createElement('article');row.className='agent-node-access-row';row.dataset.state=active.length?'running':latest?.state||'idle';
@@ -23,7 +23,7 @@ function renderAgentActivities(activities){
 function renderAgentRoster(){if(!changedRender('agent-roster',[agentDefinitions,[...customAgentLatest]]))return;renderVersions.delete('agent-activities');const speakers=$('conversation-speakers');speakers.replaceChildren();const customFlow=$('flow-custom-agents');customFlow.replaceChildren();for(const spec of agentDefinitions.filter(item=>item.enabled)){
  conversationRoles[spec.id]=[spec.name.replace(/ 에이전트$/,''),spec.id==='chaos'?'😈':spec.id==='executor'?'▶':spec.builtin?(conversationRoles[spec.id]?.[1]||'●'):'✦'];
  const speaker=document.createElement('span');speaker.className='conversation-speaker';speaker.dataset.role=spec.id;speaker.append(agentAvatar(spec.id));const name=document.createElement('span');name.textContent=conversationRoles[spec.id][0];speaker.append(name);speakers.append(speaker);
- if(!spec.builtin||spec.id==='chaos'){const card=document.createElement('div');card.className='flow-card role';card.append(agentAvatar(spec.id));const title=document.createElement('strong');title.textContent=spec.name;const detail=document.createElement('small');const recent=customAgentLatest.get(spec.id);detail.textContent=recent?`LLM 의견 · ${new Date(recent.at).toLocaleTimeString('ko-KR')}`:'추가 LLM 토론 · 의견 대기';card.id=spec.id==='chaos'?'flow-chaos':'flow-custom-'+spec.id;card.append(title,detail);card.dataset.customAgent=spec.id;customFlow.append(card)}
+ if(!spec.builtin||spec.id==='chaos'||spec.id==='daybreak'){const card=document.createElement('div');card.className='flow-card role';card.append(agentAvatar(spec.id));const title=document.createElement('strong');title.textContent=spec.name;const detail=document.createElement('small');const recent=customAgentLatest.get(spec.id);detail.textContent=recent?`LLM 의견 · ${new Date(recent.at).toLocaleTimeString('ko-KR')}`:spec.id==='daybreak'?'읽기 전용 보안 검사 · 설정에서 활성화':spec.id==='chaos'?'시험 장애 생성 · 사용자 시작 필요':'추가 LLM 토론 · 의견 대기';card.id=spec.id==='chaos'?'flow-chaos':spec.id==='daybreak'?'flow-daybreak':'flow-custom-'+spec.id;card.append(title,detail);card.dataset.customAgent=spec.id;customFlow.append(card)}
  }
 }
 function renderExecutionFlow(runs){if(!changedRender("execution-flow",runs))return;const running=runs.filter(run=>run.state==='running'||run.state==='queued');const latest=running.at(-1)||runs.at(-1);const box=$('active-executions');box.replaceChildren();if(!latest)return;

@@ -55,7 +55,7 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 			{"role": "user", "content": userPrompt},
 		},
 	}
-	if strings.Contains(strings.ToLower(model), "qwen3") {
+	if disableThinking(model) {
 		request["chat_template_kwargs"] = map[string]bool{"enable_thinking": false}
 		request["messages"].([]map[string]string)[1]["content"] = "/no_think\n" + userPrompt
 	}
@@ -97,6 +97,13 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 		return "", errors.New("LLM returned no diagnosis")
 	}
 	return strings.TrimSpace(result.Choices[0].Message.Content), nil
+}
+
+// kiki-ops is the local Qwen serving alias, so its name does not expose the family.
+// Bound short operational replies must not spend their output budget on reasoning.
+func disableThinking(model string) bool {
+	name := strings.ToLower(strings.TrimSpace(model))
+	return strings.Contains(name, "qwen3") || name == "kiki-ops"
 }
 
 func tail[T any](items []T, n int) []T {

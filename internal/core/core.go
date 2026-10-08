@@ -184,18 +184,25 @@ type AgentExecution struct {
 	StartedAt  time.Time `json:"started_at"`
 	FinishedAt time.Time `json:"finished_at,omitempty"`
 }
+type AnswerGrounding struct {
+	AsOf        time.Time `json:"as_of"`
+	IncidentIDs []string  `json:"incident_ids"`
+	EvidenceIDs []string  `json:"evidence_ids"`
+	Limits      []string  `json:"limits"`
+}
 type AgentMessage struct {
-	AgentName   string          `json:"agent_name,omitempty"`
-	Execution   *AgentExecution `json:"execution,omitempty"`
-	ID          string          `json:"id"`
-	RoundID     string          `json:"round_id"`
-	At          time.Time       `json:"at"`
-	Role        string          `json:"role"`
-	Source      string          `json:"source,omitempty"`
-	ContextHash string          `json:"context_hash,omitempty"`
-	Host        string          `json:"host,omitempty"`
-	IncidentID  string          `json:"incident_id,omitempty"`
-	Text        string          `json:"text"`
+	Grounding   *AnswerGrounding `json:"grounding,omitempty"`
+	AgentName   string           `json:"agent_name,omitempty"`
+	Execution   *AgentExecution  `json:"execution,omitempty"`
+	ID          string           `json:"id"`
+	RoundID     string           `json:"round_id"`
+	At          time.Time        `json:"at"`
+	Role        string           `json:"role"`
+	Source      string           `json:"source,omitempty"`
+	ContextHash string           `json:"context_hash,omitempty"`
+	Host        string           `json:"host,omitempty"`
+	IncidentID  string           `json:"incident_id,omitempty"`
+	Text        string           `json:"text"`
 }
 
 func (s *Store) AddAgentMessage(message AgentMessage) (AgentMessage, error) {
@@ -233,7 +240,7 @@ func (s *Store) AddAgentMessage(message AgentMessage) (AgentMessage, error) {
 	return message, nil
 }
 
-func (s *Store) RecentAgentMessages(limit int) []AgentMessage {
+func (s *Store) RecentAgentMessages(limit int, hosts ...string) []AgentMessage {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if limit < 1 || limit > 100 {
@@ -244,6 +251,9 @@ func (s *Store) RecentAgentMessages(limit int) []AgentMessage {
 	latest := make(map[string]string)
 	visible := make([]AgentMessage, 0, len(s.state.AgentMessages))
 	for _, message := range s.state.AgentMessages {
+		if len(hosts) > 0 && hosts[0] != "" && message.Host != hosts[0] {
+			continue
+		}
 		if message.Role == "user" || message.Role == "assistant" {
 			visible = append(visible, message)
 			continue

@@ -9,14 +9,17 @@ import (
 )
 
 type autopilotDecision struct {
-	ID       string    `json:"id"`
-	Host     string    `json:"host"`
-	Unit     string    `json:"unit"`
-	State    string    `json:"state"`
-	Reason   string    `json:"reason"`
-	Next     string    `json:"next"`
-	LastSeen time.Time `json:"last_seen"`
-	Priority int       `json:"priority"`
+	ReasonCode  string    `json:"reason_code"`
+	ActionURL   string    `json:"action_url"`
+	ActionLabel string    `json:"action_label"`
+	ID          string    `json:"id"`
+	Host        string    `json:"host"`
+	Unit        string    `json:"unit"`
+	State       string    `json:"state"`
+	Reason      string    `json:"reason"`
+	Next        string    `json:"next"`
+	LastSeen    time.Time `json:"last_seen"`
+	Priority    int       `json:"priority"`
 }
 
 func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autopilotDecision, map[string]int) {
@@ -119,6 +122,43 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 					}
 				}
 			}
+		}
+		v.ReasonCode = "incident_review"
+		if v.State == "ready" {
+			if err := c.runbooks.storage.guard(); err != nil {
+				v.State = "blocked"
+				v.Reason = err.Error()
+				v.Next = "설정의 저장 공간·보관 정책에서 공간 확보 후 상태를 다시 확인하세요."
+			}
+		}
+		v.ActionURL = "#incidents"
+		v.ActionLabel = "장애 상세 확인"
+		switch {
+		case strings.Contains(v.Reason, "저장 공간") || strings.Contains(v.Reason, "디스크 여유"):
+			v.ReasonCode = "storage_pressure"
+			v.ActionURL = "#settings"
+			v.ActionLabel = "저장 공간 정책 확인"
+		case strings.Contains(v.Reason, "SSH") || strings.Contains(v.Reason, "접속") || strings.Contains(v.Reason, "sudo"):
+			v.ReasonCode = "node_access"
+			v.ActionURL = "#nodes"
+			v.ActionLabel = "노드 접속 설정 확인"
+		case strings.Contains(v.Reason, "근거"):
+			v.ReasonCode = "evidence_refresh"
+			v.ActionURL = "#agent"
+			v.ActionLabel = "최신 수집 상태 확인"
+		case strings.Contains(v.Reason, "승인") || strings.Contains(v.Reason, "담당자"):
+			v.ReasonCode = "approval_required"
+			v.ActionLabel = "복구안 승인 확인"
+		case strings.Contains(v.Reason, "정책") || strings.Contains(v.Reason, "설정"):
+			v.ReasonCode = "policy_review"
+			v.ActionURL = "#settings"
+			v.ActionLabel = "실행 정책 확인"
+		case v.State == "failed" || v.State == "completed":
+			v.ReasonCode = "execution_review"
+			v.ActionURL = "#tasks"
+			v.ActionLabel = "실행·검증 기록 확인"
+		case v.State == "unsupported":
+			v.ReasonCode = "unsupported_target"
 		}
 		counts[v.State]++
 		out = append(out, v)

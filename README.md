@@ -71,6 +71,14 @@ export INCIDENT_LLM_MODEL=your-model
 - [해결 지식과 에이전트](docs/knowledge-and-autopilot-agent.md)
 - [로컬·내부망 접근](docs/local-and-vpn-access.md)
 
+## 저장 공간 자동 정리
+
+관리자는 **설정 → 저장 공간·보관 정책**에서 여유 공간 임계값, 완료 임시 작업과
+성공 출력의 보관 기간을 설정할 수 있습니다. 공간 부족 시 허용된 항목만 정리하고,
+임계 상태에서는 신규 설치·런북 실행을 보류합니다. 원본 근거·KB·감사 기록은 보존합니다.
+등록 노드의 journal 정리는 별도 허용 목록과 정책을 설정해야 합니다.
+[정리 범위와 제한](docs/storage-policy.md)을 확인하세요.
+
 ## 개발·기여
 
 ```sh

@@ -1,0 +1,27 @@
+.watch-command-center{background:#f4f8ff;border:1px solid #d7e4fb;border-radius:12px;padding:16px;margin:16px 0}.watch-command-center h3{margin:0 0 8px}.watch-current-work{font-size:13px;margin-bottom:12px}.watch-current-work p{margin:5px 0}.watch-pagination,.watch-conversation-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.watch-conversation-controls{padding:0 16px}.watch-conversation-controls label{width:100%;font-size:12px}.watch-conversation-controls select{max-width:100%;flex:1;min-width:120px}.watch-node-chat{font-size:11px!important;padding:5px 8px!important;white-space:nowrap}.watch-flow-details>summary{cursor:pointer;padding:12px;border:1px solid #dbe5f3;border-radius:8px;color:#245abf}.watch-node-time{font-size:11px}.daybreak-result{border-top:1px solid #e2e8f0;padding:10px 0;display:flex;flex-wrap:wrap;align-items:center;gap:10px}.daybreak-result button{padding:6px 10px;font-size:12px}.daybreak-result small{color:#60718b;font-size:11px}.daybreak-finding-details{width:100%;padding:10px;background:#f7faff;border-radius:8px;font-size:12px}.daybreak-finding-details span{display:block;white-space:pre-wrap;margin-top:4px}#daybreak-form{display:grid;gap:10px}#daybreak-settings{margin:16px 0}#conversation-list [hidden]{display:none!important}.watch-evidence .meta{white-space:pre-wrap}@media(max-width:700px){.watch-node-head{flex-wrap:wrap}.watch-toolbar{flex-wrap:wrap}.watch-toolbar input{width:100%}.watch-command-center{padding:12px}}@media(prefers-reduced-motion:reduce){.watch-command-center *{animation:none!important}}
+
+/* One conversation panel moves between the watch rail and the full chat page. */
+.ask-conversation-expanded .workspace{grid-template-columns:minmax(0,1fr)}
+.ask-conversation-expanded #conversation-panel{display:flex;position:static;grid-column:auto;grid-row:auto;width:100%;box-sizing:border-box;height:clamp(520px,72vh,900px);min-height:0;margin:20px 0 0;border:1px solid var(--border);border-radius:14px}
+@media(max-width:700px){.ask-conversation-expanded #conversation-panel{height:72vh;min-height:420px;padding:14px}}
+
+/* Reserve message space; activity details never create a second scroll region. */
+#conversation-panel{box-sizing:border-box;min-height:640px}
+#conversation-panel>*{flex-shrink:0}
+#conversation-panel .watch-conversation-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0;margin:12px 0;gap:10px}
+.watch-conversation-field{min-width:0;display:grid;gap:6px}
+#conversation-panel .watch-conversation-field label{margin:0;width:auto;font-size:12px}
+#conversation-panel .watch-conversation-field select{width:100%;min-width:0;margin:0;box-sizing:border-box}
+#conversation-panel #conversation-status{margin:0 0 8px}
+.conversation-activity-details{border:1px solid #d5e2f7;border-radius:9px;background:#fff;margin:0 0 10px}
+.conversation-activity-details>summary{padding:10px 12px;font-size:12px;color:#245abf;cursor:pointer}
+.conversation-activity-body{padding:0 12px 12px}
+#conversation-panel .conversation-agent-targets{max-height:none;overflow:visible;border:0;padding:0}
+#conversation-panel .conversation-speakers{justify-content:flex-start;margin:0 0 10px;gap:8px;border:0;box-shadow:none;padding:8px 0}
+#conversation-panel #conversation-list{flex:1 1 auto;min-height:260px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable}
+#conversation-panel .conversation-message{flex:0 0 auto;box-sizing:border-box;overflow-wrap:anywhere}
+#conversation-panel .conversation-question-form{margin-top:10px}
+.ask-conversation-expanded #conversation-panel{height:clamp(640px,80dvh,960px);min-height:640px;padding:20px}
+#conversation-panel:has(.conversation-activity-details[open]){height:auto}
+#conversation-panel:has(.conversation-activity-details[open]) #conversation-list{flex:none;height:clamp(300px,45dvh,520px)}
+@media(max-width:700px){#conversation-panel .watch-conversation-controls{grid-template-columns:1fr}.ask-conversation-expanded #conversation-panel{height:auto;min-height:680px;padding:14px}.ask-conversation-expanded #conversation-list{flex:none;height:380px}}

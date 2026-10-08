@@ -210,11 +210,20 @@ func (s *runbookService) registerGeneratedTasks(mux *http.ServeMux, root string)
 				http.Error(w, err.Error(), 500)
 				return
 			}
-			defer s.store.SetTaskActivity(selected.ID, "idle")
+			interrupted := false
+			defer func() {
+				state := "idle"
+				if interrupted {
+					state = "interrupted"
+					_ = s.taskEvent(*selected, "verify", "취소·시간초과 후 원격 상태 재확인 필요 · 원격 프로세스 종료 미확인")
+				}
+				_ = s.store.SetTaskActivity(selected.ID, state)
+			}()
 			// Accepted work survives a browser disconnect, within a fixed timeout.
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
 			defer cancel()
 			run, err := s.executeIncidentEngine(ctx, incident, p, mode)
+			interrupted = ctx.Err() != nil || strings.Contains(run.Output, "작업 취소/시간초과") || err != nil && (strings.Contains(err.Error(), "context canceled") || strings.Contains(err.Error(), "deadline exceeded"))
 			if err != nil {
 				_ = s.taskEvent(*selected, "blocked", err.Error())
 				http.Error(w, err.Error(), 409)
