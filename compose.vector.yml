@@ -1,0 +1,39 @@
+# Incident AI·터미널랩은 인증된 공통 검색 API를 호출한다.
+# 이 파일은 검색 저장소와 로컬 임베딩 서비스만 시작한다.
+services:
+  qdrant:
+    image: docker.io/qdrant/qdrant:v1.15.5
+    environment:
+      QDRANT__SERVICE__API_KEY: ${INCIDENT_QDRANT_API_KEY:?Qdrant 키를 설정하세요}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    ports:
+      - "127.0.0.1:16333:6333"
+    volumes:
+      - knowledge-vectors:/qdrant/storage
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+  embedding:
+    build:
+      context: .
+      dockerfile: packaging/vector/Containerfile.embedding
+    image: localhost/kiki-knowledge-embedding:0.1
+    environment:
+      EMBEDDING_API_KEY: ${INCIDENT_EMBEDDING_API_KEY:?임베딩 키를 설정하세요}
+      EMBEDDING_OFFLINE: ${EMBEDDING_OFFLINE:-false}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-4}
+    ports:
+      - "127.0.0.1:18081:8080"
+    volumes:
+      - knowledge-models:/models
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  knowledge-vectors:
+  knowledge-models:

@@ -155,3 +155,32 @@ func TestAutopilotRejectsOperatorAutoAuthorization(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestRemovedNodeRemainsHistoryWithoutClaimingRecovery(t *testing.T) {
+	c, ready, _ := autoReadyFixture(t)
+	if err := c.store.RemoveNode("node"); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := c.readiness(nil)
+	for _, row := range rows {
+		if row.Scope != "history" || row.State == "ready" {
+			t.Fatalf("removed node looks actionable: %+v", row)
+		}
+	}
+	i, _ := c.store.Get(ready.ID)
+	if i.Status == "resolved" || i.VerifiedAt != nil {
+		t.Fatal("classification fabricated recovery")
+	}
+}
+
+func TestStatusIncludesMonitorHealthForSidebar(t *testing.T) {
+	c, _, _ := autoReadyFixture(t)
+	c.monitorStatus = func() any { return map[string]any{"last_run": time.Now().UTC(), "last_error": "probe failed"} }
+	mux := http.NewServeMux()
+	registerAutopilot(mux, "root", c.store, c.automation, c.autopilot, nil, true, c)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/autopilot/status", nil))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "probe failed") || !strings.Contains(w.Body.String(), "checked_at") {
+		t.Fatal(w.Body.String())
+	}
+}

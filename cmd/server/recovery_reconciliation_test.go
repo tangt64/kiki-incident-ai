@@ -62,3 +62,21 @@ func TestCPUReviewCreatesInspectionOnlyArtifactAndNoRepair(t *testing.T) {
 		t.Fatal(v, tasks)
 	}
 }
+
+func TestDiskReviewProducesDiagnosisWithoutDeletingOrRestarting(t *testing.T) {
+	for _, source := range []string{"procfs", "prometheus"} {
+		t.Run(source, func(t *testing.T) {
+			c, _, count := autonomyFixture(t, "autonomous")
+			i, _ := c.store.RecordMonitoringAlert("node", "warning", []core.Evidence{{Time: time.Now(), Source: source, Message: "disk_percent: 93"}})
+			c.prepareResourceReview(i, []core.NodeInspection{{Host: "node", At: time.Now().UTC(), Metrics: map[string]float64{"disk_percent": 93}, Evidence: []core.Evidence{{Source: source, Message: "root filesystem 93%"}}}})
+			v, _ := c.store.Get(i.ID)
+			tasks := c.store.GeneratedTasks()
+			if v.Status != "analyzed" || v.ResponseDecision == nil || v.ResponseDecision.Need != "investigate" || !strings.Contains(v.Diagnosis, "디스크") || len(tasks) != 1 || tasks[0].Executable || *count != 0 || strings.Contains(tasks[0].Code, "rm ") {
+				t.Fatal(v, tasks)
+			}
+			if source == "prometheus" && v.ResponseDecision.Source != "metrics" {
+				t.Fatal("metric evidence mislabeled as SSH")
+			}
+		})
+	}
+}

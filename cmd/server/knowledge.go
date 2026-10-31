@@ -17,6 +17,7 @@ type knowledgeEntry struct {
 	Unit       string            `json:"unit"`
 	Verified   bool              `json:"verified"`
 	Training   bool              `json:"training"`
+	RAGState   string            `json:"rag_state"`
 	Author     string            `json:"author"`
 	VerifiedBy string            `json:"verified_by,omitempty"`
 	At         time.Time         `json:"at"`
@@ -43,7 +44,7 @@ func registerKnowledge(mux *http.ServeMux, s *core.Store) {
 				if len(evidence) > 8 {
 					evidence = evidence[len(evidence)-8:]
 				}
-				entries = append(entries, knowledgeEntry{ID: fmt.Sprintf("%s:%d", v.ID, i+1), IncidentID: v.ID, Version: i + 1, Title: v.Title, Host: v.Host, Address: addresses[v.Host], Unit: v.Unit, Verified: f.Verified, Training: core.TrainingKnowledge(v), Author: f.Engineer, VerifiedBy: by, At: f.At, Resolution: f.Resolution, Diagnosis: v.Diagnosis, Evidence: evidence, Runs: v.RunbookRuns})
+				entries = append(entries, knowledgeEntry{ID: fmt.Sprintf("%s:%d", v.ID, i+1), IncidentID: v.ID, Version: i + 1, Title: v.Title, Host: v.Host, Address: addresses[v.Host], Unit: v.Unit, Verified: f.Verified, Training: core.TrainingKnowledge(v), RAGState: ragRow(v, i).Eligibility, Author: f.Engineer, VerifiedBy: by, At: f.At, Resolution: f.Resolution, Diagnosis: v.Diagnosis, Evidence: evidence, Runs: v.RunbookRuns})
 			}
 		}
 		w.Header().Set("Cache-Control", "no-store")

@@ -5,9 +5,9 @@
 .ask-conversation-expanded #conversation-panel{display:flex;position:static;grid-column:auto;grid-row:auto;width:100%;box-sizing:border-box;height:clamp(520px,72vh,900px);min-height:0;margin:20px 0 0;border:1px solid var(--border);border-radius:14px}
 @media(max-width:700px){.ask-conversation-expanded #conversation-panel{height:72vh;min-height:420px;padding:14px}}
 
-/* Reserve message space; activity details never create a second scroll region. */
-#conversation-panel{box-sizing:border-box;min-height:640px}
-#conversation-panel>*{flex-shrink:0}
+/* Keep the composer in the panel; only messages use a bounded scroll area. */
+#conversation-panel{box-sizing:border-box;min-width:0;min-height:0;height:auto;max-height:none}
+#conversation-panel>*{flex-shrink:0;min-width:0}
 #conversation-panel .watch-conversation-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0;margin:12px 0;gap:10px}
 .watch-conversation-field{min-width:0;display:grid;gap:6px}
 #conversation-panel .watch-conversation-field label{margin:0;width:auto;font-size:12px}
@@ -17,11 +17,18 @@
 .conversation-activity-details>summary{padding:10px 12px;font-size:12px;color:#245abf;cursor:pointer}
 .conversation-activity-body{padding:0 12px 12px}
 #conversation-panel .conversation-agent-targets{max-height:none;overflow:visible;border:0;padding:0}
-#conversation-panel .conversation-speakers{justify-content:flex-start;margin:0 0 10px;gap:8px;border:0;box-shadow:none;padding:8px 0}
-#conversation-panel #conversation-list{flex:1 1 auto;min-height:260px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable}
-#conversation-panel .conversation-message{flex:0 0 auto;box-sizing:border-box;overflow-wrap:anywhere}
-#conversation-panel .conversation-question-form{margin-top:10px}
-.ask-conversation-expanded #conversation-panel{height:clamp(640px,80dvh,960px);min-height:640px;padding:20px}
-#conversation-panel:has(.conversation-activity-details[open]){height:auto}
-#conversation-panel:has(.conversation-activity-details[open]) #conversation-list{flex:none;height:clamp(300px,45dvh,520px)}
-@media(max-width:700px){#conversation-panel .watch-conversation-controls{grid-template-columns:1fr}.ask-conversation-expanded #conversation-panel{height:auto;min-height:680px;padding:14px}.ask-conversation-expanded #conversation-list{flex:none;height:380px}}
+#conversation-panel .conversation-speakers{justify-content:flex-start;flex-wrap:wrap;margin:0 0 10px;gap:8px;border:0;box-shadow:none;padding:8px 0}
+#conversation-panel #conversation-list{display:flex;flex:none;height:clamp(260px,42dvh,460px);min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;padding:12px 8px;border:1px solid #dae5f6;border-radius:10px;background:#f9fbff;scroll-padding-block:12px}
+#conversation-panel .conversation-message{flex:0 0 auto;box-sizing:border-box;min-width:0;width:fit-content;max-width:100%;align-self:flex-start;overflow-wrap:anywhere;box-shadow:none}
+#conversation-panel .conversation-message.user,#conversation-panel .conversation-message.proposer{align-self:flex-end;max-width:90%}
+#conversation-panel .conversation-message p{white-space:pre-wrap;line-height:1.65}
+#conversation-panel .conversation-message a,#conversation-panel .conversation-message details{overflow-wrap:anywhere}
+#conversation-panel .conversation-question-form{margin-top:10px;min-width:0}
+#conversation-panel .conversation-question-form textarea{box-sizing:border-box;max-width:100%}
+.conversation-scroll-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;color:#60718b;font-size:11px}
+.conversation-scroll-tools button{flex:none;padding:5px 9px;font-size:11px;white-space:nowrap}
+.ask-conversation-expanded #conversation-panel{height:auto;min-height:0;padding:20px}
+.ask-conversation-expanded #conversation-panel #conversation-list{height:clamp(300px,50dvh,640px)}
+.ask-conversation-expanded #conversation-panel .conversation-message{max-width:88%}
+@media(max-width:700px){#conversation-panel .watch-conversation-controls{grid-template-columns:1fr}.ask-conversation-expanded #conversation-panel{height:auto;min-height:0;padding:14px}.ask-conversation-expanded #conversation-panel #conversation-list{height:380px}.ask-conversation-expanded #conversation-panel .conversation-message{max-width:100%}#conversation-panel .conversation-question-actions{flex-wrap:wrap}}
+@media(max-height:800px){#conversation-panel{position:static}}

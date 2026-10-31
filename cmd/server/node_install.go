@@ -50,8 +50,15 @@ func newNodeInstaller(store *core.Store, credentials *sshCredentialStore, path s
 		}
 	}
 	n.run = func(ctx context.Context, address string, credential sshCredential, script string) ([]byte, error) {
+		if credential.SudoPassword != "" {
+			withoutPassword := credential
+			withoutPassword.SudoPassword = ""
+			if _, err := testSSHConnection(ctx, address, withoutPassword, "sudo", "-n", "true"); err == nil {
+				credential = withoutPassword
+			}
+		}
 		cmd := obsSSHCommand(ctx, observabilityBundle{Address: address, credential: credential}, "sudo", "-n", "bash", "-s")
-		cmd.Stdin = strings.NewReader(script)
+		cmd.Stdin = sudoCommandInput(credential, strings.NewReader(script))
 		return cmd.CombinedOutput()
 	}
 	return n
@@ -271,12 +278,14 @@ echo '[1/5] 필수 패키지 확인'
 for pkg in curl podman systemd-journal-remote; do
  if rpm -q "$pkg" >/dev/null 2>&1; then echo "유지: $pkg"; else dnf install -y "$pkg"; fi
 done
-if ! systemctl is-active --quiet systemd-journal-gatewayd.socket && ! systemctl is-active --quiet systemd-journal-gatewayd.service; then
- mkdir -p /etc/systemd/system/systemd-journal-gatewayd.socket.d
- printf '[Socket]\nListenStream=\nListenStream=127.0.0.1:19531\n' > /etc/systemd/system/systemd-journal-gatewayd.socket.d/kiki-loopback.conf
- systemctl daemon-reload
- systemctl enable --now systemd-journal-gatewayd.socket
-fi
+echo 'gatewayd 외부 접근 차단: Incident AI의 SSH 수집만 허용'
+systemctl stop systemd-journal-gatewayd.socket systemd-journal-gatewayd.service 2>/dev/null || true
+mkdir -p /etc/systemd/system/systemd-journal-gatewayd.socket.d
+printf '[Socket]\nListenStream=\nListenStream=127.0.0.1:19531\n' > /etc/systemd/system/systemd-journal-gatewayd.socket.d/kiki-loopback.conf
+systemctl daemon-reload
+systemctl enable --now systemd-journal-gatewayd.socket
+gateway_listeners="$(ss -H -lnt 'sport = :19531' | awk '{print $4}')"
+[ "$gateway_listeners" = '127.0.0.1:19531' ] || { echo "gatewayd가 로컬 주소에만 바인딩되지 않았습니다: $gateway_listeners"; exit 1; }
 echo '[2/5] 관리용 설정 파일 준비 (기존 파일 유지)'
 mkdir -p /opt/kiki-node-bootstrap
 cd /opt/kiki-node-bootstrap
@@ -324,6 +333,8 @@ for url in http://127.0.0.1:9090/-/ready http://127.0.0.1:3100/ready http://127.
  echo "응답 확인: $url"
 done
 systemctl is-active --quiet systemd-journal-gatewayd.socket || systemctl is-active --quiet systemd-journal-gatewayd.service
+gateway_listeners="$(ss -H -lnt 'sport = :19531' | awk '{print $4}')"
+[ "$gateway_listeners" = '127.0.0.1:19531' ] || { echo "gatewayd 외부 접근 차단 검증 실패: $gateway_listeners"; exit 1; }
 curl -fsS --max-time 10 http://127.0.0.1:19531/ >/dev/null || curl -fsS --max-time 10 https://127.0.0.1:19531/ >/dev/null
 if podman container exists kiki-alloy; then
  [ "$(podman inspect --format '{{.State.Running}}' kiki-alloy)" = 'true' ] || { podman logs --tail 30 kiki-alloy; exit 1; }

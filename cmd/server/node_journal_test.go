@@ -16,7 +16,7 @@ func TestNodeJournalTargetUsesRegisteredAddressAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.RegisterNode("kiki-node-03", "172.25.66.23"); err != nil {
+	if _, err := store.RegisterNode("kiki-node-03", "127.0.0.23"); err != nil {
 		t.Fatal(err)
 	}
 	targets := &collector.TargetRegistry{Path: filepath.Join(t.TempDir(), "targets.json")}
@@ -31,7 +31,7 @@ func TestNodeJournalTargetUsesRegisteredAddressAndIsIdempotent(t *testing.T) {
 		}
 	}
 	list, err := targets.List()
-	if err != nil || len(list) != 1 || list[0].Host != "kiki-node-03" || list[0].URL != "http://172.25.66.23:19531" {
+	if err != nil || len(list) != 1 || list[0].Host != "kiki-node-03" || list[0].URL != "http://127.0.0.23:19531" {
 		t.Fatalf("targets=%+v err=%v", list, err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/nodes/unregistered/journal-target", strings.NewReader(`{}`))

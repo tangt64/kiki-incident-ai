@@ -8,20 +8,27 @@ import (
 
 // NodeInspection은 AI 감시기가 한 노드에서 확인한 근거와 판단을 보존한다.
 type NodeInspection struct {
-	SystemdKnown bool               `json:"systemd_known,omitempty"`
-	ID           string             `json:"id"`
-	Host         string             `json:"host"`
-	At           time.Time          `json:"at"`
-	Status       string             `json:"status"`
-	Metrics      map[string]float64 `json:"metrics,omitempty"`
-	Evidence     []Evidence         `json:"evidence,omitempty"`
-	Summary      string             `json:"summary"`
-	Analysis     string             `json:"analysis"`
-	AIUsed       bool               `json:"ai_used"`
-	AIAt         time.Time          `json:"ai_at,omitempty"`
-	Model        string             `json:"model,omitempty"`
-	Trigger      string             `json:"trigger"`
-	Uncertainty  string             `json:"uncertainty,omitempty"`
+	NodeID                string             `json:"node_id,omitempty"`
+	ServiceState          string             `json:"service_state,omitempty"`
+	AnalysisState         string             `json:"analysis_state,omitempty"`
+	AnalysisConfigVersion string             `json:"analysis_config_version,omitempty"`
+	AnalysisJobID         string             `json:"analysis_job_id,omitempty"`
+	AnalysisObservationID string             `json:"analysis_observation_id,omitempty"`
+	AnalysisError         string             `json:"analysis_error,omitempty"`
+	SystemdKnown          bool               `json:"systemd_known,omitempty"`
+	ID                    string             `json:"id"`
+	Host                  string             `json:"host"`
+	At                    time.Time          `json:"at"`
+	Status                string             `json:"status"`
+	Metrics               map[string]float64 `json:"metrics,omitempty"`
+	Evidence              []Evidence         `json:"evidence,omitempty"`
+	Summary               string             `json:"summary"`
+	Analysis              string             `json:"analysis"`
+	AIUsed                bool               `json:"ai_used"`
+	AIAt                  time.Time          `json:"ai_at,omitempty"`
+	Model                 string             `json:"model,omitempty"`
+	Trigger               string             `json:"trigger"`
+	Uncertainty           string             `json:"uncertainty,omitempty"`
 }
 
 func (s *Store) RecentNodeEvidence(host string, limit int) []Evidence {
@@ -47,7 +54,11 @@ func (s *Store) SaveInspection(v NodeInspection) (NodeInspection, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if v.NodeID != "" && v.NodeID != s.nodeIDLocked(v.Host) {
+		return NodeInspection{}, errors.New("node registration changed during inspection")
+	}
 	v.ID = newID("check-")
+	v.NodeID = s.nodeIDLocked(v.Host)
 	if s.state.RemovedNodes[v.Host] {
 		return NodeInspection{}, errors.New("node was removed")
 	}
@@ -86,6 +97,9 @@ func (s *Store) WatchSummaries() []NodeInspection {
 	latest := map[string]NodeInspection{}
 	for i := len(s.state.Inspections) - 1; i >= 0; i-- {
 		v := s.state.Inspections[i]
+		if !s.matchesNodeIDLocked(v.Host, v.NodeID) {
+			continue
+		}
 		if _, ok := latest[v.Host]; ok {
 			continue
 		}
@@ -121,11 +135,14 @@ func (s *Store) RecordMonitoringAlert(host, severity string, evidence []Evidence
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.state.RemovedNodes[host] {
+		return Incident{}, errors.New("node was removed")
+	}
 	key := host + "|monitoring"
 	now := time.Now().UTC()
 	for i := range s.state.Incidents {
 		v := &s.state.Incidents[i]
-		if v.Key == key && v.Status != "resolved" {
+		if v.Key == key && v.NodeID == s.nodeIDLocked(host) && v.Status != "resolved" {
 			v.LastSeen = now
 			v.Evidence = append(v.Evidence, evidence...)
 			if len(v.Evidence) > 100 {
@@ -137,7 +154,7 @@ func (s *Store) RecordMonitoringAlert(host, severity string, evidence []Evidence
 			return *v, nil
 		}
 	}
-	v := Incident{ID: newID("inc-"), Key: key, Title: "노드 모니터링 이상: " + host, Host: host, Status: "open", FirstSeen: now, LastSeen: now, Evidence: append([]Evidence(nil), evidence...)}
+	v := Incident{NodeID: s.nodeIDLocked(host), ID: newID("inc-"), Key: key, Title: "노드 모니터링 이상: " + host, Host: host, Status: "open", FirstSeen: now, LastSeen: now, Evidence: append([]Evidence(nil), evidence...)}
 	s.state.Incidents = append(s.state.Incidents, v)
 	if err := s.save(); err != nil {
 		return Incident{}, err

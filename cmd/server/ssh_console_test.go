@@ -62,6 +62,9 @@ func TestConsoleAccessAndOwnership(t *testing.T) {
 func TestConsoleSSHPTYAndHostKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	// os.UserHomeDir uses USERPROFILE on Windows. Never read the real user's
+	// trust store or private keys in this test.
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("SSH_AUTH_SOCK", "")
 	_ = os.Mkdir(filepath.Join(home, ".ssh"), 0700)
 	_, private, _ := ed25519.GenerateKey(rand.Reader)
@@ -149,6 +152,69 @@ func TestConsoleSSHPTYAndHostKey(t *testing.T) {
 	_ = os.Remove(filepath.Join(home, ".ssh", "known_hosts"))
 	if _, e = dialConsole(ctx, "127.0.0.1", sshCredential{User: "lab", Password: "test-password", Port: p}); e == nil {
 		t.Fatal("missing host key accepted")
+	}
+}
+
+func TestConsoleRejectsChangedHostKey(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("SSH_AUTH_SOCK", "")
+	if err := os.Mkdir(filepath.Join(home, ".ssh"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	keys := make([]ssh.Signer, 2)
+	for i := range keys {
+		_, private, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys[i], err = ssh.NewSignerFromKey(private)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	line := knownhosts.Line([]string{knownhosts.Normalize(listener.Addr().String())}, keys[0].PublicKey())
+	if err := os.WriteFile(filepath.Join(home, ".ssh", "known_hosts"), []byte(line+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		raw, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer raw.Close()
+		_ = raw.SetDeadline(time.Now().Add(5 * time.Second))
+		cfg := &ssh.ServerConfig{NoClientAuth: true}
+		cfg.AddHostKey(keys[1])
+		conn, _, _, _ := ssh.NewServerConn(raw, cfg)
+		if conn != nil {
+			_ = conn.Close()
+		}
+	}()
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	p, _ := strconv.Atoi(port)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client, err := dialConsole(ctx, "127.0.0.1", sshCredential{User: "lab", Password: "test-only", Port: p})
+	if client != nil {
+		_ = client.Close()
+	}
+	if err == nil || !strings.Contains(err.Error(), "SSH 호스트 키") {
+		t.Fatalf("changed host key was not rejected: %v", err)
+	}
+	_ = listener.Close()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("SSH test server did not close")
 	}
 }
 

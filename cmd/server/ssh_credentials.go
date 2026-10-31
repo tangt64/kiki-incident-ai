@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -22,9 +23,12 @@ import (
 var sshUserPattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.-]{0,63}$`)
 
 type sshCredential struct {
-	User     string `json:"user"`
-	Password string `json:"password,omitempty"`
-	Port     int    `json:"port,omitempty"`
+	User           string `json:"user"`
+	Password       string `json:"password,omitempty"`
+	SudoPassword   string `json:"sudo_password,omitempty"`
+	Port           int    `json:"port,omitempty"`
+	IdentityFile   string `json:"-"`
+	KeyFingerprint string `json:"key_fingerprint,omitempty"`
 }
 
 func (c sshCredential) port() int {
@@ -35,19 +39,26 @@ func (c sshCredential) port() int {
 }
 
 type sshCredentialStore struct {
-	mu          sync.RWMutex
-	path        string
-	items       map[string]sshCredential
-	profilePath string
-	profiles    map[string]sshCredential
-	assignments map[string]string
+	mu              sync.RWMutex
+	path            string
+	items           map[string]sshCredential
+	profilePath     string
+	profiles        map[string]sshCredential
+	assignments     map[string]string
+	keyPath         string
+	privateKeys     map[string]string
+	keyFiles        map[string]string
+	keyFingerprints map[string]string
 }
 
 func openSSHCredentials(path string) (*sshCredentialStore, error) {
-	s := &sshCredentialStore{path: path, items: map[string]sshCredential{}, profilePath: path + ".profiles.json", profiles: map[string]sshCredential{}, assignments: map[string]string{}}
+	s := &sshCredentialStore{path: path, items: map[string]sshCredential{}, profilePath: path + ".profiles.json", profiles: map[string]sshCredential{}, assignments: map[string]string{}, keyPath: path + ".keys.enc", privateKeys: map[string]string{}, keyFiles: map[string]string{}, keyFingerprints: map[string]string{}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return s, s.loadProfiles()
+		if err := s.loadProfiles(); err != nil {
+			return nil, err
+		}
+		return s, s.loadPrivateKeys()
 	}
 	if err != nil {
 		return nil, err
@@ -58,28 +69,38 @@ func openSSHCredentials(path string) (*sshCredentialStore, error) {
 	if s.items == nil {
 		s.items = map[string]sshCredential{}
 	}
-	return s, s.loadProfiles()
+	if err := s.loadProfiles(); err != nil {
+		return nil, err
+	}
+	return s, s.loadPrivateKeys()
 }
 
 func (s *sshCredentialStore) get(host string) sshCredential {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	value := s.items[host]
 	if name := s.assignments[host]; name != "" {
-		return s.profiles[name]
+		value = s.profiles[name]
 	}
-	return s.items[host]
+	value.IdentityFile = s.keyFiles[host]
+	value.KeyFingerprint = s.keyFingerprints[host]
+	return value
 }
 
 func (s *sshCredentialStore) save(host string, value sshCredential) error {
-	if !sshUserPattern.MatchString(value.User) || len(value.Password) > 1024 || value.Port < 0 || value.Port > 65535 {
+	if !sshUserPattern.MatchString(value.User) || len(value.Password) > 1024 || len(value.SudoPassword) > 1024 || strings.ContainsAny(value.SudoPassword, "\r\n") || value.Port < 0 || value.Port > 65535 {
 		return errors.New("SSH 계정·포트 형식을 확인하세요")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	value.IdentityFile, value.KeyFingerprint = "", ""
 	if value.Password == "" {
 		if s.assignments[host] == "" {
 			value.Password = s.items[host].Password
 		}
+	}
+	if value.SudoPassword == "" && s.assignments[host] == "" {
+		value.SudoPassword = s.items[host].SudoPassword
 	}
 	if value.Port == 0 {
 		value.Port = s.items[host].port()
@@ -103,6 +124,9 @@ func (s *sshCredentialStore) remove(host string) error {
 	if err := s.persist(); err != nil {
 		return err
 	}
+	if err := s.removePrivateKeyLocked(host); err != nil {
+		return err
+	}
 	return s.persistProfiles()
 }
 
@@ -119,7 +143,7 @@ func (s *sshCredentialStore) persist() error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	if err := f.Chmod(0600); err != nil {
+	if err := protectSSHCredentialFile(f); err != nil {
 		f.Close()
 		return err
 	}
@@ -171,7 +195,7 @@ func (s *sshCredentialStore) register(mux *http.ServeMux, root string, nodes *co
 				continue
 			}
 			cred := s.get(node.Host)
-			result[node.Host] = map[string]any{"address": node.Address, "user": cred.User, "port": cred.port(), "has_password": cred.Password != "", "profile": s.profileFor(node.Host)}
+			result[node.Host] = map[string]any{"address": node.Address, "user": cred.User, "port": cred.port(), "has_password": cred.Password != "", "has_sudo_password": cred.SudoPassword != "", "has_private_key": cred.IdentityFile != "", "key_fingerprint": cred.KeyFingerprint, "profile": s.profileFor(node.Host)}
 		}
 		respond(w, 200, result)
 	})
@@ -192,7 +216,7 @@ func (s *sshCredentialStore) register(mux *http.ServeMux, root string, nodes *co
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		respond(w, 200, map[string]any{"host": host, "user": input.User, "port": s.get(host).port(), "has_password": s.get(host).Password != ""})
+		respond(w, 200, map[string]any{"host": host, "user": input.User, "port": s.get(host).port(), "has_password": s.get(host).Password != "", "has_sudo_password": s.get(host).SudoPassword != ""})
 	})
 	mux.HandleFunc("DELETE /api/settings/ssh/{host}", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) {
@@ -203,6 +227,38 @@ func (s *sshCredentialStore) register(mux *http.ServeMux, root string, nodes *co
 			return
 		}
 		respond(w, 200, map[string]bool{"deleted": true})
+	})
+	mux.HandleFunc("PUT /api/settings/ssh/{host}/private-key", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		host := r.PathValue("host")
+		if !registered(host) {
+			http.Error(w, "등록된 IP 주소가 있는 노드를 선택하세요", 400)
+			return
+		}
+		var input struct {
+			PrivateKey string `json:"private_key"`
+		}
+		if !decode(w, r, &input) {
+			return
+		}
+		fingerprint, err := s.savePrivateKey(host, input.PrivateKey)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		respond(w, 200, map[string]any{"host": host, "has_private_key": true, "key_fingerprint": fingerprint})
+	})
+	mux.HandleFunc("DELETE /api/settings/ssh/{host}/private-key", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) {
+			return
+		}
+		if err := s.removePrivateKey(r.PathValue("host")); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		respond(w, 200, map[string]any{"has_private_key": false})
 	})
 	mux.HandleFunc("GET /api/settings/ssh-profiles", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) {
@@ -328,9 +384,14 @@ func (s *sshCredentialStore) register(mux *http.ServeMux, root string, nodes *co
 }
 
 func testSSHConnection(ctx context.Context, address string, credential sshCredential, remote ...string) ([]byte, error) {
+	needsPassword := credential.SudoPassword != "" && len(remote) > 1 && remote[0] == "sudo" && remote[1] == "-n"
+	remote = sudoRemoteArgs(credential, remote)
 	args := []string{"-T", "-p", fmt.Sprint(credential.port()), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", "--", credential.User + "@" + address}
+	if credential.IdentityFile != "" {
+		args = append([]string{"-i", credential.IdentityFile, "-o", "IdentitiesOnly=yes"}, args...)
+	}
 	name := "ssh"
-	if credential.Password != "" {
+	if credential.Password != "" && credential.IdentityFile == "" {
 		name = "sshpass"
 		args = []string{"-e", "ssh", "-T", "-p", fmt.Sprint(credential.port()), "-o", "BatchMode=no", "-o", "NumberOfPasswordPrompts=1", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", "--", credential.User + "@" + address}
 	}
@@ -338,7 +399,27 @@ func testSSHConnection(ctx context.Context, address string, credential sshCreden
 	if credential.Password != "" {
 		cmd.Env = append(os.Environ(), "SSHPASS="+credential.Password)
 	}
+	if needsPassword {
+		cmd.Stdin = sudoCommandInput(credential, nil)
+	}
 	return cmd.CombinedOutput()
+}
+
+func sudoRemoteArgs(credential sshCredential, args []string) []string {
+	if credential.SudoPassword != "" && len(args) > 1 && args[0] == "sudo" && args[1] == "-n" {
+		return append([]string{"sudo", "-k", "-S", "-p", "''"}, args[2:]...)
+	}
+	return args
+}
+
+func sudoCommandInput(credential sshCredential, payload io.Reader) io.Reader {
+	if payload == nil {
+		payload = strings.NewReader("")
+	}
+	if credential.SudoPassword == "" {
+		return payload
+	}
+	return io.MultiReader(strings.NewReader(credential.SudoPassword+"\n"), payload)
 }
 
 type scannedHostKey struct {

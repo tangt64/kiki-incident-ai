@@ -12,18 +12,24 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"kiki-incident-ai/internal/agent"
+	"kiki-incident-ai/internal/analysis"
 	"kiki-incident-ai/internal/collector"
 	"kiki-incident-ai/internal/core"
 	"kiki-incident-ai/internal/investigator"
 )
 
 func main() {
+	appCtx, stopApp := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopApp()
+
 	token := os.Getenv("INCIDENT_API_TOKEN")
 	if token == "" {
 		log.Fatal("INCIDENT_API_TOKEN must be configured")
@@ -98,6 +104,12 @@ func main() {
 	}
 	mux := http.NewServeMux()
 	users.register(mux)
+	clusters, err := openClusters(path + ".clusters.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	clusters.register(mux)
+	clusters.run(appCtx)
 	sshPath := os.Getenv("INCIDENT_SSH_CREDENTIALS_FILE")
 	if sshPath == "" {
 		sshPath = path + ".ssh-credentials.json"
@@ -115,6 +127,12 @@ func main() {
 	registerTokenRoutes(mux, token, tokens)
 	registerHistoryPolicy(mux, s, token)
 	registerKnowledge(mux, s)
+	vectorKnowledge, err := openVectorKnowledge(appCtx, s)
+	if err != nil {
+		log.Fatal("knowledge vector configuration unavailable: ", err)
+	}
+	registerVectorKnowledge(mux, vectorKnowledge)
+	registerKnowledgeAdmin(mux, s, vectorKnowledge)
 	agentDefinitions, err := openAgentRegistry(path + ".agents.json")
 	if err != nil {
 		log.Fatal(err)
@@ -126,6 +144,7 @@ func main() {
 	}
 	storage.credentials = sshCredentials
 	storage.register(mux, token)
+	registerHistoryPrune(mux, s, token)
 	runbooks.storage = storage
 	installer.storage = storage
 	runbooks.automation = automation
@@ -176,9 +195,24 @@ func main() {
 		return map[string]any{"address": addr, "nodes": len(s.Nodes()), "gateway_targets": len(list), "prometheus_configured": os.Getenv("INCIDENT_PROMETHEUS_URL") != "", "data_file": path}
 	})
 	monitor := &agent.Manager{Store: s, Prometheus: prometheusClient(os.Getenv("INCIDENT_PROMETHEUS_URL")), Model: llm.get().Model, AnalyzeConfigured: func() bool { return llm.get().URL != "" }, ModelName: func() string { return llm.get().Model }, Interval: agentInterval("INCIDENT_AGENT_INTERVAL", time.Minute), AIInterval: agentInterval("INCIDENT_AGENT_AI_INTERVAL", 5*time.Minute)}
+	serviceObservations := &serviceObserver{store: s, credentials: sshCredentials}
+	serviceRecovery := newServiceRecovery(serviceObservations, automation, os.Getenv("INCIDENT_SERVICE_RECOVERY_ENABLED") == "true")
+	serviceObservations.recovery = serviceRecovery
+	registerServiceRecovery(mux, serviceRecovery)
+	adminMail, err := openAdminMail(path, s)
+	if err != nil {
+		log.Fatal("administrator mail configuration unavailable: ", err)
+	}
+	adminMail.register(mux)
+	if adminMail.enabled {
+		serviceRecovery.noticeGate = adminMail.readyForApproval
+	}
 	monitor.ObserveNode = func(ctx context.Context, node core.NodeStatus) agent.NodeObservation {
 		finishActivity := activities.begin("observer", "evidence", "노드 수집 근거·서비스 상태 점검", activities.targets([]string{node.Host}))
 		observation := observabilityExecutor.monitoring.observe(ctx, node)
+		services := serviceObservations.nodeEvidence(node.Host)
+		observation.ServiceState = services.ServiceState
+		observation.Evidence = append(observation.Evidence, services.Evidence...)
 		var err error
 		if len(observation.Errors) > 0 {
 			err = errors.New("partial observation failure")
@@ -186,28 +220,34 @@ func main() {
 		finishActivity(err)
 		return observation
 	}
-	monitor.Analyze = func(ctx context.Context, incident core.Incident) (string, error) {
-		finishActivity := activities.begin("observer", "analysis", "노드 근거의 Local LLM 진단", activities.targets([]string{incident.Host}))
+	analysisQueue, err := analysis.New(appCtx, s, analysis.Options{Capacity: analysisSetting("INCIDENT_ANALYSIS_CAPACITY", 64, 256), Workers: analysisSetting("INCIDENT_ANALYSIS_WORKERS", 1, 8)})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer analysisQueue.Close()
+	monitor.AnalysisQueue = analysisQueue
+	monitor.AnalyzerSnapshot = func() agent.Analyzer {
 		config := llm.get()
-		related := []core.Incident{}
-		for _, item := range s.List() {
-			if item.Host == incident.Host && item.Status == "resolved" && core.VerifiedKnowledgeIndex(item) >= 0 {
-				related = append(related, item)
-				if len(related) >= 5 {
-					break
+		client := investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}
+		return agent.Analyzer{Model: config.Model, Version: discussionVersion(config), Analyze: func(ctx context.Context, incident core.Incident) (string, error) {
+			finish := activities.begin("observer", "analysis", "노드 근거의 비동기 Local LLM 진단", activities.targets([]string{incident.Host}))
+			related := []core.Incident{}
+			for _, item := range s.List() {
+				if item.Host == incident.Host && item.Status == "resolved" && core.RAGKnowledgeIndex(item) >= 0 {
+					related = append(related, item)
+					if len(related) >= 5 {
+						break
+					}
 				}
 			}
-		}
-		answer, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).Diagnose(ctx, incident, related)
-		if err == nil && incident.ID != "" {
-			if _, refErr := s.SetKnowledgeReferences(incident.ID, core.KnowledgeReferences(incident, related)); refErr != nil {
-				log.Printf("monitor KB references: %v", refErr)
-			}
-		}
-		finishActivity(err)
-		return answer, err
+			answer, err := client.Diagnose(ctx, incident, related)
+			finish(err)
+			return answer, err
+		}}
 	}
-	conversation := &conversationCoordinator{activities: activities, agents: agentDefinitions, store: s, runbooks: runbooks, automation: automation, llm: llm}
+	registerServiceProfiles(mux, s, analysisQueue, serviceObservations)
+	registerServiceGoalPlans(mux, serviceRecovery, analysisQueue, llm)
+	conversation := &conversationCoordinator{analysisQueue: analysisQueue, activities: activities, agents: agentDefinitions, store: s, runbooks: runbooks, automation: automation, llm: llm}
 	conversation.monitorStatus = func() any { return monitor.Status() }
 	registerAgentFeed(mux, s, conversation.monitorStatus)
 	conversation.autopilot = &autopilotRuntime{}
@@ -237,7 +277,7 @@ func main() {
 				http.Error(w, "자동 설치에는 노드 주소가 필요합니다", 400)
 				return
 			}
-			if input.SSH != nil && (!sshUserPattern.MatchString(input.SSH.User) || input.SSH.Port < 0 || input.SSH.Port > 65535 || len(input.SSH.Password) > 1024) {
+			if input.SSH != nil && (!sshUserPattern.MatchString(input.SSH.User) || input.SSH.Port < 0 || input.SSH.Port > 65535 || len(input.SSH.Password) > 1024 || len(input.SSH.SudoPassword) > 1024 || strings.ContainsAny(input.SSH.SudoPassword, "\r\n")) {
 				http.Error(w, "SSH 계정·포트 형식을 확인하세요", 400)
 				return
 			}
@@ -265,6 +305,7 @@ func main() {
 		respond(w, http.StatusCreated, node)
 	})
 	registerNodeRemoval(mux, s, sshCredentials, installer, targets, runbooks, observabilityExecutor, token)
+	registerNodeAddress(mux, s, installer, targets, token)
 	mux.HandleFunc("GET /api/monitoring/nodes", func(w http.ResponseWriter, r *http.Request) {
 		endpoint := os.Getenv("INCIDENT_PROMETHEUS_URL")
 		if endpoint == "" {
@@ -295,7 +336,7 @@ func main() {
 					metrics = append(metrics, entry)
 				}
 			}
-			respond(w, 200, map[string]any{"configured": true, "source": "node-ssh", "metrics": metrics})
+			respond(w, 200, map[string]any{"configured": false, "prometheus_configured": false, "available": len(metrics) > 0, "source": "node-ssh", "metrics": metrics})
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
@@ -305,7 +346,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		respond(w, 200, map[string]any{"configured": true, "metrics": metrics})
+		respond(w, 200, map[string]any{"configured": true, "prometheus_configured": true, "available": len(metrics) > 0, "source": "prometheus", "metrics": metrics})
 	})
 	mux.HandleFunc("POST /api/nodes/{host}/inspect", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -338,6 +379,10 @@ func main() {
 		}
 		if len([]rune(strings.TrimSpace(input.Question))) == 0 || len([]rune(input.Question)) > 2000 || len(input.History) > 6 {
 			http.Error(w, "질문은 1~2000자, 대화 기록은 최대 6개까지 가능합니다", http.StatusBadRequest)
+			return
+		}
+		if answer, ok := simpleConversationReply(input.Question, "", ""); ok {
+			respond(w, 200, map[string]any{"answer": answer, "model": "conversation", "as_of": time.Now().UTC()})
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
@@ -668,15 +713,32 @@ func main() {
 		}
 		mux.ServeHTTP(w, r)
 	}), users)), ReadHeaderTimeout: 5 * time.Second}
-	installer.startCollection(context.Background())
-	storage.start(context.Background())
-	monitor.Start(context.Background())
+	installer.startCollection(appCtx)
+	adminMail.start(appCtx)
+	storage.start(appCtx)
+	serviceObservations.start(appCtx, agentInterval("INCIDENT_SERVICE_INTERVAL", time.Minute))
+	serviceRecovery.engine.Start(appCtx, agentInterval("INCIDENT_SERVICE_RECOVERY_INTERVAL", time.Minute))
+	monitor.Start(appCtx)
+	go func() {
+		<-appCtx.Done()
+		analysisQueue.Close()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdownCtx)
+	}()
+	var serveErr error
 	if certFile != "" {
 		log.Printf("incident-ai listening on https://%s", addr)
-		log.Fatal(server.ListenAndServeTLS(certFile, keyFile))
+		serveErr = server.ListenAndServeTLS(certFile, keyFile)
+	} else {
+		log.Printf("incident-ai listening on http://%s", addr)
+		serveErr = server.ListenAndServe()
 	}
-	log.Printf("incident-ai listening on http://%s", addr)
-	log.Fatal(server.ListenAndServe())
+	if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+		stopApp()
+		analysisQueue.Close()
+		log.Fatal(serveErr)
+	}
 }
 
 func tlsConfig(addr, certFile, keyFile, credentialsDir string) (string, string, error) {
@@ -788,4 +850,17 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// Invalid queue sizing is an operator configuration error, never unbounded work.
+func analysisSetting(name string, fallback, maximum int) int {
+	raw := os.Getenv(name)
+	if raw == "" {
+		return fallback
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 1 || value > maximum {
+		log.Fatalf("%s must be 1..%d", name, maximum)
+	}
+	return value
 }

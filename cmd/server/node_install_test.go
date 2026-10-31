@@ -97,3 +97,16 @@ func TestNodeInstallShellSyntax(t *testing.T) {
 		t.Fatalf("shell syntax: %s: %v", output, err)
 	}
 }
+
+func TestNodeInstallRestrictsExistingGatewayd(t *testing.T) {
+	script := nodeInstallScript()
+	for _, required := range []string{
+		"systemctl stop systemd-journal-gatewayd.socket systemd-journal-gatewayd.service",
+		"ListenStream=127.0.0.1:19531",
+		"[ \"$gateway_listeners\" = '127.0.0.1:19531' ]",
+	} {
+		if !strings.Contains(script, required) {
+			t.Fatalf("gatewayd 접근 제한 누락: %s", required)
+		}
+	}
+}

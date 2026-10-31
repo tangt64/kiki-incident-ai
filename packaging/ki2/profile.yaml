@@ -1,6 +1,0 @@
-profile:
-  name: kiki-incident-ai-local
-  description: Local package build before KIKI-OS ISO integration
-  arch: x86_64
-  packages:
-    - kiki-incident-ai

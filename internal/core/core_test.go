@@ -6,6 +6,34 @@ import (
 	"time"
 )
 
+func TestUpdateNodeAddressPreservesRegistration(t *testing.T) {
+	path := t.TempDir() + "/incidents.json"
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RegisterNode("node01", "old.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateNodeAddress("node01", "new.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateNodeAddress("node01", "bad/path"); err == nil {
+		t.Fatal("invalid address accepted")
+	}
+	if _, err := s.UpdateNodeAddress("missing", "new.example.com"); err == nil {
+		t.Fatal("missing node accepted")
+	}
+	reloaded, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := reloaded.Nodes()
+	if len(nodes) != 1 || nodes[0].Address != "new.example.com" || !nodes[0].Registered {
+		t.Fatalf("nodes: %+v", nodes)
+	}
+}
+
 func TestNodeCurrentStatusIsSeparateFromOpenIncidents(t *testing.T) {
 	s, err := Open(t.TempDir() + "/incidents.json")
 	if err != nil {
@@ -135,11 +163,11 @@ func TestGatewayTargetHostOverridesJournalHostname(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RegisterNode("node2", "172.25.79.175"); err != nil {
+	if _, err := s.RegisterNode("node2", "127.0.0.175"); err != nil {
 		t.Fatal(err)
 	}
 	line := `{"__CURSOR":"cursor-one","_HOSTNAME":"rocky-lab-02","MESSAGE":"ready"}`
-	if _, err := s.IngestGateway(strings.NewReader(line), "gatewayd:172.25.79.175:19531", "node2", 10); err != nil {
+	if _, err := s.IngestGateway(strings.NewReader(line), "gatewayd:127.0.0.175:19531", "node2", 10); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.state.Events) != 1 || s.state.Events[0].Host != "node2" || s.state.Events[0].SourceHost != "rocky-lab-02" {

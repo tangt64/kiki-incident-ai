@@ -89,11 +89,17 @@ func TestDaybreakPolicyRequiresAdminAndPersistsDisabled(t *testing.T) {
 	if request("admin", `{"enabled":false,"interval_hours":12,"hosts":[]}`) != 200 {
 		t.Fatal("valid policy failed")
 	}
-	if d.running || d.disk.Policy.Enabled || d.disk.Policy.IntervalHours != 12 {
+	// register starts a scheduler; test reads and fixture edits share its mutex.
+	d.mu.Lock()
+	unexpected := d.running || d.disk.Policy.Enabled || d.disk.Policy.IntervalHours != 12
+	d.mu.Unlock()
+	if unexpected {
 		t.Fatal("disabled inspection still running")
 	}
+	d.mu.Lock()
 	d.disk.Policy.Enabled = true
 	d.disk.Results["removed"] = securityResult{Host: "removed", At: time.Now()}
+	d.mu.Unlock()
 	if len(d.snapshot(false)["results"].([]securityResult)) != 0 {
 		t.Fatal("removed node appears current")
 	}

@@ -102,7 +102,7 @@ func (s *runbookService) eligible(incident core.Incident) error {
 		return errors.New("kiki-node-01부터 kiki-node-10까지만 허용합니다")
 	}
 	for _, node := range s.store.Nodes() {
-		if node.Host == incident.Host && node.Registered && node.Address != "" {
+		if node.Host == incident.Host && node.Registered && node.Address != "" && core.IncidentMatchesNode(incident, node) {
 			return nil
 		}
 	}
@@ -324,7 +324,7 @@ func singleHostSelected(output, host string) bool {
 
 func (s *runbookService) inventoryFor(incident core.Incident) ([]byte, error) {
 	for _, node := range s.store.Nodes() {
-		if node.Host == incident.Host && node.Registered && node.Address != "" {
+		if node.Host == incident.Host && node.Registered && node.Address != "" && core.IncidentMatchesNode(incident, node) {
 			vars := map[string]string{"ansible_host": node.Address}
 			if s.credentials != nil {
 				credential := s.credentials.get(node.Host)
@@ -334,6 +334,9 @@ func (s *runbookService) inventoryFor(incident core.Incident) ([]byte, error) {
 				}
 				if credential.Password != "" {
 					vars["ansible_password"] = credential.Password
+				}
+				if credential.SudoPassword != "" {
+					vars["ansible_become_password"] = credential.SudoPassword
 				}
 			}
 			if s.connection != "" && s.connection != "ssh" {

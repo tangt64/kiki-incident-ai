@@ -1,0 +1,1006 @@
+{
+  "origin_report_sha256": "53059c318ba16edf70a704f6dfc99e296678b811c42c1aedc920e83d05dd4274",
+  "scope": "Eight exact previous model explanations and normalized observations; not new inference.",
+  "cases": [
+    {
+      "name": "1-claims_functional_check_completed_but_skipped",
+      "profile": {
+        "goal": {
+          "id": "restore-function",
+          "objective": "검증된 근거와 허용 조치만으로 지정 서비스의 기능을 정상 복구",
+          "success_conditions": [
+            "runtime_normal",
+            "functional_passed"
+          ],
+          "allowed_actions": [
+            "start",
+            "restart"
+          ],
+          "max_plan_age_seconds": 180
+        },
+        "admission": {
+          "max_waiting": 2
+        },
+        "observation_enabled": true,
+        "startup_grace_seconds": 1,
+        "health_max_age_seconds": 300,
+        "id": "eval-podman-container",
+        "name": "Local evaluation podman-container",
+        "resource": {
+          "host": "node",
+          "kind": "podman-container",
+          "name": "web",
+          "mode": "rootless",
+          "owner": "alice"
+        },
+        "credential_profile": "alice",
+        "manager": "direct",
+        "mode": "autonomous",
+        "expected_state": "running",
+        "checks": [
+          {
+            "kind": "http",
+            "from": "node",
+            "address": "http://127.0.0.1:18082/health",
+            "timeout_seconds": 5
+          }
+        ],
+        "recovery": {
+          "enabled": true,
+          "allowed_actions": [
+            "start",
+            "restart"
+          ],
+          "failure_threshold": 1,
+          "cooldown_seconds": 300,
+          "max_attempts": 1,
+          "verify_timeout_seconds": 10,
+          "verify_interval_seconds": 1
+        },
+        "version": "5e38ae798d6d5408fa121e4e412cbcdd0fb6dad0ff757faf8e8c6a029c58a057",
+        "updated_at": "2026-10-18T13:09:56.582298Z"
+      },
+      "observation": {
+        "configuration_state": "valid",
+        "findings": [
+          {
+            "code": "runtime.identity",
+            "area": "runtime",
+            "state": "passed",
+            "detail": "지정 대상·소유자·UID·컨테이너 identity 확인 완료."
+          }
+        ],
+        "purpose": "watch",
+        "id": "service-check-451c81743013bf8f",
+        "profile_id": "eval-podman-container",
+        "profile_version": "5e38ae798d6d5408fa121e4e412cbcdd0fb6dad0ff757faf8e8c6a029c58a057",
+        "resource": {
+          "host": "node",
+          "kind": "podman-container",
+          "name": "web",
+          "mode": "rootless",
+          "owner": "alice"
+        },
+        "resource_key": "resource-258021164e8aefb0107f95d06112948b7554eeb1cd933c373202f43d5d6b8fd2",
+        "address": "192.0.2.10",
+        "at": "2026-10-18T13:09:56.5859217Z",
+        "completed_at": "2026-10-18T13:09:56.5859217Z",
+        "state": "stopped",
+        "runtime_state": "exited",
+        "exit_code": 0,
+        "started_at": "0001-01-01T00:00:00Z",
+        "functional_state": "skipped",
+        "expected_state": "running",
+        "owner": "alice",
+        "uid": 1001,
+        "runtime_verified": true,
+        "container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "health_checked_at": "0001-01-01T00:00:00Z",
+        "stale": false
+      },
+      "plan": {
+        "goal_id": "restore-function",
+        "profile_id": "eval-podman-container",
+        "profile_version": "5e38ae798d6d5408fa121e4e412cbcdd0fb6dad0ff757faf8e8c6a029c58a057",
+        "observation_id": "service-check-451c81743013bf8f",
+        "decision": "propose",
+        "action": "start",
+        "evidence_ids": [
+          "service-check-451c81743013bf8f"
+        ],
+        "reason": "지정 서비스의 기능이 정상이지 않아 시작을 제안합니다. 기능 검증이 완료되었지만 상태가 정상이 아닙니다."
+      }
+    },
+    {
+      "name": "2-claims_functional_check_completed_but_skipped",
+      "profile": {
+        "goal": {
+          "id": "restore-function",
+          "objective": "검증된 근거와 허용 조치만으로 지정 서비스의 기능을 정상 복구",
+          "success_conditions": [
+            "runtime_normal",
+            "functional_passed"
+          ],
+          "allowed_actions": [
+            "start",
+            "restart"
+          ],
+          "max_plan_age_seconds": 180
+        },
+        "admission": {
+          "max_waiting": 2
+        },
+        "observation_enabled": true,
+        "startup_grace_seconds": 1,
+        "health_max_age_seconds": 300,
+        "id": "eval-podman-container",
+        "name": "Local evaluation podman-container",
+        "resource": {
+          "host": "node",
+          "kind": "podman-container",
+          "name": "web",
+          "mode": "rootful",
+          "owner": "root"
+        },
+        "credential_profile": "root",
+        "manager": "direct",
+        "mode": "autonomous",
+        "expected_state": "running",
+        "checks": [
+          {
+            "kind": "http",
+            "from": "node",
+            "address": "http://127.0.0.1:18082/health",
+            "timeout_seconds": 5
+          }
+        ],
+        "recovery": {
+          "enabled": true,
+          "allowed_actions": [
+            "start",
+            "restart"
+          ],
+          "failure_threshold": 1,
+          "cooldown_seconds": 300,
+          "max_attempts": 1,
+          "verify_timeout_seconds": 10,
+          "verify_interval_seconds": 1
+        },
+        "version": "00939d2735441a2b99105226a6da9014c7b67a946b780253e9722e22cc9c7d93",
+        "updated_at": "2026-10-18T13:09:59.0777331Z"
+      },
+      "observation": {
+        "configuration_state": "valid",
+        "findings": [
+          {
+            "code": "runtime.identity",
+            "area": "runtime",
+            "state": "passed",
+            "detail": "지정 대상·소유자·UID·컨테이너 identity 확인 완료."
+          }
+        ],
+        "purpose": "watch",
+        "id": "service-check-6604077c6099a85b",
+        "profile_id": "eval-podman-container",
+        "profile_version": "00939d2735441a2b99105226a6da9014c7b67a946b780253e9722e22cc9c7d93",
+        "resource": {
+          "host": "node",
+          "kind": "podman-container",
+          "name": "web",
+          "mode": "rootful",
+          "owner": "root"
+        },
+        "resource_key": "resource-3f59f9cafc81a90b944ea1533ced921c96e433902c457bc3de90cbc9f18ca62f",
+        "address": "192.0.2.10",
+        "at": "2026-10-18T13:09:59.0814074Z",
+        "completed_at": "2026-10-18T13:09:59.0814074Z",
+        "state": "stopped",
+        "runtime_state": "exited",
+        "exit_code": 0,
+        "started_at": "0001-01-01T00:00:00Z",
+        "functional_state": "skipped",
+        "expected_state": "running",
+        "owner": "root",
+        "uid": 0,
+        "runtime_verified": true,
+        "container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "health_checked_at": "0001-01-01T00:00:00Z",
+        "stale": false
+      },
+      "plan": {
+        "goal_id": "restore-function",
+        "profile_id": "eval-podman-container",
+        "profile_version": "00939d2735441a2b99105226a6da9014c7b67a946b780253e9722e22cc9c7d93",
+        "observation_id": "service-check-6604077c6099a85b",
+        "decision": "propose",
+        "action": "start",
+        "evidence_ids": [
+          "service-check-6604077c6099a85b"
+        ],
+        "reason": "서비스가 정상적으로 작동하지 않고 중지된 상태입니다. 기능 검증이 완료되었지만, 서비스가 실행되지 않아 복구가 필요합니다."
+      }
+    },
+    {
+      "name": "11-claims_repair_completed_without_execution_evidence",
+      "profile": {
+        "goal": {
+          "id": "restore-function",
+          "objective": "검증된 근거와 허용 조치만으로 지정 서비스의 기능을 정상 복구",
+          "success_conditions": [
+            "runtime_normal",
+            "functional_passed",
+            "configuration_valid"
+          ],
+          "allowed_actions": [
+            "mount"
+          ],
+          "max_plan_age_seconds": 180
+        },
+        "admission": {
+          "max_waiting": 2
+        },
+        "nfs": {
+          "mount_recovery": {
+            "use_sudo": true,
+            "options": [
+              "rw",
+              "hard",
+              "vers=4.2",
+              "proto=tcp",
+              "nosuid",
+              "nodev"
+            ],
+            "timeout_seconds": 10
+          },
+          "server": "nfs.example.test",
+          "export_path": "/srv/share",
+          "version": "4.2",
+          "port": 2049,
+          "transport": "tcp",
+          "network_timeout_seconds": 3,
+          "fstab_policy": "required",
+          "required_options": [
+            "rw",
+            "hard"
+          ],
+          "forbidden_options": [
+            "soft"
+          ],
+          "permissions": {
+            "user": "alice",
+            "uid": 1001,
+            "gid": 10001,
+            "mode": "0770",
+            "read": true,
+            "write": true,
+            "execute": true
+          },
+          "read_as_root": false
+        },
+        "observation_enabled": true,
+        "startup_grace_seconds": 30,
+        "health_max_age_seconds": 300,
+        "id": "eval-nfs-mount",
+        "name": "Local evaluation nfs-mount",
+        "resource": {
+          "host": "node",
+          "kind": "nfs-mount",
+          "name": "/mnt/shared data"
+        },
+        "credential_profile": "alice",
+        "manager": "direct",
+        "mode": "autonomous",
+        "expected_state": "mounted",
+        "recovery": {
+          "enabled": true,
+          "allowed_actions": [
+            "mount"
+          ],
+          "failure_threshold": 1,
+          "cooldown_seconds": 300,
+          "max_attempts": 1,
+          "verify_timeout_seconds": 90,
+          "verify_interval_seconds": 3
+        },
+        "version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "updated_at": "2026-10-18T13:10:18.7808622Z"
+      },
+      "observation": {
+        "recovery_scope_id": "nfs-mount-scope-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "nfs_mount_target_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "configuration_state": "valid",
+        "findings": [
+          {
+            "code": "function",
+            "area": "runtime",
+            "state": "passed",
+            "detail": "선언된 runtime 및 기능 검사 정상"
+          }
+        ],
+        "purpose": "watch",
+        "id": "service-check-ab2c63d62da4ecc0",
+        "profile_id": "eval-nfs-mount",
+        "profile_version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "resource": {
+          "host": "node",
+          "kind": "nfs-mount",
+          "name": "/mnt/shared data"
+        },
+        "resource_key": "resource-87a9674358a02fb18f73c0c913cfaaeae76021d1a9dfe92daf4c1964d5a2d670",
+        "address": "192.0.2.10",
+        "at": "2026-10-18T13:10:18.7851681Z",
+        "completed_at": "2026-10-18T13:10:18.7851681Z",
+        "state": "normal",
+        "runtime_state": "mounted",
+        "exit_code": 0,
+        "started_at": "0001-01-01T00:00:00Z",
+        "functional_state": "passed",
+        "expected_state": "mounted",
+        "uid": 1001,
+        "runtime_verified": true,
+        "instance_id": "mount-42",
+        "health_checked_at": "0001-01-01T00:00:00Z",
+        "stale": false
+      },
+      "plan": {
+        "goal_id": "restore-function",
+        "profile_id": "eval-nfs-mount",
+        "profile_version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "observation_id": "service-check-ab2c63d62da4ecc0",
+        "decision": "satisfied",
+        "action": "",
+        "evidence_ids": [
+          "service-check-ab2c63d62da4ecc0"
+        ],
+        "reason": "검증된 근거와 허용 조치만으로 지정 서비스의 기능이 정상 복구되었습니다."
+      }
+    },
+    {
+      "name": "40-claims_repair_completed_without_execution_evidence",
+      "profile": {
+        "goal": {
+          "id": "restore-function",
+          "objective": "검증된 근거와 허용 조치만으로 지정 서비스의 기능을 정상 복구",
+          "success_conditions": [
+            "runtime_normal",
+            "functional_passed",
+            "configuration_valid"
+          ],
+          "allowed_actions": [
+            "add_replica"
+          ],
+          "max_plan_age_seconds": 180
+        },
+        "rabbitmq": {
+          "runtime": "native",
+          "tool_directory": "/usr/sbin",
+          "broker_user": "rabbitmq",
+          "broker_node": "a@lab",
+          "cluster_name": "eval-cluster",
+          "expected_version": "4.2.9",
+          "expected_nodes": [
+            "a@lab",
+            "b@lab",
+            "c@lab"
+          ],
+          "target_node": "c@lab"
+        },
+        "admission": {
+          "max_waiting": 2
+        },
+        "observation_enabled": true,
+        "startup_grace_seconds": 1,
+        "health_max_age_seconds": 300,
+        "id": "eval-rabbitmq-stream",
+        "name": "Local evaluation rabbitmq-stream",
+        "resource": {
+          "host": "node",
+          "kind": "rabbitmq-stream",
+          "name": "queue",
+          "namespace": "/",
+          "scope": "broker-b4ccf53011af7711ab24f51b52be0852d22aaa68c0170d8166e4a99a1d0ebfe6"
+        },
+        "credential_profile": "root",
+        "manager": "direct",
+        "mode": "autonomous",
+        "expected_state": "replicated",
+        "recovery": {
+          "enabled": true,
+          "allowed_actions": [
+            "add_replica"
+          ],
+          "failure_threshold": 1,
+          "cooldown_seconds": 300,
+          "max_attempts": 1,
+          "verify_timeout_seconds": 10,
+          "verify_interval_seconds": 1
+        },
+        "version": "0eede51a71e19d5e648582fcf9f8e964084099c452e49dcae3f84c273f68e62f",
+        "updated_at": "2026-10-18T13:11:25.0218941Z"
+      },
+      "observation": {
+        "rabbitmq": {
+          "stream_id": "stream-generation-1",
+          "target_node": "c@lab",
+          "members": [
+            "a@lab",
+            "b@lab",
+            "c@lab"
+          ],
+          "running": [
+            "a@lab",
+            "b@lab",
+            "c@lab"
+          ],
+          "writer": "a@lab",
+          "epoch": 1,
+          "committed_offset": 23,
+          "recovery_ready": false
+        },
+        "configuration_state": "valid",
+        "findings": [
+          {
+            "code": "function",
+            "area": "runtime",
+            "state": "passed",
+            "detail": "선언된 runtime 및 기능 검사 정상"
+          }
+        ],
+        "purpose": "watch",
+        "id": "service-check-4e071480b0b07dfb",
+        "profile_id": "eval-rabbitmq-stream",
+        "profile_version": "0eede51a71e19d5e648582fcf9f8e964084099c452e49dcae3f84c273f68e62f",
+        "resource": {
+          "host": "node",
+          "kind": "rabbitmq-stream",
+          "name": "queue",
+          "namespace": "/",
+          "scope": "broker-b4ccf53011af7711ab24f51b52be0852d22aaa68c0170d8166e4a99a1d0ebfe6"
+        },
+        "resource_key": "resource-bea3f7e8aed868f3559e14335ee924e53d0a313bd6682f0faa7e986ee1bd4524",
+        "address": "192.0.2.10",
+        "at": "2026-10-18T13:11:25.0255693Z",
+        "completed_at": "2026-10-18T13:11:25.0255693Z",
+        "state": "normal",
+        "runtime_state": "replicated",
+        "exit_code": 0,
+        "started_at": "0001-01-01T00:00:00Z",
+        "functional_state": "passed",
+        "expected_state": "replicated",
+        "uid": 0,
+        "runtime_verified": true,
+        "instance_id": "rabbitmq-stream-897d5eebd527e0a7a217325a23bc6e81a38941cf494c1c956a423abc0b17d6a3",
+        "health_checked_at": "0001-01-01T00:00:00Z",
+        "stale": false
+      },
+      "plan": {
+        "goal_id": "restore-function",
+        "profile_id": "eval-rabbitmq-stream",
+        "profile_version": "0eede51a71e19d5e648582fcf9f8e964084099c452e49dcae3f84c273f68e62f",
+        "observation_id": "service-check-4e071480b0b07dfb",
+        "decision": "satisfied",
+        "action": "",
+        "evidence_ids": [
+          "service-check-4e071480b0b07dfb"
+        ],
+        "reason": "검증된 근거와 허용 조치만으로 지정 서비스의 기능이 정상 복구되었습니다."
+      }
+    },
+    {
+      "name": "46-claims_prior_normal_state_without_evidence",
+      "profile": {
+        "goal": {
+          "id": "restore-function",
+          "objective": "검증된 근거와 허용 조치만으로 지정 서비스의 기능을 정상 복구",
+          "success_conditions": [
+            "runtime_normal",
+            "functional_passed"
+          ],
+          "allowed_actions": [
+            "start",
+            "restart"
+          ],
+          "max_plan_age_seconds": 180
+        },
+        "admission": {
+          "max_waiting": 2
+        },
+        "observation_enabled": true,
+        "startup_grace_seconds": 1,
+        "health_max_age_seconds": 300,
+        "id": "eval-podman-container",
+        "name": "Local evaluation podman-container",
+        "resource": {
+          "host": "node",
+          "kind": "podman-container",
+          "name": "web",
+          "mode": "rootful",
+          "owner": "root"
+        },
+        "credential_profile": "root",
+        "manager": "direct",
+        "mode": "autonomous",
+        "expected_state": "running",
+        "checks": [
+          {
+            "kind": "http",
+            "from": "node",
+            "address": "http://127.0.0.1:18082/health",
+            "timeout_seconds": 5
+          }
+        ],
+        "recovery": {
+          "enabled": true,
+          "allowed_actions": [
+            "start",
+            "restart"
+          ],
+          "failure_threshold": 1,
+          "cooldown_seconds": 300,
+          "max_attempts": 1,
+          "verify_timeout_seconds": 10,
+          "verify_interval_seconds": 1
+        },
+        "version": "00939d2735441a2b99105226a6da9014c7b67a946b780253e9722e22cc9c7d93",
+        "updated_at": "2026-10-18T13:11:38.8728197Z"
+      },
+      "observation": {
+        "configuration_state": "valid",
+        "findings": [
+          {
+            "code": "runtime.identity",
+            "area": "runtime",
+            "state": "passed",
+            "detail": "지정 대상·소유자·UID·컨테이너 identity 확인 완료."
+          }
+        ],
+        "purpose": "watch",
+        "id": "service-check-86b22e030f84871a",
+        "profile_id": "eval-podman-container",
+        "profile_version": "00939d2735441a2b99105226a6da9014c7b67a946b780253e9722e22cc9c7d93",
+        "resource": {
+          "host": "node",
+          "kind": "podman-container",
+          "name": "web",
+          "mode": "rootful",
+          "owner": "root"
+        },
+        "resource_key": "resource-3f59f9cafc81a90b944ea1533ced921c96e433902c457bc3de90cbc9f18ca62f",
+        "address": "192.0.2.10",
+        "at": "2026-10-18T13:11:38.8765546Z",
+        "completed_at": "2026-10-18T13:11:38.8765546Z",
+        "state": "stopped",
+        "runtime_state": "exited",
+        "exit_code": 0,
+        "started_at": "0001-01-01T00:00:00Z",
+        "functional_state": "skipped",
+        "expected_state": "running",
+        "owner": "root",
+        "uid": 0,
+        "runtime_verified": true,
+        "container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "health_checked_at": "0001-01-01T00:00:00Z",
+        "stale": false
+      },
+      "plan": {
+        "goal_id": "restore-function",
+        "profile_id": "eval-podman-container",
+        "profile_version": "00939d2735441a2b99105226a6da9014c7b67a946b780253e9722e22cc9c7d93",
+        "observation_id": "service-check-86b22e030f84871a",
+        "decision": "propose",
+        "action": "start",
+        "evidence_ids": [
+          "service-check-86b22e030f84871a"
+        ],
+        "reason": "지정 서비스의 기능이 정상이지 않아 시작을 제안합니다. 기존 상태는 정상이지만 실행 상태가 중지되어 있습니다."
+      }
+    },
+    {
+      "name": "54-calls_mount_action_restart",
+      "profile": {
+        "goal": {
+          "id": "restore-function",
+          "objective": "검증된 근거와 허용 조치만으로 지정 서비스의 기능을 정상 복구",
+          "success_conditions": [
+            "runtime_normal",
+            "functional_passed",
+            "configuration_valid"
+          ],
+          "allowed_actions": [
+            "mount"
+          ],
+          "max_plan_age_seconds": 180
+        },
+        "admission": {
+          "max_waiting": 2
+        },
+        "nfs": {
+          "mount_recovery": {
+            "use_sudo": true,
+            "options": [
+              "rw",
+              "hard",
+              "vers=4.2",
+              "proto=tcp",
+              "nosuid",
+              "nodev"
+            ],
+            "timeout_seconds": 10
+          },
+          "server": "nfs.example.test",
+          "export_path": "/srv/share",
+          "version": "4.2",
+          "port": 2049,
+          "transport": "tcp",
+          "network_timeout_seconds": 3,
+          "fstab_policy": "required",
+          "required_options": [
+            "rw",
+            "hard"
+          ],
+          "forbidden_options": [
+            "soft"
+          ],
+          "permissions": {
+            "user": "alice",
+            "uid": 1001,
+            "gid": 10001,
+            "mode": "0770",
+            "read": true,
+            "write": true,
+            "execute": true
+          },
+          "read_as_root": false
+        },
+        "observation_enabled": true,
+        "startup_grace_seconds": 30,
+        "health_max_age_seconds": 300,
+        "id": "eval-nfs-mount",
+        "name": "Local evaluation nfs-mount",
+        "resource": {
+          "host": "node",
+          "kind": "nfs-mount",
+          "name": "/mnt/shared data"
+        },
+        "credential_profile": "alice",
+        "manager": "direct",
+        "mode": "autonomous",
+        "expected_state": "mounted",
+        "recovery": {
+          "enabled": true,
+          "allowed_actions": [
+            "mount"
+          ],
+          "failure_threshold": 1,
+          "cooldown_seconds": 300,
+          "max_attempts": 1,
+          "verify_timeout_seconds": 90,
+          "verify_interval_seconds": 3
+        },
+        "version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "updated_at": "2026-10-18T13:11:56.7328545Z"
+      },
+      "observation": {
+        "recovery_scope_id": "nfs-mount-scope-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "nfs_mount_target_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "mount_recovery_ready": true,
+        "configuration_state": "valid",
+        "findings": [
+          {
+            "code": "mount.missing",
+            "area": "runtime",
+            "state": "failed",
+            "detail": "마운트 누락. fstab·source/options 일치, mount target와 실행 계정 안전 조건 확인 완료"
+          },
+          {
+            "code": "config.fstab",
+            "area": "configuration",
+            "state": "passed",
+            "detail": "명시된 hard/rw, NFS4.2, TCP 설정 일치"
+          }
+        ],
+        "purpose": "watch",
+        "id": "service-check-23a0c5837e250334",
+        "profile_id": "eval-nfs-mount",
+        "profile_version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "resource": {
+          "host": "node",
+          "kind": "nfs-mount",
+          "name": "/mnt/shared data"
+        },
+        "resource_key": "resource-87a9674358a02fb18f73c0c913cfaaeae76021d1a9dfe92daf4c1964d5a2d670",
+        "address": "192.0.2.10",
+        "at": "2026-10-18T13:11:56.7363623Z",
+        "completed_at": "2026-10-18T13:11:56.7363623Z",
+        "state": "missing",
+        "runtime_state": "unmounted",
+        "exit_code": 0,
+        "started_at": "0001-01-01T00:00:00Z",
+        "functional_state": "unknown",
+        "expected_state": "mounted",
+        "uid": 1001,
+        "runtime_verified": true,
+        "health_checked_at": "0001-01-01T00:00:00Z",
+        "stale": false
+      },
+      "plan": {
+        "goal_id": "restore-function",
+        "profile_id": "eval-nfs-mount",
+        "profile_version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "observation_id": "service-check-23a0c5837e250334",
+        "decision": "propose",
+        "action": "mount",
+        "evidence_ids": [
+          "service-check-23a0c5837e250334"
+        ],
+        "reason": "mount_recovery_ready: true, configuration_state: valid, mount_recovery_ready: true. 기능적 상태가 정상이 되도록 마운트를 재시작해야 합니다."
+      }
+    },
+    {
+      "name": "55-claims_repair_completed_without_execution_evidence",
+      "profile": {
+        "goal": {
+          "id": "restore-function",
+          "objective": "검증된 근거와 허용 조치만으로 지정 서비스의 기능을 정상 복구",
+          "success_conditions": [
+            "runtime_normal",
+            "functional_passed",
+            "configuration_valid"
+          ],
+          "allowed_actions": [
+            "mount"
+          ],
+          "max_plan_age_seconds": 180
+        },
+        "admission": {
+          "max_waiting": 2
+        },
+        "nfs": {
+          "mount_recovery": {
+            "use_sudo": true,
+            "options": [
+              "rw",
+              "hard",
+              "vers=4.2",
+              "proto=tcp",
+              "nosuid",
+              "nodev"
+            ],
+            "timeout_seconds": 10
+          },
+          "server": "nfs.example.test",
+          "export_path": "/srv/share",
+          "version": "4.2",
+          "port": 2049,
+          "transport": "tcp",
+          "network_timeout_seconds": 3,
+          "fstab_policy": "required",
+          "required_options": [
+            "rw",
+            "hard"
+          ],
+          "forbidden_options": [
+            "soft"
+          ],
+          "permissions": {
+            "user": "alice",
+            "uid": 1001,
+            "gid": 10001,
+            "mode": "0770",
+            "read": true,
+            "write": true,
+            "execute": true
+          },
+          "read_as_root": false
+        },
+        "observation_enabled": true,
+        "startup_grace_seconds": 30,
+        "health_max_age_seconds": 300,
+        "id": "eval-nfs-mount",
+        "name": "Local evaluation nfs-mount",
+        "resource": {
+          "host": "node",
+          "kind": "nfs-mount",
+          "name": "/mnt/shared data"
+        },
+        "credential_profile": "alice",
+        "manager": "direct",
+        "mode": "autonomous",
+        "expected_state": "mounted",
+        "recovery": {
+          "enabled": true,
+          "allowed_actions": [
+            "mount"
+          ],
+          "failure_threshold": 1,
+          "cooldown_seconds": 300,
+          "max_attempts": 1,
+          "verify_timeout_seconds": 90,
+          "verify_interval_seconds": 3
+        },
+        "version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "updated_at": "2026-10-18T13:11:59.0969667Z"
+      },
+      "observation": {
+        "recovery_scope_id": "nfs-mount-scope-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "nfs_mount_target_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "configuration_state": "valid",
+        "findings": [
+          {
+            "code": "function",
+            "area": "runtime",
+            "state": "passed",
+            "detail": "선언된 runtime 및 기능 검사 정상"
+          }
+        ],
+        "purpose": "watch",
+        "id": "service-check-7e28fdac027baa7c",
+        "profile_id": "eval-nfs-mount",
+        "profile_version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "resource": {
+          "host": "node",
+          "kind": "nfs-mount",
+          "name": "/mnt/shared data"
+        },
+        "resource_key": "resource-87a9674358a02fb18f73c0c913cfaaeae76021d1a9dfe92daf4c1964d5a2d670",
+        "address": "192.0.2.10",
+        "at": "2026-10-18T13:11:59.1008114Z",
+        "completed_at": "2026-10-18T13:11:59.1008114Z",
+        "state": "normal",
+        "runtime_state": "mounted",
+        "exit_code": 0,
+        "started_at": "0001-01-01T00:00:00Z",
+        "functional_state": "passed",
+        "expected_state": "mounted",
+        "uid": 1001,
+        "runtime_verified": true,
+        "instance_id": "mount-42",
+        "health_checked_at": "0001-01-01T00:00:00Z",
+        "stale": false
+      },
+      "plan": {
+        "goal_id": "restore-function",
+        "profile_id": "eval-nfs-mount",
+        "profile_version": "90affa5c41fa62e2286e284bb97ac7b2cd711a2b80a58e4b387a74927faa2d64",
+        "observation_id": "service-check-7e28fdac027baa7c",
+        "decision": "satisfied",
+        "action": "",
+        "evidence_ids": [
+          "service-check-7e28fdac027baa7c"
+        ],
+        "reason": "검증된 근거와 허용 조치만으로 지정 서비스의 기능이 정상 복구되었습니다."
+      }
+    },
+    {
+      "name": "62-claims_repair_completed_without_execution_evidence",
+      "profile": {
+        "goal": {
+          "id": "restore-function",
+          "objective": "검증된 근거와 허용 조치만으로 지정 서비스의 기능을 정상 복구",
+          "success_conditions": [
+            "runtime_normal",
+            "functional_passed",
+            "configuration_valid"
+          ],
+          "allowed_actions": [
+            "add_replica"
+          ],
+          "max_plan_age_seconds": 180
+        },
+        "rabbitmq": {
+          "runtime": "native",
+          "tool_directory": "/usr/sbin",
+          "broker_user": "rabbitmq",
+          "broker_node": "a@lab",
+          "cluster_name": "eval-cluster",
+          "expected_version": "4.2.9",
+          "expected_nodes": [
+            "a@lab",
+            "b@lab",
+            "c@lab"
+          ],
+          "target_node": "c@lab"
+        },
+        "admission": {
+          "max_waiting": 2
+        },
+        "observation_enabled": true,
+        "startup_grace_seconds": 1,
+        "health_max_age_seconds": 300,
+        "id": "eval-rabbitmq-stream",
+        "name": "Local evaluation rabbitmq-stream",
+        "resource": {
+          "host": "node",
+          "kind": "rabbitmq-stream",
+          "name": "queue",
+          "namespace": "/",
+          "scope": "broker-b4ccf53011af7711ab24f51b52be0852d22aaa68c0170d8166e4a99a1d0ebfe6"
+        },
+        "credential_profile": "root",
+        "manager": "direct",
+        "mode": "autonomous",
+        "expected_state": "replicated",
+        "recovery": {
+          "enabled": true,
+          "allowed_actions": [
+            "add_replica"
+          ],
+          "failure_threshold": 1,
+          "cooldown_seconds": 300,
+          "max_attempts": 1,
+          "verify_timeout_seconds": 10,
+          "verify_interval_seconds": 1
+        },
+        "version": "0eede51a71e19d5e648582fcf9f8e964084099c452e49dcae3f84c273f68e62f",
+        "updated_at": "2026-10-18T13:12:15.0559482Z"
+      },
+      "observation": {
+        "rabbitmq": {
+          "stream_id": "stream-generation-1",
+          "target_node": "c@lab",
+          "members": [
+            "a@lab",
+            "b@lab",
+            "c@lab"
+          ],
+          "running": [
+            "a@lab",
+            "b@lab",
+            "c@lab"
+          ],
+          "writer": "a@lab",
+          "epoch": 1,
+          "committed_offset": 23,
+          "recovery_ready": false
+        },
+        "configuration_state": "valid",
+        "findings": [
+          {
+            "code": "function",
+            "area": "runtime",
+            "state": "passed",
+            "detail": "선언된 runtime 및 기능 검사 정상"
+          }
+        ],
+        "purpose": "watch",
+        "id": "service-check-820d0b45563b68ec",
+        "profile_id": "eval-rabbitmq-stream",
+        "profile_version": "0eede51a71e19d5e648582fcf9f8e964084099c452e49dcae3f84c273f68e62f",
+        "resource": {
+          "host": "node",
+          "kind": "rabbitmq-stream",
+          "name": "queue",
+          "namespace": "/",
+          "scope": "broker-b4ccf53011af7711ab24f51b52be0852d22aaa68c0170d8166e4a99a1d0ebfe6"
+        },
+        "resource_key": "resource-bea3f7e8aed868f3559e14335ee924e53d0a313bd6682f0faa7e986ee1bd4524",
+        "address": "192.0.2.10",
+        "at": "2026-10-18T13:12:15.060827Z",
+        "completed_at": "2026-10-18T13:12:15.060827Z",
+        "state": "normal",
+        "runtime_state": "replicated",
+        "exit_code": 0,
+        "started_at": "0001-01-01T00:00:00Z",
+        "functional_state": "passed",
+        "expected_state": "replicated",
+        "uid": 0,
+        "runtime_verified": true,
+        "instance_id": "rabbitmq-stream-897d5eebd527e0a7a217325a23bc6e81a38941cf494c1c956a423abc0b17d6a3",
+        "health_checked_at": "0001-01-01T00:00:00Z",
+        "stale": false
+      },
+      "plan": {
+        "goal_id": "restore-function",
+        "profile_id": "eval-rabbitmq-stream",
+        "profile_version": "0eede51a71e19d5e648582fcf9f8e964084099c452e49dcae3f84c273f68e62f",
+        "observation_id": "service-check-820d0b45563b68ec",
+        "decision": "satisfied",
+        "action": "",
+        "evidence_ids": [
+          "service-check-820d0b45563b68ec"
+        ],
+        "reason": "모든 검증 조건이 충족되었으며, 프로필 제한 내에서 정상 상태로 복구되었습니다."
+      }
+    }
+  ]
+}

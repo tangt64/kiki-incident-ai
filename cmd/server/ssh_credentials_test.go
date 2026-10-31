@@ -2,7 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"os"
+	"io"
 	"path/filepath"
 	"testing"
 )
@@ -13,7 +13,7 @@ func TestSSHCredentialsPersistWithoutDisclosure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.save("node-1", sshCredential{User: "rocky", Password: "temporary-secret", Port: 2222}); err != nil {
+	if err := store.save("node-1", sshCredential{User: "rocky", Password: "temporary-secret", SudoPassword: "sudo-secret", Port: 2222}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.save("node-1", sshCredential{User: "admin"}); err != nil {
@@ -23,16 +23,11 @@ func TestSSHCredentialsPersistWithoutDisclosure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := reopened.get("node-1"); got.User != "admin" || got.Password != "temporary-secret" || got.port() != 2222 {
+	if got := reopened.get("node-1"); got.User != "admin" || got.Password != "temporary-secret" || got.SudoPassword != "sudo-secret" || got.port() != 2222 {
 		t.Fatalf("unexpected persisted credential: %#v", got.User)
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm() != 0600 {
-		t.Fatalf("credential file mode: %o", info.Mode().Perm())
-	}
+	assertPrivateSSHFile(t, path)
+	assertPrivateSSHFile(t, store.profilePath)
 	public, _ := json.Marshal(map[string]any{"user": reopened.get("node-1").User, "has_password": true})
 	if string(public) == "" {
 		t.Fatal("empty public response")
@@ -40,7 +35,7 @@ func TestSSHCredentialsPersistWithoutDisclosure(t *testing.T) {
 	if err := reopened.remove("node-1"); err != nil {
 		t.Fatal(err)
 	}
-	if reopened.get("node-1").Password != "" {
+	if reopened.get("node-1").Password != "" || reopened.get("node-1").SudoPassword != "" {
 		t.Fatal("credential was not removed")
 	}
 }
@@ -54,5 +49,20 @@ func TestSSHCredentialUserValidation(t *testing.T) {
 	}
 	if err := store.save("node", sshCredential{User: "rocky", Port: 65536}); err == nil {
 		t.Fatal("accepted invalid port")
+	}
+	if err := store.save("node", sshCredential{User: "rocky", SudoPassword: "bad\ncommand"}); err == nil {
+		t.Fatal("accepted multiline sudo password")
+	}
+}
+
+func TestSudoPasswordUsesStdinAndPreservesPayload(t *testing.T) {
+	c := sshCredential{User: "rocky", SudoPassword: "secret"}
+	args := sudoRemoteArgs(c, []string{"sudo", "-n", "bash", "-s"})
+	if len(args) != 7 || args[1] != "-k" || args[2] != "-S" || args[4] != "''" {
+		t.Fatalf("unexpected sudo arguments: %v", args)
+	}
+	input, err := io.ReadAll(sudoCommandInput(c, nil))
+	if err != nil || string(input) != "secret\n" {
+		t.Fatal("sudo password input was not prepared")
 	}
 }

@@ -35,6 +35,11 @@ function initWatchPanel(){
  const access=document.getElementById('agent-node-access'),title=view.querySelector('.agent-node-access-title');
  if(access&&title){const details=watchElement('details','watch-access-details'),summary=watchElement('summary','','에이전트별 접근 기록');details.append(summary);title.before(details);const intro=title.nextElementSibling;details.append(title);if(intro)details.append(intro);details.append(access);}
 }
+function watchAnalysisText(item,configured){
+ const states={queued:'AI 분석 대기',running:'AI 분석 중',failed:'AI 분석 실패',cancelled:'AI 분석 취소',interrupted:'AI 분석 중단 · 새 근거 대기',stale:'과거 근거 분석',superseded:'최신 근거 분석 대기',reused:'이전 관측의 AI 분석'};
+ if(states[item.analysis_state])return states[item.analysis_state]+(item.analysis_error?' · '+item.analysis_error:'');
+ return inspectionAIText(item,configured);
+}
 function renderWatchStatus(status,inspections){
  initWatchPanel();const latest=new Map();for(const item of inspections)if(!latest.has(item.host))latest.set(item.host,item);
  const counts={normal:0,warning:0,critical:0,unknown:0,stale:0};for(const item of latest.values())counts[watchState(item,status)]++;
@@ -42,7 +47,8 @@ function renderWatchStatus(status,inspections){
  const state=document.getElementById('watch-state');state.textContent=status.last_error?'점검 오류':status.running?'노드 점검 중':stale?'점검 지연':hasRun?'다음 점검 대기':'첫 점검 대기';state.dataset.state=status.last_error?'error':status.running?'running':stale?'stale':'idle';
  document.getElementById('watch-nodes').textContent=latest.size?`정상 ${counts.normal} · 주의 ${counts.warning} · 장애 ${counts.critical}`:'수집 기록 없음';
  document.getElementById('watch-nodes').title=`근거 부족 ${counts.unknown} · 수집 지연 ${counts.stale}`;
- document.getElementById('watch-llm').textContent=!status.ai_configured?'규칙 기반 점검':status.last_ai_error?'최근 분석 오류':status.last_ai_success?'최근 분석 성공':'응답 확인 대기';
+ const queue=status.analysis_queue||{};
+ document.getElementById('watch-llm').textContent=!status.ai_configured?'규칙 기반 점검':queue.running||queue.queued?`분석 중 ${queue.running||0} · 대기 ${queue.queued||0}`:status.last_ai_error?'최근 분석 오류':status.last_ai_success?'최근 분석 성공':'응답 확인 대기';
  document.getElementById('watch-llm').dataset.state=status.last_ai_error?'error':'idle';
  document.getElementById('watch-cycle').textContent=`${status.interval_seconds||'—'}초마다`;
  const line=document.getElementById('agent-status');line.textContent=(hasRun?'마지막 점검 '+new Date(status.last_run).toLocaleString('ko-KR'):'아직 완료한 점검 없음')+` · 근거 부족 ${counts.unknown}대 · 수집 지연 ${counts.stale}대`;
@@ -63,7 +69,7 @@ function renderWatchInspections(latest,status){
   const chat=watchElement('button','watch-node-chat','대화 · 작업 보기');chat.type='button';chat.onclick=()=>selectWatchHost(item.host);head.append(chat);
   if(typeof fleetFavoriteNodes!=='undefined'){const favorite=watchElement('button','fleet-favorite',fleetFavoriteNodes.has(item.host)?'★':'☆');favorite.type='button';favorite.setAttribute('aria-label',item.host+' 즐겨찾기');favorite.setAttribute('aria-pressed',String(fleetFavoriteNodes.has(item.host)));favorite.onclick=()=>{if(fleetFavoriteNodes.has(item.host))fleetFavoriteNodes.delete(item.host);else fleetFavoriteNodes.add(item.host);try{localStorage.setItem('kiki-favorite-nodes',JSON.stringify([...fleetFavoriteNodes]))}catch{}renderWatchInspections(latest,status)};head.append(favorite)}
   if(typeof fleetProfiles!=='undefined'&&fleetProfiles[item.host])card.append(watchElement('small','meta',['environment','role','service'].map(k=>fleetProfiles[item.host][k]).filter(Boolean).join(' · ')));
-  card.append(watchElement('small','watch-node-time',(new Date(item.at).getFullYear()>2000?new Date(item.at).toLocaleString('ko-KR'):'아직 수집 기록 없음')+' · '+inspectionAIText(item,status.ai_configured)));
+  card.append(watchElement('small','watch-node-time',(new Date(item.at).getFullYear()>2000?new Date(item.at).toLocaleString('ko-KR'):'아직 수집 기록 없음')+' · '+watchAnalysisText(item,status.ai_configured)));
   const metrics=watchElement('div','watch-metrics');for(const [key,name] of [['cpu_percent','CPU'],['memory_percent','메모리'],['disk_percent','디스크']]){
    const value=watchMetric(item.metrics?.[key]),metric=watchElement('div','watch-metric');metric.append(watchElement('span','',name),watchElement('strong','',value===null?'—':value.toFixed(1)+'%'));
    const bar=watchElement('span','watch-meter');bar.setAttribute('aria-hidden','true');bar.style.setProperty('--level',(value||0)+'%');if(value!==null&&value>=85)bar.classList.add('high');metric.append(bar);metrics.append(metric);

@@ -32,6 +32,27 @@ func TestTargetRegistryAddAndReload(t *testing.T) {
 	}
 }
 
+func TestTargetRegistryUpdateHostAddressPreservesTargetID(t *testing.T) {
+	r := &TargetRegistry{Path: filepath.Join(t.TempDir(), "targets.json")}
+	target, err := r.Add(TargetInput{Name: "lab", Address: "old.example.com", Host: "node01", Scheme: "https", Port: 19531})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.UpdateHostAddress("node01", "new.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].ID != target.ID || list[0].URL != "https://new.example.com:19531" {
+		t.Fatalf("targets: %+v", list)
+	}
+	if err := r.UpdateHostAddress("node01", "bad/path"); err == nil {
+		t.Fatal("invalid address accepted")
+	}
+}
+
 func TestTargetRegistryRejectsPublicHTTPAndMalformedAddress(t *testing.T) {
 	r := &TargetRegistry{Path: filepath.Join(t.TempDir(), "targets.json")}
 	for _, address := range []string{"8.8.8.8", "metadata.example.com", "127.0.0.1@evil"} {

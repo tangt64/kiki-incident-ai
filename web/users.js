@@ -5,15 +5,20 @@ function isAuthenticated(){return !!accountSession||!!document.getElementById('t
 function authHeaders(){return accountSession?{'X-CSRF-Token':accountSession.csrf_token}:{'X-Incident-Token':document.getElementById('token')?.value||''}}
 function renderAccount(){
  const label=document.getElementById('account-label');if(!label)return;
- label.textContent=accountSession?accountSession.label+' · '+(accountSession.role==='admin'?'관리자':'일반 사용자'):isAuthenticated()?'API 토큰으로 접속 중':'로그인하지 않음';
- document.getElementById('account-status').textContent=accountSession?accountSession.label+' ('+accountSession.id+') · 로그인 유지: '+new Date(accountSession.expires_at).toLocaleString('ko-KR'):isAuthenticated()?'API 토큰으로 접속 중입니다. 사용자 계정으로 로그인하면 승인 기록에 사용자 이름이 표시됩니다.':'아이디와 비밀번호를 입력하세요.';
+ label.textContent=accountSession?accountSession.label:isAuthenticated()?'API 토큰 입력됨':'로그인 필요';
+ const role=document.getElementById('account-role'),link=document.getElementById('account-link'),card=document.querySelector('.sidebar-account');
+ role.textContent=accountSession?(accountSession.role==='admin'?'관리자':accountSession.role==='operator'?'운영자':'조회자'):isAuthenticated()?'요청 시 인증 확인':'계정 연결 필요';
+ link.textContent=accountSession?'내 계정':isAuthenticated()?'계정 로그인':'로그인';
+ card.dataset.auth=accountSession?'account':isAuthenticated()?'token':'guest';
+ const status=document.getElementById('account-status');status.classList.remove('is-error');
+ status.textContent=accountSession?accountSession.label+' ('+accountSession.id+') · 세션 만료: '+new Date(accountSession.expires_at).toLocaleString('ko-KR'):isAuthenticated()?'API 토큰이 입력되어 있습니다. API 요청 시 유효성을 확인합니다.':'아이디와 비밀번호를 입력하세요.';
  document.getElementById('user-login-form').hidden=!!accountSession;
  document.getElementById('user-account').hidden=!accountSession;
  const token=document.getElementById('token');token.disabled=!!accountSession;
  token.title=accountSession?'로그아웃 후 API 토큰으로 접속할 수 있습니다.':'';
 }
 async function logoutAccount(){
- try{if(accountSession)await call('/api/auth/logout','POST',{});document.getElementById('token').value='';localStorage.removeItem('kiki-incident-api-token');location.hash='#login';location.reload()}catch(e){message('로그아웃 실패: '+e.message,true)}
+ try{if(accountSession)await call('/api/auth/logout','POST',{});document.getElementById('token').value='';localStorage.removeItem('kiki-incident-api-token');localStorage.removeItem('kiki-incident-api-token-remember');sessionStorage.removeItem('kiki-incident-api-token');location.hash='#login';location.reload()}catch(e){message('로그아웃 실패: '+e.message,true)}
 }
 var editingUser=null,managedUsers=[];
 function resetUserForm(){editingUser=null;const form=document.getElementById('user-edit-form');form.reset();document.getElementById('user-id').disabled=false;document.getElementById('user-password').required=true;document.getElementById('user-form-title').textContent='사용자 추가';document.getElementById('user-admin').checked=managedUsers.length===0}
@@ -35,10 +40,10 @@ document.addEventListener('DOMContentLoaded',async()=>{
  document.getElementById('token').addEventListener('input',()=>{renderAccount();if(location.hash==='#users')loadUsers()});
  document.getElementById('user-login-form').addEventListener('submit',async e=>{
   e.preventDefault();const button=e.submitter;button.disabled=true;
-  try{const response=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:document.getElementById('login-username').value,password:document.getElementById('login-password').value,remember:document.getElementById('login-remember').checked})});if(!response.ok)throw Error(await response.text());document.getElementById('login-password').value='';document.getElementById('token').value='';try{localStorage.removeItem('kiki-incident-api-token')}catch{}location.hash='#nodes';location.reload()}catch(error){document.getElementById('account-status').textContent=error.message;message(error.message,true)}finally{button.disabled=false}
+  try{const response=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:document.getElementById('login-username').value,password:document.getElementById('login-password').value,remember:document.getElementById('login-remember').checked})});if(!response.ok){const detail=(await response.text()).trim();throw Error(response.status===401?'아이디 또는 비밀번호를 확인하세요.':response.status===429?'로그인 시도가 많습니다. 잠시 후 다시 시도하세요.':response.status===403?'접속 주소와 서버 설정을 확인하세요.':detail&&!detail.includes('<')&&detail.length<180?detail:'로그인 요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.')}document.getElementById('login-password').value='';document.getElementById('token').value='';try{localStorage.removeItem('kiki-incident-api-token');localStorage.removeItem('kiki-incident-api-token-remember');sessionStorage.removeItem('kiki-incident-api-token')}catch{}location.hash='#nodes';location.reload()}catch(error){const status=document.getElementById('account-status');status.textContent=error.message;status.classList.add('is-error');document.getElementById('login-password').value='';document.getElementById('login-password').focus();message(error.message,true)}finally{button.disabled=false}
  });
  document.getElementById('user-logout').onclick=logoutAccount;
- document.getElementById('password-change-form').addEventListener('submit',async e=>{e.preventDefault();e.submitter.disabled=true;try{await call('/api/auth/password','POST',{current_password:document.getElementById('password-current').value,new_password:document.getElementById('password-new').value});localStorage.removeItem('kiki-incident-api-token');location.hash='#login';location.reload()}catch(error){message(error.message,true);e.submitter.disabled=false}});
+ document.getElementById('password-change-form').addEventListener('submit',async e=>{e.preventDefault();e.submitter.disabled=true;try{await call('/api/auth/password','POST',{current_password:document.getElementById('password-current').value,new_password:document.getElementById('password-new').value});localStorage.removeItem('kiki-incident-api-token');localStorage.removeItem('kiki-incident-api-token-remember');sessionStorage.removeItem('kiki-incident-api-token');location.hash='#login';location.reload()}catch(error){message(error.message,true);e.submitter.disabled=false}});
  document.getElementById('user-edit-cancel').onclick=resetUserForm;
  document.getElementById('user-edit-form').addEventListener('submit',async e=>{
   e.preventDefault();e.submitter.disabled=true;

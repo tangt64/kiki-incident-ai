@@ -10,9 +10,22 @@ import (
 	"testing"
 	"time"
 
+	"kiki-incident-ai/internal/analysis"
 	"kiki-incident-ai/internal/collector"
 	"kiki-incident-ai/internal/core"
 )
+
+func TestSSHObservationDoesNotClaimPrometheusConfigured(t *testing.T) {
+	m := &Manager{ObserveNode: func(context.Context, core.NodeStatus) NodeObservation { return NodeObservation{} }}
+	s := m.Status()
+	if s.PrometheusConfigured || !s.SSHObservationConfigured {
+		t.Fatal(s)
+	}
+	m.Prometheus.Endpoint = "http://127.0.0.1:9090"
+	if !m.Status().PrometheusConfigured {
+		t.Fatal("configured Prometheus missing")
+	}
+}
 
 func TestAlwaysOnInspectionPersistsAndReusesAI(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -38,14 +51,24 @@ func TestAlwaysOnInspectionPersistsAndReusesAI(t *testing.T) {
 	if _, err := store.RegisterNode("node01", "192.0.2.10"); err != nil {
 		t.Fatal(err)
 	}
+	queue, err := analysis.New(context.Background(), store, analysis.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer queue.Close()
 	called := 0
-	m := &Manager{Store: store, Prometheus: collector.Prometheus{Endpoint: server.URL}, Model: "local-test", AIInterval: time.Hour, Analyze: func(_ context.Context, _ core.Incident) (string, error) {
+	m := &Manager{AnalysisQueue: queue, Store: store, Prometheus: collector.Prometheus{Endpoint: server.URL}, Model: "local-test", AIInterval: time.Hour, Analyze: func(_ context.Context, _ core.Incident) (string, error) {
 		called++
 		return "CPU 상승을 확인했습니다. 원인은 미확정입니다.", nil
 	}}
 	if err := m.RunOnce(context.Background(), "scheduled"); err != nil {
 		t.Fatal(err)
 	}
+	waitCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := queue.WaitIdle(waitCtx); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
 	if err := m.RunOnce(context.Background(), "scheduled"); err != nil {
 		t.Fatal(err)
 	}

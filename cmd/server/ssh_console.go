@@ -143,7 +143,18 @@ func dialConsole(ctx context.Context, address string, c sshCredential) (*ssh.Cli
 		return nil, errors.New("서버 호스트 키가 등록되지 않았습니다. 노드 SSH 설정에서 호스트 키를 확인하세요")
 	}
 	methods := []ssh.AuthMethod{}
-	if c.Password != "" {
+	if c.IdentityFile != "" {
+		keyData, err := os.ReadFile(c.IdentityFile)
+		if err != nil {
+			return nil, errors.New("저장된 SSH 개인 키를 읽지 못했습니다")
+		}
+		signer, err := ssh.ParsePrivateKey(keyData)
+		if err != nil {
+			return nil, errors.New("저장된 SSH 개인 키 형식이 올바르지 않습니다")
+		}
+		methods = append(methods, ssh.PublicKeys(signer))
+	}
+	if c.Password != "" && c.IdentityFile == "" {
 		methods = append(methods, ssh.Password(c.Password), ssh.KeyboardInteractive(func(user, instruction string, q []string, echo []bool) ([]string, error) {
 			a := make([]string, len(q))
 			for i := range a {
@@ -153,7 +164,7 @@ func dialConsole(ctx context.Context, address string, c sshCredential) (*ssh.Cli
 		}))
 	}
 	var agentConn net.Conn
-	if socket := os.Getenv("SSH_AUTH_SOCK"); socket != "" {
+	if socket := os.Getenv("SSH_AUTH_SOCK"); socket != "" && c.IdentityFile == "" {
 		agentConn, _ = net.DialTimeout("unix", socket, time.Second)
 		if agentConn != nil {
 			defer agentConn.Close()
@@ -164,6 +175,9 @@ func dialConsole(ctx context.Context, address string, c sshCredential) (*ssh.Cli
 		}
 	}
 	for _, name := range []string{"id_ed25519", "id_rsa", "id_ecdsa"} {
+		if c.IdentityFile != "" {
+			break
+		}
 		if b, e := os.ReadFile(filepath.Join(home, ".ssh", name)); e == nil {
 			if key, e := ssh.ParsePrivateKey(b); e == nil {
 				methods = append(methods, ssh.PublicKeys(key))

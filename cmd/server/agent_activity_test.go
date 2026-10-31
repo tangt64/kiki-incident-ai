@@ -59,10 +59,16 @@ func TestDiscussionActivityTracksActualEvidenceScopeAndRole(t *testing.T) {
 	store.RegisterNode("node-1", "192.0.2.1")
 	store.RegisterNode("node-2", "192.0.2.2")
 	a := &agentActivityRegistry{store: store}
-	c := &conversationCoordinator{store: store, activities: a}
+	c := &conversationCoordinator{store: store, activities: a, analysisQueue: testAnalysisQueue(t, store)}
 	c.respond = func(ctx context.Context, role, facts, prior string) (string, error) {
 		snapshot := a.snapshot()
-		current := snapshot[len(snapshot)-1]
+		current := agentActivity{}
+		for _, activity := range snapshot {
+			if activity.Role == role && activity.State == "running" {
+				current = activity
+				break
+			}
+		}
 		if current.Role != role || current.State != "running" || current.Mode != "analysis" || len(current.Targets) != 2 {
 			t.Fatalf("wrong live analysis scope %+v", snapshot)
 		}
@@ -71,6 +77,7 @@ func TestDiscussionActivityTracksActualEvidenceScopeAndRole(t *testing.T) {
 	if !c.discuss(context.Background(), "round-test", []core.NodeInspection{{Host: "node-1"}, {Host: "node-2"}}, core.Incident{}, remediationPlan{}, errors.New("execution held")) {
 		t.Fatal("discussion failed")
 	}
+	waitAnalysis(t, c.analysisQueue)
 	snapshot := a.snapshot()
 	if len(snapshot) != 3 {
 		t.Fatal(snapshot)

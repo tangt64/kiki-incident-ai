@@ -14,6 +14,7 @@ type nodeRegistration struct {
 	User         string       `json:"user"`
 	Port         int          `json:"port"`
 	AuthMethod   string       `json:"auth_method"`
+	SudoPassword bool         `json:"sudo_password_configured"`
 	Profile      string       `json:"profile"`
 	Connection   string       `json:"connection"`
 	CheckedAt    time.Time    `json:"checked_at"`
@@ -35,10 +36,12 @@ func registerNodeRegistration(mux *http.ServeMux, store *core.Store, credentials
 			}
 			c := credentials.get(node.Host)
 			v := checks[node.Host]
-			row := nodeRegistration{Host: node.Host, Address: node.Address, Configured: c.User != "", User: c.User, Port: c.port(), Profile: credentials.profileFor(node.Host), Connection: "unverified", AuthMethod: "미설정"}
+			row := nodeRegistration{Host: node.Host, Address: node.Address, Configured: c.User != "", User: c.User, Port: c.port(), Profile: credentials.profileFor(node.Host), Connection: "unverified", AuthMethod: "미설정", SudoPassword: c.SudoPassword != ""}
 			if row.Configured {
 				row.AuthMethod = "SSH 키"
-				if c.Password != "" {
+				if c.IdentityFile != "" {
+					row.AuthMethod = "노드 전용 SSH 키 (저장됨)"
+				} else if c.Password != "" {
 					row.AuthMethod = "비밀번호 (저장됨)"
 				}
 			}

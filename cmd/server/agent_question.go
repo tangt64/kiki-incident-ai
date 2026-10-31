@@ -32,6 +32,21 @@ func registerAgentQuestionRoute(mux *http.ServeMux, store *core.Store, llm *llmS
 			http.Error(w, "질문은 1~1000자로 입력하세요", http.StatusBadRequest)
 			return
 		}
+		if answer, ok := simpleConversationReply(question, input.Host, input.IncidentID); ok {
+			round := fmt.Sprintf("question-%d", time.Now().UnixNano())
+			asked, err := store.AddAgentMessage(core.AgentMessage{RoundID: round, Role: "user", Source: "user", Text: question})
+			if err != nil {
+				http.Error(w, "질문 기록 저장 실패", http.StatusInternalServerError)
+				return
+			}
+			replied, err := store.AddAgentMessage(core.AgentMessage{RoundID: round, Role: "assistant", AgentName: "KIKI AI", Source: "conversation", Text: answer})
+			if err != nil {
+				http.Error(w, "답변 기록 저장 실패", http.StatusInternalServerError)
+				return
+			}
+			respond(w, 200, map[string]any{"question": asked, "reply": replied})
+			return
+		}
 		var referenced core.Incident
 		if input.IncidentID != "" {
 			var ok bool
@@ -96,7 +111,7 @@ func registerAgentQuestionRoute(mux *http.ServeMux, store *core.Store, llm *llmS
 			targets = activities.targets([]string{input.Host})
 		}
 		finishActivity := activities.begin("auditor", "analysis", "사용자 질문의 운영 근거·협업 의견 검토", targets)
-		answer, err := client.Ask(ctx, "감사 에이전트로서 다음 질문에 답하세요. 앞선 에이전트 의견과 수집된 근거를 구분하고, 동의하거나 반대하면 이유를 밝히세요. 보안 위험은 기록된 high/medium 분류와 발견 건수를 구분하고 숫자 위험등급을 만들지 마세요. 선택한 노드의 결과만 답하고 확인 제한 항목을 그대로 명시하세요. 명시한 참조 장애 ID가 있으면 그 장애만 답변하고, 분석·조사·실행·복구 검증을 구분하세요. 답변에 해당 ID와 근거 ID를 포함하며 근거가 없으면 확인하지 못했다고 밝히세요. 명령은 실행하지 마세요. 질문: "+question, evidence, nil)
+		answer, err := client.Ask(ctx, "질문의 의도를 먼저 파악하세요. 인사·감사·사용법 같은 일반 대화에는 짧고 자연스럽게 답하며 운영 근거, 장애 ID, 확인 제한 목록을 덧붙이지 마세요. 노드 상태·장애·조치에 관한 질문이면 감사 에이전트로서 앞선 에이전트 의견과 수집된 근거를 구분하고, 동의하거나 반대하면 이유를 밝히세요. 보안 위험은 기록된 high/medium 분류와 발견 건수를 구분하고 숫자 위험등급을 만들지 마세요. 선택한 노드의 결과만 답하고 실제 확인 제한 항목을 명시하세요. 명시한 참조 장애 ID가 있으면 그 장애만 답변하고, 분석·조사·실행·복구 검증을 구분하세요. 운영 판단을 내릴 때만 해당 ID와 근거 ID를 포함하며 근거가 없으면 확인하지 못했다고 밝히세요. 제공된 자료와 무관한 일반 지식은 추측하지 마세요. 명령은 실행하지 마세요. 질문: "+question, evidence, nil)
 		finishActivity(err)
 		if err != nil {
 			log.Printf("agent question failed: %v", err)
@@ -121,18 +136,29 @@ func registerAgentQuestionRoute(mux *http.ServeMux, store *core.Store, llm *llmS
 				grounding.Limits = append(grounding.Limits, "복구 검증 기록 없음")
 			}
 		} else {
-			grounding.Limits = append(grounding.Limits, "전체 로그를 조회한 답변이 아닙니다. 정확한 장애는 @로 선택하세요.")
 			for _, line := range strings.Split(evidence, "\n") {
 				parts := strings.Fields(line)
 				if len(parts) > 1 && parts[0] == "-" && strings.HasPrefix(parts[1], "ID=inc-") {
-					grounding.IncidentIDs = append(grounding.IncidentIDs, strings.TrimPrefix(parts[1], "ID="))
+					id := strings.TrimPrefix(parts[1], "ID=")
+					if strings.Contains(answer, id) {
+						grounding.IncidentIDs = append(grounding.IncidentIDs, id)
+					}
 				}
-				if len(parts) > 1 && parts[0] == "근거" && parts[1] != "" {
+				if len(parts) > 1 && parts[0] == "근거" && parts[1] != "" && strings.Contains(answer, parts[1]) {
 					grounding.EvidenceIDs = append(grounding.EvidenceIDs, parts[1])
 				}
 			}
+			if len(grounding.IncidentIDs) > 0 || len(grounding.EvidenceIDs) > 0 {
+				grounding.Limits = append(grounding.Limits, "전체 로그를 조회한 답변이 아닙니다. 정확한 장애는 @로 선택하세요.")
+			} else {
+				grounding = nil
+			}
 		}
-		replied, err := store.AddAgentMessage(core.AgentMessage{RoundID: round, Host: input.Host, IncidentID: input.IncidentID, Role: "assistant", Source: "llm", Text: answer, Grounding: grounding})
+		name := "감사 에이전트 · 답변"
+		if input.Host == "" && input.IncidentID == "" && grounding == nil {
+			name = "KIKI AI"
+		}
+		replied, err := store.AddAgentMessage(core.AgentMessage{RoundID: round, Host: input.Host, IncidentID: input.IncidentID, Role: "assistant", AgentName: name, Source: "llm", Text: answer, Grounding: grounding})
 		if err != nil {
 			http.Error(w, "답변 기록 저장 실패", http.StatusInternalServerError)
 			return

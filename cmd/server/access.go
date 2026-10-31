@@ -51,12 +51,17 @@ func apiAccess(root string, tokens *tokenRegistry, next http.Handler, accounts .
 				return
 			}
 		}
-		if actor.Role == "viewer" && r.Method != "GET" && r.Method != "HEAD" {
+		knowledgeSearch := r.URL.Path == "/api/v1/knowledge/search" && r.Method == "POST"
+		if actor.Role == "knowledge-reader" && !knowledgeSearch {
+			http.Error(w, "이 토큰은 공통 지식 검색만 허용합니다", 403)
+			return
+		}
+		if actor.Role == "viewer" && r.Method != "GET" && r.Method != "HEAD" && !knowledgeSearch {
 			http.Error(w, "조회자 토큰으로 변경·실행할 수 없습니다", 403)
 			return
 		}
 		changing := r.Method != "GET" && r.Method != "HEAD"
-		adminManagement := strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/settings") || strings.HasPrefix(r.URL.Path, "/api/tokens") || strings.HasPrefix(r.URL.Path, "/api/collectors") || (strings.HasPrefix(r.URL.Path, "/api/nodes") && !strings.HasSuffix(r.URL.Path, "/inspect"))
+		adminManagement := strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/settings") || strings.HasPrefix(r.URL.Path, "/api/tokens") || strings.HasPrefix(r.URL.Path, "/api/collectors") || strings.HasPrefix(r.URL.Path, "/api/clusters") || (strings.HasPrefix(r.URL.Path, "/api/nodes") && !strings.HasSuffix(r.URL.Path, "/inspect"))
 		adminManagement = adminManagement || strings.HasSuffix(r.URL.Path, "/authorize-auto")
 		if changing && adminManagement && actor.Role != "admin" {
 			http.Error(w, "관리자 역할이 필요한 관리 작업입니다", 403)
@@ -72,7 +77,9 @@ func apiAccess(root string, tokens *tokenRegistry, next http.Handler, accounts .
 			respond(w, 200, map[string]any{"id": actor.ID, "label": actor.Label, "role": actor.Role, "expires_at": actor.ExpiresAt, "user_login": cookieAuth, "csrf_token": csrf})
 			return
 		}
-		if r.Method == "POST" && (strings.HasSuffix(r.URL.Path, "/approve") || strings.HasSuffix(r.URL.Path, "/authorize-auto") || strings.HasSuffix(r.URL.Path, "/learn") || strings.HasSuffix(r.URL.Path, "/feedback")) {
+		// Service-profile routes derive approval identity from principalKey and
+		// accept a strict reviewed-target schema, without legacy engineer fields.
+		if r.Method == "POST" && !strings.HasPrefix(r.URL.Path, "/api/service-profiles/") && (strings.HasSuffix(r.URL.Path, "/approve") || strings.HasSuffix(r.URL.Path, "/authorize-auto") || strings.HasSuffix(r.URL.Path, "/learn") || strings.HasSuffix(r.URL.Path, "/feedback")) {
 			body, err := io.ReadAll(io.LimitReader(r.Body, 1024*1024+1))
 			if err != nil || len(body) > 1024*1024 {
 				http.Error(w, "invalid approval body", 400)

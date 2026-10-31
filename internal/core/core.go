@@ -21,6 +21,7 @@ import (
 )
 
 type Event struct {
+	NodeID     string    `json:"node_id,omitempty"`
 	ID         string    `json:"id"`
 	Cursor     string    `json:"cursor,omitempty"`
 	Time       time.Time `json:"time"`
@@ -71,6 +72,7 @@ type AutomaticRepairStep struct {
 }
 
 type Incident struct {
+	NodeID                  string               `json:"node_id,omitempty"`
 	AutopilotApproved       bool                 `json:"autopilot_approved,omitempty"`
 	AutopilotPolicyVersion  string               `json:"autopilot_policy_version,omitempty"`
 	EvidenceLiveDemo        bool                 `json:"evidence_live_demo,omitempty"`
@@ -78,6 +80,7 @@ type Incident struct {
 	ArchivedEvidenceCount   int                  `json:"archived_evidence_count,omitempty"`
 	ArchivedEvidenceLevels  []string             `json:"archived_evidence_levels,omitempty"`
 	KnowledgeReferences     []KnowledgeReference `json:"knowledge_references,omitempty"`
+	KnowledgeControl        *KnowledgeControl    `json:"knowledge_control,omitempty"`
 	ID                      string               `json:"id"`
 	Key                     string               `json:"key"`
 	Title                   string               `json:"title"`
@@ -160,16 +163,24 @@ func (s *Store) AuthorizeAutoRemediation(id, fingerprint, operator string) error
 }
 
 type State struct {
-	CorrelatedEventIDs []string                 `json:"correlated_event_ids,omitempty"`
-	ArchivedEventKeys  []string                 `json:"archived_event_keys,omitempty"`
-	Events             []Event                  `json:"events"`
-	Incidents          []Incident               `json:"incidents"`
-	RegisteredNodes    []RegisteredNode         `json:"registered_nodes,omitempty"`
-	RemovedNodes       map[string]bool          `json:"removed_nodes,omitempty"`
-	Inspections        []NodeInspection         `json:"inspections,omitempty"`
-	AgentMessages      []AgentMessage           `json:"agent_messages,omitempty"`
-	NodeReadiness      map[string]NodeReadiness `json:"node_readiness,omitempty"`
-	GeneratedTasks     []GeneratedTask          `json:"generated_tasks,omitempty"`
+	ServiceRecoveryGrants   []ServiceRecoveryGrant           `json:"service_recovery_grants,omitempty"`
+	ServiceRecoveryAttempts []ServiceRecoveryAttempt         `json:"service_recovery_attempts,omitempty"`
+	ServiceRecoveryBudgets  map[string]ServiceRecoveryBudget `json:"service_recovery_budgets,omitempty"`
+	ServiceObservations     []ServiceObservation             `json:"service_observations,omitempty"`
+	ServiceProfiles         []ServiceProfile                 `json:"service_profiles,omitempty"`
+	AnalysisJobs            []AnalysisJob                    `json:"analysis_jobs,omitempty"`
+	CorrelatedEventIDs      []string                         `json:"correlated_event_ids,omitempty"`
+	ArchivedEventKeys       []string                         `json:"archived_event_keys,omitempty"`
+	Events                  []Event                          `json:"events"`
+	Incidents               []Incident                       `json:"incidents"`
+	RegisteredNodes         []RegisteredNode                 `json:"registered_nodes,omitempty"`
+	RemovedNodeTimes        map[string]time.Time             `json:"removed_node_times,omitempty"`
+	PruneHistory            []PruneAudit                     `json:"prune_history,omitempty"`
+	RemovedNodes            map[string]bool                  `json:"removed_nodes,omitempty"`
+	Inspections             []NodeInspection                 `json:"inspections,omitempty"`
+	AgentMessages           []AgentMessage                   `json:"agent_messages,omitempty"`
+	NodeReadiness           map[string]NodeReadiness         `json:"node_readiness,omitempty"`
+	GeneratedTasks          []GeneratedTask                  `json:"generated_tasks,omitempty"`
 }
 
 type AgentExecution struct {
@@ -191,18 +202,19 @@ type AnswerGrounding struct {
 	Limits      []string  `json:"limits"`
 }
 type AgentMessage struct {
-	Grounding   *AnswerGrounding `json:"grounding,omitempty"`
-	AgentName   string           `json:"agent_name,omitempty"`
-	Execution   *AgentExecution  `json:"execution,omitempty"`
-	ID          string           `json:"id"`
-	RoundID     string           `json:"round_id"`
-	At          time.Time        `json:"at"`
-	Role        string           `json:"role"`
-	Source      string           `json:"source,omitempty"`
-	ContextHash string           `json:"context_hash,omitempty"`
-	Host        string           `json:"host,omitempty"`
-	IncidentID  string           `json:"incident_id,omitempty"`
-	Text        string           `json:"text"`
+	AnalysisJobID string           `json:"analysis_job_id,omitempty"`
+	Grounding     *AnswerGrounding `json:"grounding,omitempty"`
+	AgentName     string           `json:"agent_name,omitempty"`
+	Execution     *AgentExecution  `json:"execution,omitempty"`
+	ID            string           `json:"id"`
+	RoundID       string           `json:"round_id"`
+	At            time.Time        `json:"at"`
+	Role          string           `json:"role"`
+	Source        string           `json:"source,omitempty"`
+	ContextHash   string           `json:"context_hash,omitempty"`
+	Host          string           `json:"host,omitempty"`
+	IncidentID    string           `json:"incident_id,omitempty"`
+	Text          string           `json:"text"`
 }
 
 func (s *Store) AddAgentMessage(message AgentMessage) (AgentMessage, error) {
@@ -273,21 +285,27 @@ func (s *Store) RecentAgentMessages(limit int, hosts ...string) []AgentMessage {
 }
 
 type RegisteredNode struct {
-	Host    string `json:"host"`
-	Address string `json:"address,omitempty"`
+	ID           string    `json:"id,omitempty"`
+	RegisteredAt time.Time `json:"registered_at,omitempty"`
+	Host         string    `json:"host"`
+	Address      string    `json:"address,omitempty"`
 }
 
 type NodeStatus struct {
-	Host            string    `json:"host"`
-	Status          string    `json:"status"`
-	ActiveIncidents int       `json:"active_incidents"`
-	LastSeen        time.Time `json:"last_seen"`
-	Address         string    `json:"address,omitempty"`
-	Registered      bool      `json:"registered"`
-	LastCollected   time.Time `json:"last_collected,omitempty"`
-	LastChecked     time.Time `json:"last_checked,omitempty"`
-	CollectionState string    `json:"collection_state"`
-	StatusReason    string    `json:"status_reason"`
+	PreviousRegistration bool      `json:"previous_registration,omitempty"`
+	NodeID               string    `json:"node_id,omitempty"`
+	Host                 string    `json:"host"`
+	Status               string    `json:"status"`
+	ActiveIncidents      int       `json:"active_incidents"`
+	CurrentIncidents     int       `json:"current_incidents"`
+	ReviewIncidents      int       `json:"review_incidents"`
+	LastSeen             time.Time `json:"last_seen"`
+	Address              string    `json:"address,omitempty"`
+	Registered           bool      `json:"registered"`
+	LastCollected        time.Time `json:"last_collected,omitempty"`
+	LastChecked          time.Time `json:"last_checked,omitempty"`
+	CollectionState      string    `json:"collection_state"`
+	StatusReason         string    `json:"status_reason"`
 }
 
 func (s *Store) RegisterNode(host, address string) (RegisteredNode, error) {
@@ -295,17 +313,8 @@ func (s *Store) RegisterNode(host, address string) (RegisteredNode, error) {
 	if len(host) < 1 || len(host) > 253 || strings.ContainsAny(host, " /\\\t\r\n?#@:") || host == "unknown" {
 		return RegisteredNode{}, errors.New("valid node host is required")
 	}
-	if address != "" {
-		if len(address) > 253 || strings.ContainsAny(address, " /\\\t\r\n?#@") {
-			return RegisteredNode{}, errors.New("invalid node IP/DNS address")
-		}
-		if net.ParseIP(address) == nil {
-			for _, part := range strings.Split(address, ".") {
-				if len(part) == 0 || len(part) > 63 || strings.Trim(part, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-") != "" || part[0] == '-' || part[len(part)-1] == '-' {
-					return RegisteredNode{}, errors.New("invalid node IP/DNS address")
-				}
-			}
-		}
+	if err := validateNodeAddress(address); err != nil {
+		return RegisteredNode{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -317,14 +326,65 @@ func (s *Store) RegisterNode(host, address string) (RegisteredNode, error) {
 			return RegisteredNode{}, errors.New("node is already registered")
 		}
 	}
-	node := RegisteredNode{Host: host, Address: address}
+	node := RegisteredNode{ID: newID("node-"), RegisteredAt: time.Now().UTC(), Host: host, Address: address}
+	oldRemoved := s.state.RemovedNodes[host]
+	oldIncidents, oldEvents, oldChecks := s.state.Incidents, s.state.Events, s.state.Inspections
 	s.state.RegisteredNodes = append(s.state.RegisteredNodes, node)
+	if !oldRemoved && s.state.RemovedNodeTimes[host].IsZero() {
+		s.adoptNodeRecordsLocked(node)
+	}
 	delete(s.state.RemovedNodes, host)
 	if err := s.save(); err != nil {
 		s.state.RegisteredNodes = s.state.RegisteredNodes[:len(s.state.RegisteredNodes)-1]
+		s.state.Incidents, s.state.Events, s.state.Inspections = oldIncidents, oldEvents, oldChecks
+		if oldRemoved {
+			s.state.RemovedNodes[host] = true
+		}
 		return RegisteredNode{}, err
 	}
 	return node, nil
+}
+
+func validateNodeAddress(address string) error {
+	if address == "" {
+		return nil
+	}
+	if len(address) > 253 || strings.ContainsAny(address, " /\\\t\r\n?#@") {
+		return errors.New("invalid node IP/DNS address")
+	}
+	if net.ParseIP(address) == nil {
+		for _, part := range strings.Split(address, ".") {
+			if len(part) == 0 || len(part) > 63 || strings.Trim(part, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-") != "" || part[0] == '-' || part[len(part)-1] == '-' {
+				return errors.New("invalid node IP/DNS address")
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Store) UpdateNodeAddress(host, address string) (RegisteredNode, error) {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return RegisteredNode{}, errors.New("node address is required")
+	}
+	if err := validateNodeAddress(address); err != nil {
+		return RegisteredNode{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.state.RegisteredNodes {
+		if s.state.RegisteredNodes[i].Host != host {
+			continue
+		}
+		previous := s.state.RegisteredNodes[i].Address
+		s.state.RegisteredNodes[i].Address = address
+		if err := s.save(); err != nil {
+			s.state.RegisteredNodes[i].Address = previous
+			return RegisteredNode{}, err
+		}
+		return s.state.RegisteredNodes[i], nil
+	}
+	return RegisteredNode{}, os.ErrNotExist
 }
 
 func (s *Store) RemoveNode(host string) error {
@@ -364,10 +424,27 @@ func (s *Store) RemoveNode(host string) error {
 	readiness, hadReadiness := s.state.NodeReadiness[host]
 	s.state.RegisteredNodes = remaining
 	s.state.RemovedNodes[host] = true
+	if s.state.RemovedNodeTimes == nil {
+		s.state.RemovedNodeTimes = map[string]time.Time{}
+	}
+	oldRemovedTime, hadRemovedTime := s.state.RemovedNodeTimes[host]
+	s.state.RemovedNodeTimes[host] = time.Now().UTC()
 	delete(s.state.NodeReadiness, host)
+	oldServiceGrants := s.state.ServiceRecoveryGrants
+	for _, profile := range s.state.ServiceProfiles {
+		if profile.Resource.Host == host {
+			s.revokeServiceGrantsLocked(profile.ID, "node removed")
+		}
+	}
 	if err := s.save(); err != nil {
+		s.state.ServiceRecoveryGrants = oldServiceGrants
 		s.state.RegisteredNodes = previous
 		delete(s.state.RemovedNodes, host)
+		if hadRemovedTime {
+			s.state.RemovedNodeTimes[host] = oldRemovedTime
+		} else {
+			delete(s.state.RemovedNodeTimes, host)
+		}
 		if hadReadiness {
 			s.state.NodeReadiness[host] = readiness
 		}
@@ -383,11 +460,13 @@ func (s *Store) IsNodeRemoved(host string) bool {
 }
 
 type Store struct {
-	workMu sync.Mutex
-	work   map[string]*nodeWorkGate
-	mu     sync.Mutex
-	path   string
-	state  State
+	pruneArchiveCache    *pruneArchiveCache
+	observationFreshness time.Duration
+	workMu               sync.Mutex
+	work                 map[string]*nodeWorkGate
+	mu                   sync.Mutex
+	path                 string
+	state                State
 }
 
 func Open(path string) (*Store, error) {
@@ -397,10 +476,22 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	if err == nil {
-		defer f.Close()
-		if err := readState(f, &s.state); err != nil {
-			return nil, fmt.Errorf("read store: %w", err)
+		readErr := readState(f, &s.state)
+		// Restart reconciliation may replace this file. Windows requires the
+		// reader to be closed before that replacement can succeed.
+		closeErr := f.Close()
+		if readErr != nil {
+			return nil, fmt.Errorf("read store: %w", readErr)
 		}
+		if closeErr != nil {
+			return nil, fmt.Errorf("close store: %w", closeErr)
+		}
+	}
+	if err := s.migrateNodeIDs(); err != nil {
+		return nil, err
+	}
+	if err := s.interruptServiceRecoveries(); err != nil {
+		return nil, err
 	}
 	return s, nil
 }
@@ -495,6 +586,7 @@ func (s *Store) ingest(r io.Reader, source, host string, limit int, targetHost b
 	added := 0
 	originalLen := len(s.state.Events)
 	for _, event := range incoming {
+		event.NodeID = s.eventNodeIDLocked(event.Host, event.Time)
 		if s.state.RemovedNodes[event.Host] {
 			continue
 		}
@@ -649,7 +741,7 @@ func (s *Store) Correlate() (int, error) {
 	}
 	for i, v := range s.state.Incidents {
 		if v.Status != "resolved" {
-			index[v.Key] = i
+			index[v.Key+"\x00"+v.NodeID] = i
 		}
 		for _, ev := range v.Evidence {
 			seen[ev.EventID] = true
@@ -664,15 +756,15 @@ func (s *Store) Correlate() (int, error) {
 		if e.Unit == "" {
 			key = e.Host + "|" + e.Source
 		}
-		i, ok := index[key]
+		i, ok := index[key+"\x00"+e.NodeID]
 		if !ok {
 			scenario := ""
 			if e.Source == "demo" && strings.HasPrefix(e.Host, "demo-") {
 				scenario = demoScenarioForUnit(e.Unit)
 			}
-			s.state.Incidents = append(s.state.Incidents, Incident{ID: newID("inc-"), Key: key, Title: "Issue on " + key, Host: e.Host, Unit: e.Unit, Status: "open", FirstSeen: e.Time, LastSeen: e.Time, Evidence: []Evidence{}, Demo: scenario != "", DemoScenario: scenario})
+			s.state.Incidents = append(s.state.Incidents, Incident{NodeID: e.NodeID, ID: newID("inc-"), Key: key, Title: "Issue on " + key, Host: e.Host, Unit: e.Unit, Status: "open", FirstSeen: e.Time, LastSeen: e.Time, Evidence: []Evidence{}, Demo: scenario != "", DemoScenario: scenario})
 			i = len(s.state.Incidents) - 1
-			index[key] = i
+			index[key+"\x00"+e.NodeID] = i
 			count++
 		}
 		v := &s.state.Incidents[i]
@@ -723,10 +815,10 @@ func (s *Store) Nodes() []NodeStatus {
 	defer s.mu.Unlock()
 	byHost := map[string]*NodeStatus{}
 	for _, registered := range s.state.RegisteredNodes {
-		byHost[registered.Host] = &NodeStatus{Host: registered.Host, Address: registered.Address, Registered: true, Status: "미수집"}
+		byHost[registered.Host] = &NodeStatus{PreviousRegistration: !s.state.RemovedNodeTimes[registered.Host].IsZero(), NodeID: registered.ID, Host: registered.Host, Address: registered.Address, Registered: true, Status: "미수집"}
 	}
 	for _, e := range s.state.Events {
-		if e.Host == "" || e.Host == "unknown" || s.state.RemovedNodes[e.Host] {
+		if e.Host == "" || e.Host == "unknown" || s.state.RemovedNodes[e.Host] || !s.matchesNodeIDLocked(e.Host, e.NodeID) {
 			continue
 		}
 		n, ok := byHost[e.Host]
@@ -744,10 +836,10 @@ func (s *Store) Nodes() []NodeStatus {
 	}
 	seenInspection := map[string]bool{}
 	currentStatusInspection := map[string]bool{}
-	cutoff := time.Now().UTC().Add(-3 * time.Minute)
+	cutoff := time.Now().UTC().Add(-s.observationFreshnessLocked())
 	for i := len(s.state.Inspections) - 1; i >= 0; i-- {
 		check := s.state.Inspections[i]
-		if s.state.RemovedNodes[check.Host] {
+		if s.state.RemovedNodes[check.Host] || !s.matchesNodeIDLocked(check.Host, check.NodeID) {
 			continue
 		}
 		if seenInspection[check.Host] || check.At.Before(cutoff) {
@@ -784,11 +876,19 @@ func (s *Store) Nodes() []NodeStatus {
 		}
 		if n, ok := byHost[incident.Host]; ok {
 			n.ActiveIncidents++
+			incident.ResponseDecision = s.effectiveResponseDecision(incident)
+			scope, _ := IncidentScopeForNode(incident, *n, time.Now().UTC())
+			if scope == "current" {
+				n.CurrentIncidents++
+			}
+			if scope == "review" {
+				n.ReviewIncidents++
+			}
 		}
 	}
 	out := make([]NodeStatus, 0, len(byHost))
 	for _, n := range byHost {
-		freshCutoff := time.Now().UTC().Add(-3 * time.Minute)
+		freshCutoff := time.Now().UTC().Add(-s.observationFreshnessLocked())
 		n.CollectionState = "waiting"
 		if !n.LastCollected.IsZero() {
 			n.CollectionState = "fresh"
@@ -1055,7 +1155,7 @@ func (s *Store) Retrieve(id string) ([]Incident, error) {
 	all := s.List()
 	out := []Incident{}
 	for _, v := range all {
-		if v.ID != id && v.Status == "resolved" && VerifiedKnowledgeIndex(v) >= 0 && (v.Unit == target.Unit && v.Unit != "" || v.Host == target.Host) {
+		if v.ID != id && v.Status == "resolved" && RAGKnowledgeIndex(v) >= 0 && (v.Unit == target.Unit && v.Unit != "" || v.Host == target.Host) {
 			out = append(out, v)
 		}
 	}

@@ -220,7 +220,11 @@ func registerAutopilot(mux *http.ServeMux, root string, s *core.Store, settings 
 	})
 	mux.HandleFunc("GET /api/autopilot/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		respond(w, 200, map[string]any{"policy": settings.get(), "execution_ready": executionReady, "active_tasks": runtime.status(), "goal": autopilotGoal(s, settings.get(), runtime.status())})
+		data := map[string]any{"policy": settings.get(), "execution_ready": executionReady, "active_tasks": runtime.status(), "goal": autopilotGoal(s, settings.get(), runtime.status()), "checked_at": time.Now().UTC()}
+		if len(coordinators) > 0 && coordinators[0] != nil && coordinators[0].monitorStatus != nil {
+			data["monitor"] = coordinators[0].monitorStatus()
+		}
+		respond(w, 200, data)
 	})
 	mux.HandleFunc("PUT /api/autopilot/policy", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) {

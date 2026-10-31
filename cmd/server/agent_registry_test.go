@@ -77,7 +77,7 @@ func TestCustomAgentUsesLLMDiscussion(t *testing.T) {
 	registry, _ := openAgentRegistry(filepath.Join(t.TempDir(), "agents.json"))
 	spec, _ := registry.put("", agentDefinition{Name: "추가 검토", Instruction: "제안의 위험을 평가하세요", Enabled: true})
 	calls := 0
-	c := &conversationCoordinator{store: store, agents: registry, respond: func(_ context.Context, role, facts, prior string) (string, error) {
+	c := &conversationCoordinator{analysisQueue: testAnalysisQueue(t, store), store: store, agents: registry, respond: func(_ context.Context, role, facts, prior string) (string, error) {
 		calls++
 		if role == spec.ID && !strings.Contains(prior, spec.Instruction) {
 			t.Fatal("custom role missing from prompt")
@@ -87,6 +87,7 @@ func TestCustomAgentUsesLLMDiscussion(t *testing.T) {
 	if !c.discuss(context.Background(), "round-test", nil, core.Incident{}, remediationPlan{}, nil) {
 		t.Fatal("discussion failed")
 	}
+	waitAnalysis(t, c.analysisQueue)
 	if calls != 4 {
 		t.Fatalf("LLM calls %d", calls)
 	}
@@ -100,6 +101,7 @@ func TestCustomAgentUsesLLMDiscussion(t *testing.T) {
 		t.Fatal("custom opinion not recorded")
 	}
 	c.discuss(context.Background(), "same-context", nil, core.Incident{}, remediationPlan{}, nil)
+	waitAnalysis(t, c.analysisQueue)
 	if calls != 4 {
 		t.Fatal("unchanged context repeated")
 	}

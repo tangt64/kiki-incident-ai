@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 var sshProfileNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
@@ -49,7 +50,7 @@ func (s *sshCredentialStore) persistProfiles() error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	if err := f.Chmod(0600); err != nil {
+	if err := protectSSHCredentialFile(f); err != nil {
 		f.Close()
 		return err
 	}
@@ -78,7 +79,7 @@ func (s *sshCredentialStore) profileSummaries() map[string]map[string]any {
 				count++
 			}
 		}
-		out[name] = map[string]any{"user": credential.User, "port": credential.port(), "has_password": credential.Password != "", "nodes": count}
+		out[name] = map[string]any{"user": credential.User, "port": credential.port(), "has_password": credential.Password != "", "has_sudo_password": credential.SudoPassword != "", "nodes": count}
 	}
 	return out
 }
@@ -90,13 +91,17 @@ func (s *sshCredentialStore) profileFor(host string) string {
 }
 
 func (s *sshCredentialStore) saveProfile(name string, value sshCredential) error {
-	if !sshProfileNamePattern.MatchString(name) || !sshUserPattern.MatchString(value.User) || value.Port < 0 || value.Port > 65535 || len(value.Password) > 1024 {
+	if !sshProfileNamePattern.MatchString(name) || !sshUserPattern.MatchString(value.User) || value.Port < 0 || value.Port > 65535 || len(value.Password) > 1024 || len(value.SudoPassword) > 1024 || strings.ContainsAny(value.SudoPassword, "\r\n") {
 		return errors.New("SSH 프로필 이름·계정·포트를 확인하세요")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	value.IdentityFile, value.KeyFingerprint = "", ""
 	if value.Password == "" {
 		value.Password = s.profiles[name].Password
+	}
+	if value.SudoPassword == "" {
+		value.SudoPassword = s.profiles[name].SudoPassword
 	}
 	if value.Port == 0 {
 		value.Port = s.profiles[name].port()

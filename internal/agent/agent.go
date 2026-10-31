@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"kiki-incident-ai/internal/analysis"
 	"kiki-incident-ai/internal/collector"
 	"kiki-incident-ai/internal/core"
 )
@@ -23,7 +24,15 @@ var failedServiceUnit = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.servic
 
 type AnalyzeFunc func(context.Context, core.Incident) (string, error)
 
+// Captured once per request, so a model/settings change cannot relabel old output.
+type Analyzer struct {
+	Model   string
+	Version string
+	Analyze AnalyzeFunc
+}
+
 type NodeObservation struct {
+	ServiceState string `json:"service_state,omitempty"`
 	Metrics      map[string]float64
 	Evidence     []core.Evidence
 	SystemdKnown bool
@@ -31,6 +40,8 @@ type NodeObservation struct {
 }
 
 type Manager struct {
+	AnalysisQueue     *analysis.Queue
+	AnalyzerSnapshot  func() Analyzer
 	Store             *core.Store
 	Prometheus        collector.Prometheus
 	Analyze           AnalyzeFunc
@@ -42,42 +53,68 @@ type Manager struct {
 	AfterRun          func(context.Context, string, []core.NodeInspection)
 	ObserveNode       func(context.Context, core.NodeStatus) NodeObservation
 
-	mu            sync.Mutex
-	running       bool
-	lastRun       time.Time
-	lastError     string
-	lastCount     int
-	lastAI        map[string]time.Time
-	lastStatus    map[string]string
-	lastAISuccess time.Time
-	lastAIError   string
-	roundOffset   int
-	fleetCount    int
+	mu                sync.Mutex
+	running           bool
+	lastRun           time.Time
+	lastError         string
+	lastCount         int
+	lastAI            map[string]time.Time
+	lastStatus        map[string]string
+	lastAISuccess     time.Time
+	lastAIError       string
+	roundOffset       int
+	fleetCount        int
+	lastRoundDuration time.Duration
 }
 
 type Status struct {
-	FleetCount           int        `json:"fleet_count"`
-	BatchLimit           int        `json:"batch_limit"`
-	Running              bool       `json:"running"`
-	LastRun              time.Time  `json:"last_run,omitempty"`
-	LastError            string     `json:"last_error,omitempty"`
-	LastCount            int        `json:"last_count"`
-	IntervalSeconds      int        `json:"interval_seconds"`
-	AIIntervalSeconds    int        `json:"ai_interval_seconds"`
-	AIConfigured         bool       `json:"ai_configured"`
-	PrometheusConfigured bool       `json:"prometheus_configured"`
-	LastAISuccess        *time.Time `json:"last_ai_success,omitempty"`
-	LastAIError          string     `json:"last_ai_error,omitempty"`
+	InspectionFreshnessSeconds int             `json:"inspection_freshness_seconds"`
+	AnalysisQueue              analysis.Status `json:"analysis_queue"`
+	FleetCount                 int             `json:"fleet_count"`
+	BatchLimit                 int             `json:"batch_limit"`
+	Running                    bool            `json:"running"`
+	LastRun                    time.Time       `json:"last_run,omitempty"`
+	LastError                  string          `json:"last_error,omitempty"`
+	LastCount                  int             `json:"last_count"`
+	IntervalSeconds            int             `json:"interval_seconds"`
+	AIIntervalSeconds          int             `json:"ai_interval_seconds"`
+	AIConfigured               bool            `json:"ai_configured"`
+	PrometheusConfigured       bool            `json:"prometheus_configured"`
+	SSHObservationConfigured   bool            `json:"ssh_observation_configured"`
+	LastAISuccess              *time.Time      `json:"last_ai_success,omitempty"`
+	LastAIError                string          `json:"last_ai_error,omitempty"`
 }
 
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	configured := m.Analyze != nil
+	configured := m.Analyze != nil || m.AnalyzerSnapshot != nil
 	if m.AnalyzeConfigured != nil {
 		configured = m.AnalyzeConfigured()
 	}
-	status := Status{Running: m.running, LastRun: m.lastRun, LastError: m.lastError, LastCount: m.lastCount, IntervalSeconds: int(m.interval().Seconds()), AIIntervalSeconds: int(m.aiInterval().Seconds()), AIConfigured: configured, PrometheusConfigured: m.Prometheus.Endpoint != "" || m.ObserveNode != nil, LastAIError: m.lastAIError}
+	status := Status{Running: m.running, LastRun: m.lastRun, LastError: m.lastError, LastCount: m.lastCount, IntervalSeconds: int(m.interval().Seconds()), AIIntervalSeconds: int(m.aiInterval().Seconds()), AIConfigured: configured, PrometheusConfigured: m.Prometheus.Endpoint != "", SSHObservationConfigured: m.ObserveNode != nil, LastAIError: m.lastAIError}
+	if m.AnalysisQueue != nil {
+		status.AnalysisQueue = m.AnalysisQueue.Status()
+		latestOutcome := false
+		for _, job := range m.Store.AnalysisJobs(500) {
+			if job.Kind != "node" {
+				continue
+			}
+			if job.State == "succeeded" && status.LastAISuccess == nil {
+				at := job.FinishedAt
+				status.LastAISuccess = &at
+			}
+			if !latestOutcome && (job.State == "succeeded" || job.State == "failed") {
+				latestOutcome = true
+				if job.State == "failed" {
+					status.LastAIError = job.Error
+				} else if m.lastAIError == "" {
+					status.LastAIError = ""
+				}
+			}
+		}
+	}
+	status.InspectionFreshnessSeconds = int(m.inspectionFreshnessLocked().Seconds())
 	status.FleetCount = m.fleetCount
 	status.BatchLimit = 25
 	if !m.lastAISuccess.IsZero() {
@@ -117,6 +154,7 @@ func (m *Manager) Start(ctx context.Context) {
 }
 
 func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
+	started := time.Now()
 	m.mu.Lock()
 	if m.running {
 		m.mu.Unlock()
@@ -128,11 +166,19 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 		m.lastStatus = map[string]string{}
 	}
 	m.mu.Unlock()
-	defer func() { m.mu.Lock(); m.running = false; m.mu.Unlock() }()
+	defer func() {
+		m.mu.Lock()
+		m.lastRoundDuration = time.Since(started)
+		fresh := m.inspectionFreshnessLocked()
+		m.running = false
+		m.mu.Unlock()
+		m.Store.SetObservationFreshness(fresh)
+	}()
 	nodes := m.Store.Nodes()
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Host < nodes[j].Host })
 	m.mu.Lock()
 	m.fleetCount = len(nodes)
+	m.Store.SetObservationFreshness(m.inspectionFreshnessLocked())
 	if len(nodes) > 25 {
 		offset := m.roundOffset % len(nodes)
 		batch := make([]core.NodeStatus, 0, 25)
@@ -166,12 +212,15 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 			}
 		}
 		inspection := m.inspect(ctx, node, metric, metricErr, trigger)
-		if _, err := m.Store.SaveInspection(inspection); err != nil {
+		saved, err := m.Store.SaveInspection(inspection)
+		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
 			continue
 		}
+		inspection = saved
+		m.enqueueAnalysis(inspection)
 		roundInspections = append(roundInspections, inspection)
 		for _, evidence := range inspection.Evidence {
 			if !inspection.SystemdKnown || evidence.Source != "systemd" {
@@ -251,7 +300,11 @@ func (m *Manager) InspectNode(ctx context.Context, host string) (core.NodeInspec
 			}
 		}
 	}
-	return m.Store.SaveInspection(m.inspect(ctx, *node, metric, metricErr, "manual"))
+	saved, err := m.Store.SaveInspection(m.inspect(ctx, *node, metric, metricErr, "manual"))
+	if err == nil {
+		m.enqueueAnalysis(saved)
+	}
+	return saved, err
 }
 
 func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *collector.NodeMetrics, metricErr error, trigger string) core.NodeInspection {
@@ -307,6 +360,11 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 			status = "warning"
 		}
 	}
+	if observation.ServiceState == "critical" {
+		status = "critical"
+	} else if observation.ServiceState == "normal" && status == "unknown" {
+		status = "normal"
+	}
 	summary := fmt.Sprintf("%s: 근거 %d건, 미해결 Incident %d건", node.Host, len(evidence), node.ActiveIncidents)
 	for _, item := range []struct{ key, label string }{{"cpu_percent", "CPU"}, {"memory_percent", "메모리"}, {"disk_percent", "디스크"}} {
 		if value, ok := values[item.key]; ok {
@@ -332,58 +390,17 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 	} else {
 		uncertainty = "현재 서비스·메트릭 관측 결과입니다. 미해결 Incident의 처리 상태와 별개입니다."
 	}
-	v := core.NodeInspection{SystemdKnown: observation.SystemdKnown, Host: node.Host, At: now, Status: status, Metrics: values, Evidence: evidence, Summary: summary, Analysis: summary, Trigger: trigger, Uncertainty: uncertainty}
-	configured := m.Analyze != nil
-	if m.AnalyzeConfigured != nil {
-		configured = m.AnalyzeConfigured()
+	v := core.NodeInspection{NodeID: node.NodeID, ServiceState: observation.ServiceState, SystemdKnown: observation.SystemdKnown, Host: node.Host, At: now, Status: status, Metrics: values, Evidence: evidence, Summary: summary, Analysis: summary, Trigger: trigger, Uncertainty: uncertainty}
+	// Observation is persisted before any inference is submitted.
+	previous := m.Store.Inspections(node.Host, 1)
+	if len(previous) > 0 && previous[0].Status == v.Status && previous[0].AIUsed && previous[0].AnalysisConfigVersion == m.analyzer().Version && time.Since(previous[0].AIAt) < m.aiInterval() {
+		p := previous[0]
+		v.Analysis, v.AIUsed, v.AIAt, v.Model = p.Analysis, true, p.AIAt, p.Model
+		v.AnalysisObservationID = p.AnalysisObservationID
+		v.AnalysisConfigVersion = p.AnalysisConfigVersion
+		v.AnalysisState = "reused"
 	}
-	if !configured || len(evidence) == 0 {
-		return v
-	}
-	m.mu.Lock()
-	if m.lastAI == nil {
-		m.lastAI = map[string]time.Time{}
-		m.lastStatus = map[string]string{}
-	}
-	lastAI := m.lastAI[node.Host]
-	lastStatus := m.lastStatus[node.Host]
-	shouldAnalyze := lastAI.IsZero() || now.Sub(lastAI) >= m.aiInterval() || lastStatus != status || trigger == "manual"
-	m.mu.Unlock()
-	if !shouldAnalyze {
-		previous := m.Store.Inspections(node.Host, 1)
-		if len(previous) > 0 && previous[0].AIUsed {
-			v.Analysis = previous[0].Analysis
-			v.AIUsed = true
-			v.AIAt = previous[0].AIAt
-			v.Model = previous[0].Model
-		}
-		return v
-	}
-	modelCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-	defer cancel()
-	analysis, err := m.Analyze(modelCtx, core.Incident{Host: node.Host, Status: status, Evidence: evidence})
-	if err != nil {
-		m.mu.Lock()
-		m.lastAIError = err.Error()
-		m.mu.Unlock()
-		v.Analysis = summary + ". AI 분석 실패: " + err.Error()
-		return v
-	}
-	v.Analysis = strings.TrimSpace(analysis)
-	v.AIUsed = v.Analysis != ""
-	if v.AIUsed {
-		v.Model = m.Model
-		if m.ModelName != nil {
-			v.Model = m.ModelName()
-		}
-		v.AIAt = now
-		m.mu.Lock()
-		m.lastAI[node.Host] = now
-		m.lastStatus[node.Host] = status
-		m.lastAISuccess = now
-		m.lastAIError = ""
-		m.mu.Unlock()
-	}
+
 	return v
 }
 
@@ -494,4 +511,18 @@ func Matches(node core.NodeStatus, metric collector.NodeMetrics) bool {
 		instance = host
 	}
 	return strings.EqualFold(instance, node.Host) || node.Address != "" && strings.EqualFold(instance, node.Address)
+}
+
+// Presentation freshness follows fleet rotation and measured round duration.
+// Recovery authorization still requires fresh independent checks (three minutes).
+func (m *Manager) inspectionFreshnessLocked() time.Duration {
+	batches := (m.fleetCount + 24) / 25
+	if batches < 1 {
+		batches = 1
+	}
+	window := (m.interval()+m.lastRoundDuration)*time.Duration(batches) + time.Minute
+	if window < 3*time.Minute {
+		return 3 * time.Minute
+	}
+	return window
 }

@@ -10,6 +10,8 @@ func (s *Store) RetainRunOutput(cutoff time.Time, apply bool) (int, int64, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous := make(map[int][]RunbookRun)
+	previousTasks := make(map[int][]RunbookRun)
+	eligible := map[string]bool{}
 	count := 0
 	var bytes int64
 	for i := range s.state.Incidents {
@@ -17,6 +19,7 @@ func (s *Store) RetainRunOutput(cutoff time.Time, apply bool) (int, int64, error
 		if incident.Status != "resolved" || incident.VerifiedAt == nil || !incident.VerifiedAt.Before(cutoff) {
 			continue
 		}
+		eligible[incident.ID] = true
 		for j, run := range incident.RunbookRuns {
 			if run.ExitCode != 0 || !run.At.Before(cutoff) || len(run.Output) <= len(expiredRunOutput) || run.Output == expiredRunOutput {
 				continue
@@ -31,10 +34,32 @@ func (s *Store) RetainRunOutput(cutoff time.Time, apply bool) (int, int64, error
 			}
 		}
 	}
+	for i := range s.state.GeneratedTasks {
+		task := &s.state.GeneratedTasks[i]
+		if !eligible[task.IncidentID] {
+			continue
+		}
+		for j, run := range task.Runs {
+			if run.ExitCode != 0 || !run.At.Before(cutoff) || len(run.Output) <= len(expiredRunOutput) || run.Output == expiredRunOutput {
+				continue
+			}
+			count++
+			bytes += int64(len(run.Output) - len(expiredRunOutput))
+			if apply {
+				if _, ok := previousTasks[i]; !ok {
+					previousTasks[i] = append([]RunbookRun(nil), task.Runs...)
+				}
+				task.Runs[j].Output = expiredRunOutput
+			}
+		}
+	}
 	if apply && count > 0 {
 		if err := s.save(); err != nil {
 			for i, runs := range previous {
 				s.state.Incidents[i].RunbookRuns = runs
+			}
+			for i, runs := range previousTasks {
+				s.state.GeneratedTasks[i].Runs = runs
 			}
 			return 0, 0, err
 		}

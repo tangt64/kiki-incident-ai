@@ -16,7 +16,7 @@ func TestNodeRegistrationVerifiedIdentityAndPrivacy(t *testing.T) {
 	store, _ := core.Open(filepath.Join(dir, "store.json"))
 	store.RegisterNode("lab", "192.0.2.10")
 	credentials, _ := openSSHCredentials(filepath.Join(dir, "ssh.json"))
-	credential := sshCredential{User: "rocky", Password: "temporary-secret", Port: 2222}
+	credential := sshCredential{User: "rocky", Password: "temporary-secret", SudoPassword: "sudo-secret", Port: 2222}
 	if err := credentials.save("lab", credential); err != nil {
 		t.Fatal(err)
 	}
@@ -38,14 +38,14 @@ func TestNodeRegistrationVerifiedIdentityAndPrivacy(t *testing.T) {
 	check := func(expected string) {
 		t.Helper()
 		w := get("admin")
-		if strings.Contains(w.Body.String(), credential.Password) {
+		if strings.Contains(w.Body.String(), credential.Password) || strings.Contains(w.Body.String(), credential.SudoPassword) {
 			t.Fatal("password exposed")
 		}
 		var rows []nodeRegistration
 		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil {
 			t.Fatal(err)
 		}
-		if len(rows) != 1 || rows[0].Connection != expected {
+		if len(rows) != 1 || rows[0].Connection != expected || !rows[0].SudoPassword {
 			t.Fatalf("registration: %s", w.Body.String())
 		}
 	}

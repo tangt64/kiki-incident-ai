@@ -9,6 +9,8 @@ import (
 )
 
 type autopilotDecision struct {
+	Scope       string    `json:"scope"`
+	ScopeReason string    `json:"scope_reason"`
 	ReasonCode  string    `json:"reason_code"`
 	ActionURL   string    `json:"action_url"`
 	ActionLabel string    `json:"action_label"`
@@ -26,7 +28,9 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 	out := []autopilotDecision{}
 	counts := map[string]int{"ready": 0, "blocked": 0, "needs_analysis": 0, "unsupported": 0, "not_needed": 0, "completed": 0, "failed": 0, "running": 0}
 	inspections := []core.NodeInspection{}
+	registered := map[string]core.NodeStatus{}
 	for _, node := range c.store.Nodes() {
+		registered[node.Host] = node
 		inspections = append(inspections, c.store.Inspections(node.Host, 1)...)
 	}
 	running := map[string]autopilotActivity{}
@@ -38,6 +42,7 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 			continue
 		}
 		v := autopilotDecision{ID: i.ID, Host: i.Host, Unit: i.Unit, LastSeen: i.LastSeen, State: "blocked", Priority: repairSeverity(i), Next: "장애 상세와 실행 정책을 확인하세요."}
+		v.Scope, v.ScopeReason = core.IncidentScopeForNode(i, registered[i.Host], time.Now().UTC())
 		switch {
 		case running[i.ID].IncidentID != "":
 			v.State = "running"
@@ -51,9 +56,9 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 			v.State = "not_needed"
 			v.Reason = i.ResponseDecision.Reason
 			v.Next = "노드 상태를 관찰합니다. 상태가 바뀌면 재분석하세요."
-		case i.Key == i.Host+"|monitoring" && i.ResponseDecision != nil && i.ResponseDecision.Source == "ssh-procfs" && !managedDuplicateIncident(i):
+		case i.Key == i.Host+"|monitoring" && i.ResponseDecision != nil && (i.ResponseDecision.Source == "ssh-procfs" || i.ResponseDecision.Source == "metrics") && !managedDuplicateIncident(i):
 			v.State = "blocked"
-			v.Reason = "CPU 원인 조사 완료 · 상위 프로세스·소속 서비스 근거를 저장했습니다. 자원 장애에는 일괄 재시작 복구를 적용하지 않습니다."
+			v.Reason = "자원 이상 관측 완료 · 추가 원인 조사와 담당자 검토가 필요합니다. 자원 장애에는 일괄 재시작 복구를 적용하지 않습니다."
 			v.Next = i.ResponseDecision.NextAction
 		case !inspectUnitPattern.MatchString(i.Unit) && containerID(i.Unit) == "" && i.Key != i.Host+"|monitoring":
 			v.State = "unsupported"
@@ -67,7 +72,8 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 			v.State = "needs_analysis"
 			v.Reason = "아직 장애 분석이 완료되지 않았습니다."
 			v.Next = "장애목록에서 장애 분석을 수행하세요."
-			if c.automation.get().policyAuthorized() {
+			policy := c.automation.get()
+			if registered[i.Host].Registered && policy.Enabled && !policy.Paused && policy.policyAuthorized() && policy.allows(i, time.Now()) == nil {
 				v.Next = "다음 감시 주기에 SSH 상태 확인·자동 분석을 수행합니다."
 			}
 		case !inspectUnitPattern.MatchString(i.Unit) && !managedDuplicateIncident(i) && containerID(i.Unit) == "":

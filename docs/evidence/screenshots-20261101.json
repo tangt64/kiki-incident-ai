@@ -1,0 +1,48 @@
+{
+  "record_type": "검토한 원본 스크린샷 사본과 출처 구분",
+  "screenshots": [
+    {
+      "path": "docs/screenshots/kikios-login-desktop-20261101.png",
+      "sha256": "3e41efecde6174d68c48deb76df108a3bcc6a79c37d4326322eb56b6a22a0b11",
+      "width": 1440,
+      "height": 1000,
+      "recorded_date_kst": "2026-11-01",
+      "view": "현재 운영 로그인 화면 · PC",
+      "privacy": "비로그인, 빈 입력값, 인증 정보 사용 없음"
+    },
+    {
+      "path": "docs/screenshots/kikios-login-mobile-menu-20261101.png",
+      "sha256": "08832b549a7645b721a9fe1b31613111857faa689254f92bec13a1ad5dcef169",
+      "width": 390,
+      "height": 844,
+      "recorded_date_kst": "2026-11-01",
+      "view": "현재 운영 로그인 화면 · 모바일 메뉴",
+      "privacy": "비로그인, 개인 계정·노드 정보 없음"
+    },
+    {
+      "path": "docs/screenshots/rag-admin-before-brand-20261101.png",
+      "sha256": "c25b23ca60956ea0b4a28c11ac44f0fa18d0478dd74d641bdf7fb6cab6bfd1bb",
+      "width": 1440,
+      "height": 1000,
+      "recorded_date_kst": "2026-11-01",
+      "view": "RAG 운영 검증 당시 화면 · KIKI OS 브랜딩 변경 전",
+      "privacy": "임시 검증 계정, 원본 지식·검색 결과는 캡처 시 가림 처리"
+    }
+  ],
+  "latest_capture_checks": {
+    "passed": true,
+    "date_kst": "2026-11-01",
+    "viewports": [
+      "1440x1000",
+      "390x844"
+    ],
+    "unauthenticated": true,
+    "credentials_used": false,
+    "production_data_modified": false,
+    "browser_path": "Fresh Playwright Chrome context; Browser plugin not available; existing IAB tab unavailable",
+    "errors": [],
+    "assetErrors": []
+  },
+  "images_edited_after_capture": false,
+  "production_kb_modified": false
+}

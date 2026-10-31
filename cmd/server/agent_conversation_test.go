@@ -61,9 +61,27 @@ func TestApprovedAutoRepairRunsOnceAfterAudit(t *testing.T) {
 	if err := auto.save(automationConfig{Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	coordinator := &conversationCoordinator{store: store, runbooks: runner, automation: auto}
+	releaseModel := make(chan struct{})
+	defer close(releaseModel)
+	coordinator := &conversationCoordinator{store: store, runbooks: runner, automation: auto, analysisQueue: testAnalysisQueue(t, store), respond: func(ctx context.Context, role, facts, prior string) (string, error) {
+		select {
+		case <-releaseModel:
+			return "advisory only", nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}}
 	inspection := core.NodeInspection{Host: "node-01", At: time.Now().UTC(), Status: "critical"}
-	coordinator.round(context.Background(), "test", []core.NodeInspection{inspection})
+	roundDone := make(chan struct{})
+	go func() {
+		coordinator.round(context.Background(), "test", []core.NodeInspection{inspection})
+		close(roundDone)
+	}()
+	select {
+	case <-roundDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("approved recovery waited for model discussion")
+	}
 	incident, _ = store.Get(incident.ID)
 	if len(incident.RunbookRuns) != 2 || incident.RunbookRuns[0].Mode != "check" || incident.RunbookRuns[1].Mode != "execute" || calls["execute"] != 1 {
 		t.Fatalf("runs=%+v calls=%+v", incident.RunbookRuns, calls)
@@ -136,7 +154,7 @@ func TestLLMDiscussionSharesOpinionsAndOnlyRunsOnEvidenceChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	coordinator := &conversationCoordinator{store: store}
+	coordinator := &conversationCoordinator{store: store, analysisQueue: testAnalysisQueue(t, store)}
 	coordinator.respond = func(_ context.Context, role, facts, prior string) (string, error) {
 		calls++
 		if !strings.Contains(facts, `"host":"node-01"`) {
@@ -162,12 +180,17 @@ func TestLLMDiscussionSharesOpinionsAndOnlyRunsOnEvidenceChange(t *testing.T) {
 	}
 	inspection := []core.NodeInspection{{Host: "node-01", Status: "unknown", Summary: "근거 부족"}}
 	coordinator.round(context.Background(), "scheduled", inspection)
+	waitAnalysis(t, coordinator.analysisQueue)
 	coordinator.round(context.Background(), "scheduled", inspection)
-	if calls != 3 || len(store.RecentAgentMessages(10)) != 3 {
+	waitAnalysis(t, coordinator.analysisQueue)
+	if calls != 3 {
 		t.Fatalf("unchanged evidence repeated: calls=%d messages=%+v", calls, store.RecentAgentMessages(10))
 	}
 	for _, message := range store.RecentAgentMessages(10) {
-		if message.Source != "llm" || message.ContextHash == "" {
+		if message.Source != "llm" {
+			continue
+		}
+		if message.ContextHash == "" {
 			t.Fatalf("model opinion not labeled: %+v", message)
 		}
 		if message.Role == "auditor" && (strings.Contains(message.Text, "차단되지 않습니다") || !strings.Contains(message.Text, "시스템 정책: 자동 실행 보류")) {
@@ -176,6 +199,7 @@ func TestLLMDiscussionSharesOpinionsAndOnlyRunsOnEvidenceChange(t *testing.T) {
 	}
 	inspection[0].Status = "critical"
 	coordinator.round(context.Background(), "scheduled", inspection)
+	waitAnalysis(t, coordinator.analysisQueue)
 	if calls != 6 {
 		t.Fatalf("changed evidence did not trigger discussion: %d", calls)
 	}

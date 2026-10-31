@@ -8,7 +8,7 @@ function nodeWorkBlock(host){
  box.dataset.state=row.active?'active':row.stage;const head=document.createElement('strong');head.textContent=(workLabels[row.stage]||row.stage)+(row.active?' · '+nodeWorkElapsed(row.started_at):'');box.append(head);
  const role={observer:'검사',proposer:'조치',auditor:'감사',executor:'실행',autopilot:'오토파일럿'}[row.role]||row.role;
  if(row.active){const text=document.createElement('small');text.textContent=[role&&role+' 에이전트',row.engine,row.unit||row.action].filter(Boolean).join(' · ');box.append(text);}
- 
+
  if(row.last_result){const recent=document.createElement('small');recent.className='node-work-recent';recent.textContent='최근 결과: '+row.last_result+(row.last_at?' · '+new Date(row.last_at).toLocaleString('ko-KR'):'');box.append(recent);}
  if(row.incident_id||row.history?.length){const detail=document.createElement('details'),caption=document.createElement('summary');caption.textContent=row.stage==='blocked'?'보류 이유 · 작업 기록':'작업 단계 · 기록';detail.append(caption);
   if(row.unit){const target=document.createElement('p');target.textContent='작업 대상: '+row.unit;detail.append(target)}

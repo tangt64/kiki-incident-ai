@@ -84,7 +84,7 @@ func (r *tokenRegistry) createWithPolicy(label, role string, expires *time.Time)
 	if role == "" {
 		role = "operator"
 	}
-	if role != "admin" && role != "operator" && role != "viewer" {
+	if role != "admin" && role != "operator" && role != "viewer" && role != "knowledge-reader" {
 		return issuedToken{}, "", errors.New("invalid token role")
 	}
 	if expires != nil && !expires.After(time.Now()) {

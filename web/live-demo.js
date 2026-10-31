@@ -31,6 +31,7 @@
  }
  async function next(){if(!enabled||loading)return;index=(index+1)%screens.length;await show()}
  function start(){
+  if(window.practiceDemo?.active){el('live-demo-intro-status').textContent='실습 가이드를 닫은 후 자동 화면 순환을 시작하세요.';return}
   if(!isAuthenticated()){el('live-demo-intro-status').textContent='로그인 후 실제 화면 보기를 시작하세요.';return}
   enabled=true;paused=false;index=0;el('live-demo-notice').textContent='실제 데이터 · 화면 전환만으로 장애를 생성하거나 작업을 실행하지 않습니다.';show();
  }

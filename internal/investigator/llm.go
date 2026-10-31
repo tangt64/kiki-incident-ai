@@ -41,7 +41,7 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 		fmt.Fprintf(&prompt, "- [%s %s %s] %s\n", e.Time.Format(time.RFC3339), e.Source, e.EventID, truncate(e.Message, 220))
 	}
 	for _, r := range related {
-		index := core.VerifiedKnowledgeIndex(r)
+		index := core.RAGKnowledgeIndex(r)
 		if index < 0 {
 			continue
 		}
@@ -73,7 +73,7 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 	}
 	client := c.HTTP
 	if client == nil {
-		client = &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		client = &http.Client{Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	resp, err := client.Do(req)
 	if err != nil {

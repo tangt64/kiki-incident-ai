@@ -198,7 +198,7 @@ func (e *observabilityExecutor) run(ctx context.Context, fingerprint, engine, mo
 	default:
 		return observabilityRun{}, errors.New("다른 설치 작업이 진행 중입니다")
 	}
-	credentialHash := sha256.Sum256([]byte(bundle.credential.User + "\x00" + bundle.credential.Password))
+	credentialHash := sha256.Sum256([]byte(bundle.credential.User + "\x00" + bundle.credential.Password + "\x00" + bundle.credential.SudoPassword))
 	queueCtx, queueCancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer queueCancel()
 	release, err := e.store.AcquireNodeWork(queueCtx, bundle.Host, fmt.Sprintf("%s:%d", bundle.Address, bundle.credential.port()), "monitoring-"+mode)
@@ -383,10 +383,6 @@ func observabilityCompletionMessage(run observabilityRun) string {
 	return fmt.Sprintf("%s 노드의 %s 모니터링 구성 실패 · 일부 적용 여부 확인 필요", run.Host, label)
 }
 
-func obsSSH(address string, args ...string) *exec.Cmd {
-	base := []string{"-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", "--", address}
-	return exec.Command("ssh", append(base, args...)...)
-}
 func obsFiles(dir string, b observabilityBundle) error {
 	for name, body := range b.Files {
 		switch name {
@@ -405,6 +401,9 @@ func obsFiles(dir string, b observabilityBundle) error {
 	}
 	if b.credential.Password != "" {
 		vars["ansible_password"] = b.credential.Password
+	}
+	if b.credential.SudoPassword != "" {
+		vars["ansible_become_password"] = b.credential.SudoPassword
 	}
 	content, _ := json.Marshal(map[string]any{"observability": map[string]any{"hosts": map[string]any{"target": vars}}})
 	inventory := string(content)
@@ -517,6 +516,13 @@ func runObservabilityCommand(ctx context.Context, b observabilityBundle, engine,
 	return output.Bytes(), nil
 }
 func applyObservabilityShell(ctx context.Context, b observabilityBundle) ([]byte, error) {
+	if b.credential.SudoPassword != "" {
+		withoutPassword := b.credential
+		withoutPassword.SudoPassword = ""
+		if _, err := testSSHConnection(ctx, b.Address, withoutPassword, "sudo", "-n", "true"); err == nil {
+			b.credential = withoutPassword
+		}
+	}
 	tarData, err := obsTar(b.Files)
 	if err != nil {
 		return nil, err
@@ -526,7 +532,7 @@ func applyObservabilityShell(ctx context.Context, b observabilityBundle) ([]byte
 	for i, args := range steps {
 		cmd := obsSSHCommand(ctx, b, args...)
 		if i == 1 {
-			cmd.Stdin = bytes.NewReader(tarData)
+			cmd.Stdin = sudoCommandInput(b.credential, bytes.NewReader(tarData))
 		}
 		part, e := cmd.CombinedOutput()
 		output.Write(part)
@@ -537,19 +543,27 @@ func applyObservabilityShell(ctx context.Context, b observabilityBundle) ([]byte
 	return output.Bytes(), nil
 }
 func obsSSHCommand(ctx context.Context, b observabilityBundle, args ...string) *exec.Cmd {
+	needsPassword := b.credential.SudoPassword != "" && len(args) > 1 && args[0] == "sudo" && args[1] == "-n"
+	args = sudoRemoteArgs(b.credential, args)
 	target := b.Address
 	if b.credential.User != "" {
 		target = b.credential.User + "@" + target
 	}
 	base := []string{"-T", "-p", fmt.Sprint(b.credential.port()), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", "--", target}
+	if b.credential.IdentityFile != "" {
+		base = append([]string{"-i", b.credential.IdentityFile, "-o", "IdentitiesOnly=yes"}, base...)
+	}
 	name := "ssh"
-	if b.credential.Password != "" {
+	if b.credential.Password != "" && b.credential.IdentityFile == "" {
 		name = "sshpass"
 		base = []string{"-e", "ssh", "-T", "-p", fmt.Sprint(b.credential.port()), "-o", "BatchMode=no", "-o", "NumberOfPasswordPrompts=1", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", "--", target}
 	}
 	cmd := exec.CommandContext(ctx, name, append(base, args...)...)
 	if b.credential.Password != "" {
 		cmd.Env = append(os.Environ(), "SSHPASS="+b.credential.Password)
+	}
+	if needsPassword {
+		cmd.Stdin = sudoCommandInput(b.credential, nil)
 	}
 	return cmd
 }
@@ -567,6 +581,9 @@ func obsShellScript(address string, files map[string]string, credentials ...sshC
 		}
 		if credentials[0].Password != "" {
 			ssh = "sshpass -e ssh -T -o BatchMode=no -o NumberOfPasswordPrompts=1 -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -- "
+		}
+		if credentials[0].IdentityFile != "" {
+			ssh = "ssh -T -i " + credentials[0].IdentityFile + " -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -- "
 		}
 		ssh = strings.Replace(ssh, " -o StrictHostKeyChecking", fmt.Sprintf(" -p %d -o StrictHostKeyChecking", credentials[0].port()), 1)
 	}

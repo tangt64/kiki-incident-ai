@@ -39,6 +39,52 @@ func (r *TargetRegistry) List() ([]Target, error) {
 	return r.load()
 }
 
+// UpdateHostAddress preserves target IDs and ports when a registered node moves.
+func (r *TargetRegistry) UpdateHostAddress(host, address string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !validGatewayHost(address) {
+		return errors.New("유효한 서버 IP 또는 DNS 이름을 입력하세요")
+	}
+	list, err := r.load()
+	if err != nil {
+		return err
+	}
+	changed := false
+	for i := range list {
+		if list[i].Host != host {
+			continue
+		}
+		u, err := url.Parse(list[i].URL)
+		if err != nil {
+			return err
+		}
+		if u.Scheme == "http" {
+			ip := net.ParseIP(address)
+			if ip == nil || !(ip.IsPrivate() || ip.IsLoopback()) {
+				return errors.New("HTTP journal 대상은 사설망 또는 루프백 IP에서만 허용됩니다")
+			}
+		}
+		u.Host = net.JoinHostPort(address, u.Port())
+		list[i].URL = u.String()
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	if err := ValidateTargets(list); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, target := range list {
+		if seen[target.URL] {
+			return errors.New("변경할 주소가 기존 journal 대상과 중복됩니다")
+		}
+		seen[target.URL] = true
+	}
+	return r.write(list)
+}
+
 // RemoveHost removes explicit node associations; shared or legacy targets remain.
 func (r *TargetRegistry) RemoveHost(host string) error {
 	r.mu.Lock()
@@ -173,6 +219,34 @@ func (r *TargetRegistry) Add(input TargetInput) (Target, error) {
 		return Target{}, fmt.Errorf("gatewayd 대상 저장 실패: %w", err)
 	}
 	return target, nil
+}
+
+func (r *TargetRegistry) write(list []Target) error {
+	if r.Path == "" {
+		return errors.New("gatewayd target registry path is required")
+	}
+	if err := os.MkdirAll(filepath.Dir(r.Path), 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(r.Path), ".gatewayd-targets-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0600); err != nil {
+		tmp.Close()
+		return err
+	}
+	encoder := json.NewEncoder(tmp)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(list); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), r.Path)
 }
 
 func validGatewayHost(host string) bool {

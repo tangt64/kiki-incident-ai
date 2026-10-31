@@ -83,7 +83,15 @@ func probeNodeSSH(ctx context.Context, store *core.Store, host, address string, 
 	}
 	v.Message = "SSH 연결·비대화형 sudo 검증 완료"
 	if err != nil {
-		v.Message = limitOutput(output, err)
+		if !v.SSH && strings.Contains(string(output), "command_not_allowed") {
+			v.Message = "SSH 키 인증은 성공했지만 서버가 이 키의 명령 실행을 제한합니다. 일반 SSH 명령을 허용하는 키가 필요합니다."
+		} else if !v.SSH && strings.Contains(string(output), "Permission denied") {
+			v.Message = "SSH 인증 실패: 계정·포트·키 또는 SSH 비밀번호를 확인하세요. sudo 암호는 SSH 로그인에 사용되지 않습니다."
+		} else if v.SSH && strings.Contains(string(output), "a password is required") {
+			v.Message = "SSH 연결 성공 · sudo 비밀번호가 필요합니다. 노드 SSH 설정에서 sudo 암호를 저장한 뒤 다시 검증하세요."
+		} else {
+			v.Message = limitOutput(output, err)
+		}
 	}
 	return v, store.SaveReadiness(host, v)
 }

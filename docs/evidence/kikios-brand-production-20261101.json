@@ -1,0 +1,63 @@
+{
+  "record_type": "운영 배포 문서와 실제 브라우저 검사 결과의 업로드용 요약",
+  "verified_date_kst": "2026-11-01",
+  "image": "localhost/kiki-incident-ai:kikios-brand-20261101",
+  "previous_image": "localhost/kiki-incident-ai:rag-admin-20261101",
+  "backend_binary_preserved": true,
+  "backend_binary_sha256": "db9966feba40d7aacf3d78758da299ea4490ff9be066b1ee822582f67a3c5183",
+  "static_files_checked": 7,
+  "server_verification": {
+    "health_passed": true,
+    "services_active": [
+      "kiki-incident-ai-container",
+      "kiki-knowledge-qdrant",
+      "kiki-knowledge-embedding"
+    ],
+    "registered_nodes": 1,
+    "configuration_and_original_knowledge_preserved": true,
+    "temporary_account_removed": true,
+    "indexed_documents": 1296,
+    "chunks": 2582,
+    "search_hits": 5
+  },
+  "production_browser": {
+    "passed": true,
+    "viewports": [
+      "1280x720",
+      "390x844"
+    ],
+    "browser": "기존 인앱 브라우저 관리자 세션",
+    "credentials_exported": false,
+    "production_kb_modified": false,
+    "checks": [
+      {
+        "name": "제품명·원본 캐릭터·정상 RAG 본문",
+        "passed": true
+      },
+      {
+        "name": "실제 UI 의미 검색 결과 5건",
+        "passed": true
+      },
+      {
+        "name": "PC·모바일 로고·비율·가로 넘침 없음",
+        "passed": true
+      },
+      {
+        "name": "로고 이동·동일 노드 화면 메뉴 닫힘",
+        "passed": true
+      },
+      {
+        "name": "브라우저 실행 오류·자산 오류 오버레이 없음",
+        "passed": true
+      }
+    ],
+    "console_entries": 0
+  },
+  "omitted_fields": [
+    "운영 URL",
+    "운영 백업 절대 경로",
+    "접속 정보",
+    "사용자 이름",
+    "화면 캡처"
+  ]
+}

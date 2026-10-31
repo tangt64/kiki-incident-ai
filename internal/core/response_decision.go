@@ -46,7 +46,7 @@ func (s *Store) effectiveResponseDecision(v Incident) *ResponseDecision {
 	d = *v.ResponseDecision
 	validAddress := false
 	for _, node := range s.state.RegisteredNodes {
-		if node.Host == v.Host && node.Address == d.Address && d.Address != "" {
+		if node.Host == v.Host && s.matchesNodeIDLocked(v.Host, v.NodeID) && node.Address == d.Address && d.Address != "" {
 			validAddress = true
 			break
 		}

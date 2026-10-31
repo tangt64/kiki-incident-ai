@@ -8,23 +8,24 @@ import (
 	"sync"
 	"time"
 
+	"kiki-incident-ai/internal/analysis"
 	"kiki-incident-ai/internal/core"
 )
 
 const autoRepairRunbookID = "generated-service-restart"
 
 type conversationCoordinator struct {
-	monitorStatus      func() any
-	autopilot          *autopilotRuntime
-	activities         *agentActivityRegistry
-	agents             *agentRegistry
-	store              *core.Store
-	runbooks           *runbookService
-	automation         *automationSettings
-	llm                *llmSettings
-	respond            func(context.Context, string, string, string) (string, error)
-	lastDiscussionHash string
-	preparationCursor  int
+	monitorStatus     func() any
+	autopilot         *autopilotRuntime
+	activities        *agentActivityRegistry
+	agents            *agentRegistry
+	store             *core.Store
+	runbooks          *runbookService
+	automation        *automationSettings
+	llm               *llmSettings
+	respond           func(context.Context, string, string, string) (string, error)
+	analysisQueue     *analysis.Queue
+	preparationCursor int
 }
 
 func (c *conversationCoordinator) say(round, role, host, incidentID, message string) {
@@ -111,7 +112,7 @@ func (c *conversationCoordinator) audit(incident core.Incident, plan remediation
 		return fmt.Errorf("이번 점검 주기의 노드 근거가 부족합니다")
 	}
 	for _, node := range c.store.Nodes() {
-		if node.Host == incident.Host && node.Registered && node.Address != "" {
+		if node.Host == incident.Host && node.Registered && node.Address != "" && core.IncidentMatchesNode(incident, node) {
 			goto registered
 		}
 	}
@@ -180,11 +181,10 @@ func (c *conversationCoordinator) round(ctx context.Context, trigger string, ins
 		finish(nil)
 	}
 	if candidate.ID == "" {
-		if !c.discuss(ctx, roundID, inspections, candidate, plan, fmt.Errorf("복구 대상 Incident 없음")) {
-			say("observer", "", "", observerText)
-			say("proposer", "", "", "검사 에이전트의 상태 요약을 확인했습니다. 현재 근거로 제안할 수 있는 서비스 복구안은 없습니다.")
-			say("auditor", "", "", "조치 에이전트의 판단에 동의합니다. 승인할 복구안이 없어 서버 변경은 진행하지 않습니다.")
-		}
+		c.discuss(ctx, roundID, inspections, candidate, plan, fmt.Errorf("복구 대상 Incident 없음"))
+		say("observer", "", "", observerText)
+		say("proposer", "", "", "검사 에이전트의 상태 요약을 확인했습니다. 현재 근거로 제안할 수 있는 서비스 복구안은 없습니다.")
+		say("auditor", "", "", "조치 에이전트의 판단에 동의합니다. 승인할 복구안이 없어 서버 변경은 진행하지 않습니다.")
 		return
 	}
 	c.executeCandidate(ctx, roundID, inspections, candidate, plan, observerText)
@@ -202,21 +202,20 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 	if prioritizeRepair {
 		c.sayWithSource(roundID, "autopilot", candidate.Host, candidate.ID, "장애 복구 우선 · 실행 조건을 충족한 대상의 복구를 추가 LLM 토론보다 먼저 진행합니다. 사전 점검·감사·승인과 실행 후 검증을 유지합니다.", "coordination", "")
 	}
-	if prioritizeRepair || !c.discuss(ctx, roundID, inspections, candidate, plan, auditErr) {
-		say("observer", "", "", observerText)
-		proposal := fmt.Sprintf("검사 에이전트의 장애 판단에 동의합니다. %s의 %s에 사전 점검·재시작·active 검증 Playbook을 제안합니다. %s", candidate.Host, candidate.Unit, plan.RepairReason)
-		if plan.Kind == "managed-duplicate-retire" {
-			proposal = candidate.Host + "의 중복 모니터링 재시작 루프 정리를 제안합니다. " + plan.RepairReason
-		}
-		if plan.Kind == "container-start-review" {
-			proposal = candidate.Host + "에서 오류 종료된 동일 컨테이너의 시작·running 검증을 제안합니다. " + plan.Reason
-		}
-		say("proposer", candidate.Host, candidate.ID, proposal)
-		if auditErr != nil {
-			say("auditor", candidate.Host, candidate.ID, "조치 에이전트의 절차 제안은 검토할 수 있지만, 지금 자동 실행하는 데는 반대합니다. 이유: "+auditErr.Error())
-		} else {
-			say("auditor", candidate.Host, candidate.ID, "조치 에이전트의 제안에 동의합니다. 등록 노드, 최신 근거, 담당자 승인과 관리자 Playbook 승인을 확인했으므로 사전 점검을 허용합니다.")
-		}
+	c.discuss(ctx, roundID, inspections, candidate, plan, auditErr)
+	say("observer", "", "", observerText)
+	proposal := fmt.Sprintf("검사 에이전트의 장애 판단에 동의합니다. %s의 %s에 사전 점검·재시작·active 검증 Playbook을 제안합니다. %s", candidate.Host, candidate.Unit, plan.RepairReason)
+	if plan.Kind == "managed-duplicate-retire" {
+		proposal = candidate.Host + "의 중복 모니터링 재시작 루프 정리를 제안합니다. " + plan.RepairReason
+	}
+	if plan.Kind == "container-start-review" {
+		proposal = candidate.Host + "에서 오류 종료된 동일 컨테이너의 시작·running 검증을 제안합니다. " + plan.Reason
+	}
+	say("proposer", candidate.Host, candidate.ID, proposal)
+	if auditErr != nil {
+		say("auditor", candidate.Host, candidate.ID, "조치 에이전트의 절차 제안은 검토할 수 있지만, 지금 자동 실행하는 데는 반대합니다. 이유: "+auditErr.Error())
+	} else {
+		say("auditor", candidate.Host, candidate.ID, "조치 에이전트의 제안에 동의합니다. 등록 노드, 최신 근거, 담당자 승인과 관리자 Playbook 승인을 확인했으므로 사전 점검을 허용합니다.")
 	}
 	if auditErr != nil {
 		return

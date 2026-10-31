@@ -1,11 +1,39 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestServiceApprovalThroughAccessMiddlewareKeepsStrictSchemaAndActor(t *testing.T) {
+	f := newRecoveryFixture(t, "alice", "rootless", "alice")
+	mux := http.NewServeMux()
+	registerServiceRecovery(mux, f.runtime)
+	handler := apiAccess("test-root", nil, mux)
+	v := f.o.store.ServiceRecoveryView(f.p.ID)
+	send := func(body map[string]any) *httptest.ResponseRecorder {
+		data, _ := json.Marshal(body)
+		r := httptest.NewRequest("POST", "/api/service-profiles/"+f.p.ID+"/recovery/approve", strings.NewReader(string(data)))
+		r.Header.Set("X-Incident-Token", "test-root")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	body := map[string]any{"ttl_seconds": 3600, "profile_version": v.Profile.Version, "observation_id": v.Observation.ID}
+	if w := send(body); w.Code != 200 || strings.Contains(w.Body.String(), "credential_binding") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if grant := f.o.store.ServiceRecoveryView(f.p.ID).Grant; grant.ApprovedBy != "root-admin (root)" || grant.ProfileVersion != v.Profile.Version {
+		t.Fatal(grant)
+	}
+	body["engineer"] = "forged"
+	if w := send(body); w.Code != 400 {
+		t.Fatal("unsupported actor field accepted", w.Code, w.Body.String())
+	}
+}
 
 func TestApprovalIdentityUsesOnlyRouteSchema(t *testing.T) {
 	for _, path := range []string{"/api/incidents/x/approve", "/api/tasks/x/approve", "/api/incidents/x/feedback", "/api/incidents/x/remediation/authorize-auto"} {

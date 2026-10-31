@@ -3,6 +3,7 @@ package main
 import (
 	"kiki-incident-ai/internal/core"
 	"net/http"
+	"time"
 	"unicode/utf8"
 )
 
@@ -10,11 +11,13 @@ import (
 // through the authenticated incident endpoint when the user opens them.
 type incidentSummary struct {
 	core.Incident
-	EvidenceCount  int      `json:"evidence_count"`
-	EvidenceLevels []string `json:"evidence_levels"`
-	AnalysisFresh  bool     `json:"analysis_fresh"`
-	SummaryOnly    bool     `json:"summary_only"`
-	LiveDemo       bool     `json:"live_demo"`
+	EvidenceCount    int      `json:"evidence_count"`
+	EvidenceLevels   []string `json:"evidence_levels"`
+	AnalysisFresh    bool     `json:"analysis_fresh"`
+	SummaryOnly      bool     `json:"summary_only"`
+	LiveDemo         bool     `json:"live_demo"`
+	OperationalScope string   `json:"operational_scope"`
+	ScopeReason      string   `json:"scope_reason"`
 }
 
 func previewText(s string, limit int) string {
@@ -69,8 +72,14 @@ func registerIncidentList(mux *http.ServeMux, s *core.Store) {
 	mux.HandleFunc("GET /api/incidents", func(w http.ResponseWriter, r *http.Request) {
 		items := s.ListPreviews()
 		result := make([]incidentSummary, 0, len(items))
+		registered := map[string]core.NodeStatus{}
+		for _, node := range s.Nodes() {
+			registered[node.Host] = node
+		}
 		for _, v := range items {
-			result = append(result, summarizeIncident(v))
+			item := summarizeIncident(v)
+			item.OperationalScope, item.ScopeReason = core.IncidentScopeForNode(v, registered[v.Host], time.Now().UTC())
+			result = append(result, item)
 		}
 		respond(w, http.StatusOK, result)
 	})

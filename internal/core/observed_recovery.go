@@ -12,7 +12,7 @@ var observedService = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service$
 // RecordObservedDiagnosis lets structured SSH checks explain a decision without
 // requiring an LLM to turn a factual observation into an analyzed incident.
 func (s *Store) RecordObservedDiagnosis(id string, d ResponseDecision) error {
-	if (d.Source != "ssh-procfs" && d.Source != "ssh-systemd" && d.Source != "ssh-podman") || d.CheckedAt.IsZero() || time.Since(d.CheckedAt) > 3*time.Minute {
+	if (d.Source != "ssh-procfs" && d.Source != "metrics" && d.Source != "ssh-systemd" && d.Source != "ssh-podman") || d.CheckedAt.IsZero() || time.Since(d.CheckedAt) > 3*time.Minute || d.CheckedAt.After(time.Now().Add(time.Minute)) {
 		return errors.New("current SSH diagnosis required")
 	}
 	s.mu.Lock()
@@ -27,7 +27,7 @@ func (s *Store) RecordObservedDiagnosis(id string, d ResponseDecision) error {
 		}
 		valid := false
 		for _, n := range s.state.RegisteredNodes {
-			if n.Host == v.Host && n.Address == d.Address && d.Address != "" {
+			if n.Host == v.Host && s.matchesNodeIDLocked(v.Host, v.NodeID) && n.Address == d.Address && d.Address != "" {
 				valid = true
 			}
 		}
@@ -40,7 +40,7 @@ func (s *Store) RecordObservedDiagnosis(id string, d ResponseDecision) error {
 			v.Status = "analyzed"
 			v.Diagnosis = d.Reason
 		}
-		if d.Source == "ssh-procfs" {
+		if d.Source == "ssh-procfs" || d.Source == "metrics" {
 			v.Diagnosis = d.Reason
 		}
 		if err := s.save(); err != nil {
@@ -67,7 +67,7 @@ func (s *Store) RecordServiceFailure(host, unit string, evidence Evidence) (Inci
 	key := host + "|" + unit
 	for i := range s.state.Incidents {
 		v := &s.state.Incidents[i]
-		if v.Key == key && v.Status != "resolved" {
+		if v.Key == key && v.NodeID == s.nodeIDLocked(host) && v.Status != "resolved" {
 			v.Unit = unit
 			v.LastSeen = evidence.Time
 			v.Evidence = append(v.Evidence, evidence)
@@ -80,7 +80,7 @@ func (s *Store) RecordServiceFailure(host, unit string, evidence Evidence) (Inci
 			return *v, nil
 		}
 	}
-	v := Incident{ID: newID("inc-"), Key: key, Title: "실패 서비스: " + host + " · " + unit, Host: host, Unit: unit, Status: "open", FirstSeen: evidence.Time, LastSeen: evidence.Time, Evidence: []Evidence{evidence}}
+	v := Incident{NodeID: s.nodeIDLocked(host), ID: newID("inc-"), Key: key, Title: "실패 서비스: " + host + " · " + unit, Host: host, Unit: unit, Status: "open", FirstSeen: evidence.Time, LastSeen: evidence.Time, Evidence: []Evidence{evidence}}
 	s.state.Incidents = append(s.state.Incidents, v)
 	if err := s.save(); err != nil {
 		return Incident{}, err
@@ -115,7 +115,7 @@ func (s *Store) ReconcileObservedRecovery(id string, d ResponseDecision) error {
 		}
 		valid := false
 		for _, n := range s.state.RegisteredNodes {
-			if n.Host == v.Host && n.Address == d.Address && d.Address != "" {
+			if n.Host == v.Host && s.matchesNodeIDLocked(v.Host, v.NodeID) && n.Address == d.Address && d.Address != "" {
 				valid = true
 			}
 		}

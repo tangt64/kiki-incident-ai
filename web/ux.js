@@ -1,5 +1,6 @@
 // Keep the operational list concise; detailed actions stay inside each row.
 function compactIncident(card,item){
+ card.dataset.scope=item.operational_scope||'current';
  card.dataset.severity=incidentSeverity(item)[1];
  const title=card.querySelector('h3'),meta=card.querySelector('.meta');
  const state=document.createElement('p');state.className='incident-next-step';
@@ -8,6 +9,8 @@ function compactIncident(card,item){
  state.textContent=status+' · 다음 행동: '+(item.status==='resolved'?'해결 기록 확인':need==='unnecessary'?'정상 확인 근거 검토':!['analyzed','approved'].includes(item.status)||need==='pending'?'장애 분석':need==='required'?'대응안 생성 후 생성 작업에서 실행':'추가 근거 확인');
  const details=document.createElement('details');details.className='incident-detail';
  const summary=document.createElement('summary');summary.textContent='상세 · 분석 및 대응안';details.append(summary);
+ if(item.operational_scope==='current'&&item.scope_reason?.includes('재확인'))state.textContent+=' · '+item.scope_reason;
+ if(item.operational_scope==='review'){state.textContent='종결 검토 · 정상 확인 근거와 처리 결과를 기록하세요.';summary.textContent='상세 · 정상 확인 및 종결 검토'}else if(item.operational_scope==='history')state.textContent='과거 이력 · '+(item.scope_reason||'최근 근거·관리 대상 재확인 필요')+' · 해결 완료를 의미하지 않습니다.';
  const body=document.createElement('div');body.className='incident-detail-body';
  for(const child of [...card.children])if(child!==title&&child!==meta)body.append(child);
  details.append(body);card.append(state,details);

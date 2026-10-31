@@ -115,7 +115,7 @@ func (c *monitoringClient) readMetric(ctx context.Context, host string, fresh bo
 	if err != nil {
 		return nil, err
 	}
-	key := fmt.Sprintf("%s|%s|%d|%x|%s", host, address, credential.port(), sha256.Sum256([]byte(credential.User+"\x00"+credential.Password)), metric)
+	key := fmt.Sprintf("%s|%s|%d|%x|%s", host, address, credential.port(), sha256.Sum256([]byte(credential.User+"\x00"+credential.Password+"\x00"+credential.SudoPassword)), metric)
 	c.mu.Lock()
 	if cached, ok := c.cache[key]; ok && !fresh && time.Since(cached.At) < 20*time.Second {
 		c.mu.Unlock()

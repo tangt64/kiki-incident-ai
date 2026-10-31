@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Containerfile
-    image: localhost/kiki-incident-ai:latest
+    image: localhost/kiki-incident-ai:unofficial-rag-20261101
     container_name: kiki-incident-ai
     # Linux: preserves the existing loopback reverse proxy and SSH tunnel.
     network_mode: host

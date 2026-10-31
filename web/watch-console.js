@@ -28,9 +28,14 @@ document.addEventListener('DOMContentLoaded',()=>{
  const activity=watchElement('details','conversation-activity-details'),activityTitle=watchElement('summary','','에이전트 활동 · 접근 대상');activity.append(activityTitle);const activityBody=watchElement('div','conversation-activity-body');for(const id of ['conversation-speakers','conversation-execution-status','conversation-agent-targets'])activityBody.append(document.getElementById(id));activity.append(activityBody);rail.after(activity);refreshWatchConsole();
  const flow=view.querySelector('.flow-panel');if(flow){const details=watchElement('details','watch-flow-details'),caption=watchElement('summary','','에이전트 협업 다이어그램');details.append(caption);flow.before(details);details.append(flow)}
  const panel=document.getElementById('conversation-panel'),home=document.createComment('Shared conversation home');panel.before(home);
+ const list=document.getElementById('conversation-list'),scrollTools=watchElement('div','conversation-scroll-tools'),scrollState=watchElement('span','','최신 대화를 표시합니다'),latest=watchElement('button','','최신 대화로 이동');latest.type='button';latest.id='conversation-latest';scrollState.id='conversation-scroll-state';scrollTools.append(scrollState,latest);list.before(scrollTools);
+ function updateScrollState(){const overflow=list.scrollHeight>list.clientHeight+8,bottom=list.scrollTop+list.clientHeight>=list.scrollHeight-32;latest.disabled=!overflow||bottom;scrollState.textContent=!overflow?'대화가 여기에 표시됩니다':bottom?'최신 대화 · 위로 스크롤하면 이전 대화를 볼 수 있습니다':'이전 대화를 보고 있습니다 · 새 메시지가 와도 위치를 유지합니다'}
+ latest.onclick=()=>{list.scrollTop=list.scrollHeight;updateScrollState()};list.addEventListener('scroll',updateScrollState,{passive:true});new MutationObserver(()=>requestAnimationFrame(updateScrollState)).observe(list,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+ new ResizeObserver(()=>requestAnimationFrame(updateScrollState)).observe(list);
  function placeConversation(){
   const expanded=location.hash==='#ask';document.querySelector('.app-shell').classList.toggle('ask-conversation-expanded',expanded);document.getElementById('conversation-toggle').hidden=expanded;
   if(expanded)document.getElementById('ask-shared-conversation').append(panel);else home.after(panel);
+  requestAnimationFrame(updateScrollState);
   if((expanded||location.hash==='#agent')&&isAuthenticated()){loadAgent();loadConversation()}
  }
  window.addEventListener('hashchange',placeConversation);placeConversation();

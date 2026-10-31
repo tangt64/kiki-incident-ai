@@ -27,6 +27,9 @@ func retentionPolicy() EventRetention {
 	if n, e := strconv.Atoi(os.Getenv("INCIDENT_EVENT_RETENTION_MAX")); e == nil && n > 0 && n <= 1000000 {
 		policy.MaxEvents = n
 	}
+	if n, e := strconv.ParseInt(os.Getenv("INCIDENT_EVENT_ARCHIVE_LIMIT_BYTES"), 10, 64); e == nil && n >= 100*1024*1024 && n <= 10*1024*1024*1024 {
+		policy.ArchiveLimitBytes = n
+	}
 	return policy
 }
 
