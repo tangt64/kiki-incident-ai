@@ -1,0 +1,286 @@
+package core
+
+import (
+	"errors"
+	"strings"
+	"time"
+)
+
+// Analysis is advisory. These records never authorize or execute a recovery.
+type ObservationRef struct {
+	Host string `json:"host"`
+	ID   string `json:"id"`
+}
+
+type AnalysisJob struct {
+	ServiceProfileID      string           `json:"service_profile_id,omitempty"`
+	ServiceProfileVersion string           `json:"service_profile_version,omitempty"`
+	ServiceObservationID  string           `json:"service_observation_id,omitempty"`
+	Plan                  *GoalPlan        `json:"plan,omitempty"`
+	ID                    string           `json:"id"`
+	Key                   string           `json:"key"`
+	Kind                  string           `json:"kind"`
+	Host                  string           `json:"host,omitempty"`
+	IncidentID            string           `json:"incident_id,omitempty"`
+	ObservationID         string           `json:"observation_id,omitempty"`
+	Observations          []ObservationRef `json:"observations,omitempty"`
+	InputVersion          string           `json:"input_version"`
+	ConfigVersion         string           `json:"config_version,omitempty"`
+	Model                 string           `json:"model,omitempty"`
+	State                 string           `json:"state"`
+	QueuedAt              time.Time        `json:"queued_at"`
+	StartedAt             time.Time        `json:"started_at,omitempty"`
+	FinishedAt            time.Time        `json:"finished_at,omitempty"`
+	Error                 string           `json:"error,omitempty"`
+	Text                  string           `json:"text,omitempty"`
+	Messages              []AgentMessage   `json:"messages,omitempty"`
+}
+
+type AnalysisResult struct {
+	Plan     *GoalPlan
+	Text     string
+	Messages []AgentMessage
+}
+
+func cloneAnalysis(v AnalysisJob) AnalysisJob {
+	if v.Plan != nil {
+		p := *v.Plan
+		p.EvidenceIDs = append([]string(nil), p.EvidenceIDs...)
+		v.Plan = &p
+	}
+	v.Observations = append([]ObservationRef(nil), v.Observations...)
+	v.Messages = append([]AgentMessage(nil), v.Messages...)
+	return v
+}
+
+func (s *Store) AnalysisJobs(limit int) []AnalysisJob {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if limit < 1 || limit > 500 {
+		limit = 50
+	}
+	result := []AnalysisJob{}
+	for i := len(s.state.AnalysisJobs) - 1; i >= 0 && len(result) < limit; i-- {
+		result = append(result, cloneAnalysis(s.state.AnalysisJobs[i]))
+	}
+	return result
+}
+
+func (s *Store) LatestAnalysis(key string) (AnalysisJob, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := len(s.state.AnalysisJobs) - 1; i >= 0; i-- {
+		if s.state.AnalysisJobs[i].Key == key {
+			return cloneAnalysis(s.state.AnalysisJobs[i]), true
+		}
+	}
+	return AnalysisJob{}, false
+}
+
+func (s *Store) QueueAnalysis(v AnalysisJob) (AnalysisJob, error) {
+	if v.Key == "" || v.InputVersion == "" || (v.Kind != "node" && v.Kind != "discussion" && v.Kind != "service-goal") {
+		return AnalysisJob{}, errors.New("analysis kind, key and input version required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v.Host != "" && s.state.RemovedNodes[v.Host] {
+		return AnalysisJob{}, errors.New("node was removed")
+	}
+	oldJobs := append([]AnalysisJob(nil), s.state.AnalysisJobs...)
+	oldChecks := append([]NodeInspection(nil), s.state.Inspections...)
+	for i := range s.state.AnalysisJobs {
+		old := &s.state.AnalysisJobs[i]
+		if old.Key == v.Key && old.State == "queued" {
+			old.State, old.FinishedAt = "superseded", time.Now().UTC()
+			s.analysisInspectionLocked(*old)
+		}
+	}
+	v.ID, v.State, v.QueuedAt = newID("analysis-"), "queued", time.Now().UTC()
+	v = cloneAnalysis(v)
+	s.state.AnalysisJobs = append(s.state.AnalysisJobs, v)
+	// Never discard a pending/running job. Completed history is bounded.
+	for len(s.state.AnalysisJobs) > 500 {
+		removed := false
+		for i, job := range s.state.AnalysisJobs {
+			if job.State != "queued" && job.State != "running" {
+				s.state.AnalysisJobs = append(s.state.AnalysisJobs[:i:i], s.state.AnalysisJobs[i+1:]...)
+				removed = true
+				break
+			}
+		}
+		if !removed {
+			break
+		}
+	}
+	s.analysisInspectionLocked(v)
+	if err := s.save(); err != nil {
+		s.state.AnalysisJobs, s.state.Inspections = oldJobs, oldChecks
+		return AnalysisJob{}, err
+	}
+	return cloneAnalysis(v), nil
+}
+
+func (s *Store) StartAnalysis(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, job := range s.state.AnalysisJobs {
+		if job.ID != id {
+			continue
+		}
+		if job.State != "queued" {
+			return errors.New("analysis is no longer queued")
+		}
+		oldChecks := append([]NodeInspection(nil), s.state.Inspections...)
+		v := job
+		v.State, v.StartedAt = "running", time.Now().UTC()
+		s.state.AnalysisJobs[i] = v
+		s.analysisInspectionLocked(v)
+		if err := s.save(); err != nil {
+			s.state.AnalysisJobs[i], s.state.Inspections = job, oldChecks
+			return err
+		}
+		return nil
+	}
+	return errors.New("analysis not found")
+}
+
+func (s *Store) FinishAnalysis(id, state string, result AnalysisResult, detail string, current bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, job := range s.state.AnalysisJobs {
+		if job.ID != id {
+			continue
+		}
+		if job.State != "queued" && job.State != "running" {
+			return nil
+		}
+		if state != "succeeded" && state != "failed" && state != "cancelled" {
+			return errors.New("invalid analysis completion")
+		}
+		oldChecks := append([]NodeInspection(nil), s.state.Inspections...)
+		oldMessages := append([]AgentMessage(nil), s.state.AgentMessages...)
+		v := job
+		v.State, v.FinishedAt, v.Error = state, time.Now().UTC(), boundedAnalysisText(detail)
+		v.Text, v.Messages = boundedAnalysisText(result.Text), append([]AgentMessage(nil), result.Messages...)
+		v.Plan = result.Plan
+		v = cloneAnalysis(v)
+		if len(v.Messages) > 32 {
+			v.Messages = v.Messages[:32]
+		}
+		latest := true
+		for j := i + 1; j < len(s.state.AnalysisJobs); j++ {
+			if s.state.AnalysisJobs[j].Key == job.Key {
+				latest = false
+			}
+		}
+		if !current || !latest || !s.analysisObservationsCurrentLocked(job) {
+			v.State = "stale"
+		}
+		for j := range v.Messages {
+			m := &v.Messages[j]
+			m.ID, m.At, m.Source = newID("msg-"), v.FinishedAt, "llm"
+			m.AnalysisJobID = v.ID
+			m.Text = boundedAnalysisText(m.Text)
+			if text := []rune(m.Text); len(text) > 1200 {
+				m.Text = string(text[:1200])
+			}
+		}
+		s.state.AnalysisJobs[i] = v
+		s.analysisInspectionLocked(v)
+		if v.State == "succeeded" {
+			s.state.AgentMessages = append(s.state.AgentMessages, v.Messages...)
+			if len(s.state.AgentMessages) > 300 {
+				s.state.AgentMessages = append([]AgentMessage(nil), s.state.AgentMessages[len(s.state.AgentMessages)-300:]...)
+			}
+		}
+		if err := s.save(); err != nil {
+			s.state.AnalysisJobs[i], s.state.Inspections, s.state.AgentMessages = job, oldChecks, oldMessages
+			return err
+		}
+		return nil
+	}
+	return errors.New("analysis not found")
+}
+
+func boundedAnalysisText(v string) string {
+	runes := []rune(strings.TrimSpace(v))
+	if len(runes) > 6000 {
+		runes = runes[:6000]
+	}
+	return string(runes)
+}
+
+func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
+	if job.Kind == "service-goal" {
+		v := s.recoveryViewLocked(job.ServiceProfileID, time.Now().UTC())
+		return v.Profile.ID != "" && v.Profile.Version == job.ServiceProfileVersion && v.Observation.ID == job.ServiceObservationID
+	}
+	refs := job.Observations
+	if job.ObservationID != "" {
+		refs = append(append([]ObservationRef(nil), refs...), ObservationRef{job.Host, job.ObservationID})
+	}
+	if job.Host != "" && s.state.RemovedNodes[job.Host] {
+		return false
+	}
+	for _, ref := range refs {
+		if s.state.RemovedNodes[ref.Host] {
+			return false
+		}
+		found := false
+		for i := len(s.state.Inspections) - 1; i >= 0; i-- {
+			if s.state.Inspections[i].Host == ref.Host {
+				found = s.state.Inspections[i].ID == ref.ID
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Store) analysisInspectionLocked(job AnalysisJob) {
+	if job.Kind != "node" {
+		return
+	}
+	for i := range s.state.Inspections {
+		v := &s.state.Inspections[i]
+		if v.ID != job.ObservationID {
+			continue
+		}
+		v.AnalysisState, v.AnalysisJobID, v.AnalysisError = job.State, job.ID, job.Error
+		if job.State == "succeeded" {
+			v.Analysis, v.AIUsed, v.Model, v.AIAt = job.Text, true, job.Model, job.FinishedAt
+			v.AnalysisObservationID = job.ObservationID
+			v.AnalysisConfigVersion = job.ConfigVersion
+		}
+		return
+	}
+}
+
+// Startup reconciliation never replays a recovery or an obsolete model request.
+// The next observation schedules analysis using current evidence and settings.
+func (s *Store) RecoverAnalysisJobs() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	oldJobs := append([]AnalysisJob(nil), s.state.AnalysisJobs...)
+	oldChecks := append([]NodeInspection(nil), s.state.Inspections...)
+	changed := false
+	for i := range s.state.AnalysisJobs {
+		job := &s.state.AnalysisJobs[i]
+		if job.State == "queued" || job.State == "running" {
+			job.State, job.FinishedAt, job.Error = "interrupted", time.Now().UTC(), "server restarted; awaiting fresh evidence"
+			s.analysisInspectionLocked(*job)
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if err := s.save(); err != nil {
+		s.state.AnalysisJobs, s.state.Inspections = oldJobs, oldChecks
+		return err
+	}
+	return nil
+}

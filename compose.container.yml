@@ -1,0 +1,35 @@
+services:
+  incident-ai:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: localhost/kiki-incident-ai:unofficial-rag-20261101
+    container_name: kiki-incident-ai
+    # Linux: preserves the existing loopback reverse proxy and SSH tunnel.
+    network_mode: host
+    env_file:
+      - .env.container
+    environment:
+      INCIDENT_ADDR: 127.0.0.1:8088
+      INCIDENT_DATA: /data/incidents.json
+      INCIDENT_GATEWAYD_TARGETS_FILE: /data/gatewayd-targets.json
+      INCIDENT_REGISTER_LOCAL_NODE: "false"
+    volumes:
+      - incident-data:/data
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8088/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+volumes:
+  incident-data:

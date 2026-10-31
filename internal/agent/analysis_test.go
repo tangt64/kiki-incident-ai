@@ -1,0 +1,130 @@
+package agent
+
+import (
+	"context"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"kiki-incident-ai/internal/analysis"
+	"kiki-incident-ai/internal/core"
+)
+
+func TestBlockedModelDoesNotDelayObservationOrAfterRun(t *testing.T) {
+	s, _ := core.Open(filepath.Join(t.TempDir(), "state.json"))
+	s.RegisterNode("remote", "192.0.2.10")
+	q, err := analysis.New(context.Background(), s, analysis.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	started, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	m := &Manager{Store: s, AnalysisQueue: q, Model: "local", ObserveNode: func(context.Context, core.NodeStatus) NodeObservation {
+		return NodeObservation{SystemdKnown: true, Metrics: map[string]float64{"up": 1}, Evidence: []core.Evidence{{Time: time.Now(), Source: "test", Message: "observed"}}}
+	}, Analyze: func(ctx context.Context, _ core.Incident) (string, error) {
+		if calls.Add(1) == 1 {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		}
+		return "diagnosis", nil
+	}}
+	after := 0
+	m.AfterRun = func(context.Context, string, []core.NodeInspection) { after++ }
+	if err = m.RunOnce(context.Background(), "scheduled"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("model worker did not start")
+	}
+	if err = m.RunOnce(context.Background(), "scheduled"); err != nil {
+		t.Fatal(err)
+	}
+	if after != 2 || len(s.Inspections("remote", 10)) != 2 || m.Status().Running {
+		t.Fatal("model blocked observation", after, m.Status())
+	}
+	close(release)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err = q.WaitIdle(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if jobs := s.AnalysisJobs(10); len(jobs) < 1 || jobs[len(jobs)-1].State != "stale" {
+		t.Fatal(jobs)
+	}
+}
+
+func TestNodeAnalysisCapturesModelAndRejectsSettingsChange(t *testing.T) {
+	s, err := core.Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.RegisterNode("remote", "192.0.2.10"); err != nil {
+		t.Fatal(err)
+	}
+	q, err := analysis.New(context.Background(), s, analysis.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	var version atomic.Value
+	version.Store("old-model")
+	started, release := make(chan struct{}), make(chan struct{})
+	m := &Manager{Store: s, AnalysisQueue: q, ObserveNode: func(context.Context, core.NodeStatus) NodeObservation {
+		return NodeObservation{SystemdKnown: true, Evidence: []core.Evidence{{Time: time.Now(), Source: "test", Message: "observed"}}}
+	}}
+	m.AnalyzerSnapshot = func() Analyzer {
+		captured := version.Load().(string)
+		return Analyzer{Model: captured, Version: captured, Analyze: func(ctx context.Context, _ core.Incident) (string, error) {
+			if captured == "old-model" {
+				close(started)
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+			}
+			return captured + " diagnosis", nil
+		}}
+	}
+	if _, err = m.InspectNode(context.Background(), "remote"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not start")
+	}
+	version.Store("new-model")
+	close(release)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err = q.WaitIdle(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if job, _ := s.LatestAnalysis("node:remote"); job.State != "stale" || job.Model != "old-model" {
+		t.Fatal(job)
+	}
+	if s.Inspections("remote", 1)[0].AIUsed {
+		t.Fatal("old settings published")
+	}
+	if _, err = m.InspectNode(context.Background(), "remote"); err != nil {
+		t.Fatal(err)
+	}
+	if err = q.WaitIdle(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if check := s.Inspections("remote", 1)[0]; !check.AIUsed || check.Model != "new-model" || check.Analysis != "new-model diagnosis" {
+		t.Fatal(check)
+	}
+	if !m.Status().AIConfigured {
+		t.Fatal("snapshot analyzer reported unconfigured")
+	}
+}

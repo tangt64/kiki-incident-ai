@@ -1,0 +1,9 @@
+FROM docker.io/library/python:3.11-slim-bookworm
+RUN pip install --no-cache-dir fastembed==0.7.4 && useradd --uid 10002 --create-home embedding && mkdir /models && chown embedding:embedding /models
+WORKDIR /app
+COPY packaging/vector/embedding_server.py /app/embedding_server.py
+USER 10002:10002
+ENV PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1 EMBEDDING_CACHE=/models
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --start-period=180s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3)"
+CMD ["python", "/app/embedding_server.py"]

@@ -1,0 +1,16 @@
+/data/
+/bin/
+/dist/
+/output/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.exe
+*.test
+__pycache__/
+*.pyc
+/.codex/
+/.agents/
+/.aws/

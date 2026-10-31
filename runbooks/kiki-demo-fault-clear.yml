@@ -1,0 +1,38 @@
+---
+- name: Clear one KIKI training fault
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Confirm the selected unit is a training service
+      ansible.builtin.assert:
+        that:
+          - demo_unit is match('^kiki-demo-fault-(kubelet|containerd|network|firewall|agent)\.service$')
+
+    - name: Read current training service state
+      ansible.builtin.command:
+        argv: [systemctl, is-failed, "{{ demo_unit }}"]
+      register: state_before
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Clear failure of the training service
+      ansible.builtin.command:
+        argv: [systemctl, reset-failed, "{{ demo_unit }}"]
+      become: true
+      when: not ansible_check_mode
+
+    - name: Read state after clearing the training service
+      ansible.builtin.command:
+        argv: [systemctl, is-failed, "{{ demo_unit }}"]
+      register: state_after
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: not ansible_check_mode
+
+    - name: Confirm training failure is cleared
+      ansible.builtin.assert:
+        that:
+          - state_after.stdout != 'failed'
+      when: not ansible_check_mode
