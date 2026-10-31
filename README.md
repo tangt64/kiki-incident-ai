@@ -8,7 +8,7 @@
 
 주 개발 저장소: [git.vlab.dustbox.kr/dustbox/kiki-incident-ai](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai)
 
-이 GitHub 저장소는 비공식 검토본이다. 주 저장소의 주소·개발 이력을 변경하지 않으며 운영 자동 배포와도 연결하지 않는다.
+이 브랜치는 비공식 검토본입니다. 주 저장소의 `main`·`v1`을 대체하지 않으며 운영 자동 배포와 연결하지 않습니다. [GitHub의 별도 검토본](https://github.com/tangt64/kiki-incident-ai)은 비공개 상태로 유지합니다.
 
 systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, 승인된 대응을 실행·검증하며 해결 지식을 축적합니다. KIKI OS와 일반 Linux 노드가 중심입니다.
 
@@ -27,7 +27,7 @@ systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, �
 Go 1.25 이상의 환경에서 다음 명령을 실행합니다.
 
 ```sh
-git clone https://github.com/tangt64/kiki-incident-ai.git
+git clone --branch ai-refactor/unofficial-rag-20261101 https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai.git
 cd kiki-incident-ai
 export INCIDENT_API_TOKEN="$(openssl rand -hex 32)"
 export INCIDENT_ADDR=127.0.0.1:8088
@@ -43,6 +43,8 @@ LLM은 설정 화면에서 OpenAI 호환 채팅 API 주소와 모델명을 지�
 
 - [비공식 배포 범위·검토 결과](docs/unofficial-release.md)
 - [운영 배포·검증 기록](docs/deployment-history.md)
+- [PC·모바일·RAG 화면 캡처](docs/screenshots/README.md)
+- [주 저장소와 비공식 브랜치의 관계](docs/source-repositories.md)
 - [컨테이너 실행](docs/container.md)
 - [Qdrant·공통 검색·터미널랩 연결](docs/vector-knowledge.md)
 - [관리자 RAG 지식 관리](docs/rag-administration.md)
@@ -50,3 +52,9 @@ LLM은 설정 화면에서 OpenAI 호환 채팅 API 주소와 모델명을 지�
 - [보안 안내](SECURITY.md)
 
 라이선스는 Apache-2.0입니다. 외부 모델·패키지·도구에는 각각의 라이선스가 적용됩니다. 데이터는 기본적으로 JSON 파일에 저장하며 같은 파일을 여러 서버 프로세스가 동시에 쓰는 구성은 지원하지 않습니다.
+
+## KIKI OS Incident AI 화면
+
+운영 서버의 비로그인 화면입니다. RAG 검증 당시 화면과 모바일 캡처는 [전체 화면 캡처](docs/screenshots/README.md)를 참고하세요.
+
+![KIKI OS Incident AI 로그인 화면](docs/screenshots/kikios-login-desktop-20261101.png)
