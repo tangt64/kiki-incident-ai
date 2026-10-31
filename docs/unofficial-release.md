@@ -28,3 +28,7 @@ go vet -stdversion=false ./...
 ```
 
 운영 배포 환경의 주소·계정·백업 경로와 실제 지식 내용은 이 검토본의 공개 문서에 기록하지 않는다.
+
+## 운영 배포 기록
+
+2026-11-01의 RAG·브랜드 운영 배포와 검증 이력은 [배포 기록 목록](deployment-history.md)에 모았다. 실제 운영 주소·비밀값·절대 백업 경로를 제외한 사본이며 비공식 상태를 유지한다. 주 개발 저장소는 [git.vlab.dustbox.kr](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai)다.

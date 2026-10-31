@@ -6,6 +6,10 @@
 
 > 비공식 사전 검토본입니다. 정식 릴리스·장기 지원 버전이 아닙니다. 새 환경에서는 격리된 시험 노드로 먼저 확인하세요.
 
+주 개발 저장소: [git.vlab.dustbox.kr/dustbox/kiki-incident-ai](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai)
+
+이 GitHub 저장소는 비공식 검토본이다. 주 저장소의 주소·개발 이력을 변경하지 않으며 운영 자동 배포와도 연결하지 않는다.
+
 systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, 승인된 대응을 실행·검증하며 해결 지식을 축적합니다. KIKI OS와 일반 Linux 노드가 중심입니다.
 
 ## 포함 기능
@@ -38,6 +42,7 @@ LLM은 설정 화면에서 OpenAI 호환 채팅 API 주소와 모델명을 지�
 ## 안내
 
 - [비공식 배포 범위·검토 결과](docs/unofficial-release.md)
+- [운영 배포·검증 기록](docs/deployment-history.md)
 - [컨테이너 실행](docs/container.md)
 - [Qdrant·공통 검색·터미널랩 연결](docs/vector-knowledge.md)
 - [관리자 RAG 지식 관리](docs/rag-administration.md)

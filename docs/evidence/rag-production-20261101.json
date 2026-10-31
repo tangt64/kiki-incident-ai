@@ -1,0 +1,121 @@
+{
+  "record_type": "업로드용 검증 기록 요약",
+  "verified_at_kst": "2026-11-01T01:23:30.510372+09:00",
+  "final_result": {
+    "passed": true,
+    "temporary_accounts_removed": true,
+    "protected_configuration_preserved": true,
+    "original_feedback_and_policy_preserved": true,
+    "registered_nodes": 1,
+    "sync": {
+      "running": false,
+      "last_success": "2026-10-31T16:20:26.137401717Z",
+      "documents": 1282,
+      "chunks": 2554,
+      "embedded": 2,
+      "deleted": 0,
+      "embedding_inputs": 2,
+      "reused_embeddings": 0
+    },
+    "image": "localhost/kiki-incident-ai:rag-admin-20261101",
+    "ports": "127.0.0.1:16333 and 127.0.0.1:18081 only"
+  },
+  "knowledge_status": {
+    "configuration": {
+      "collection": "incident_knowledge_v1",
+      "dimensions": 384,
+      "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "namespace": "incident-ai",
+      "profile": "8acd200ac43ece88bdad2564ae8f0aba44cb5f4e176631541596d1757f0c4dbf",
+      "revision": "fastembed-0.7.4-mean-pooling-b4"
+    },
+    "enabled": true,
+    "ready": true,
+    "sync": {
+      "running": false,
+      "last_success": "2026-10-31T16:23:26.150245451Z",
+      "documents": 1283,
+      "chunks": 2556,
+      "embedded": 2,
+      "deleted": 0,
+      "embedding_inputs": 2,
+      "reused_embeddings": 0
+    }
+  },
+  "temporary_accounts_remaining": 0,
+  "images": {
+    "kiki-incident-ai": "3b85041b27143a860a8bb6fe098f55130efe28c79ae4900fa67d9efda4740c37",
+    "kiki-knowledge-embedding": "a3f15926be381c29445eb2d657d8a5ef7894529a9d1c176e0b5f5f20eb51a7f4",
+    "kiki-knowledge-qdrant": "0ad2e23181e5646b286253c04cea23f07040ca313cc377d9fa7b21db184b6406"
+  },
+  "isolated_scale_check": {
+    "passed": true,
+    "production_data_modified": false,
+    "real_nodes_contacted": false,
+    "documents": 1278,
+    "chunks": 2546,
+    "embedding_inputs": 26,
+    "reused_embeddings": 2520,
+    "embedding_peak_mib": 780.98046875,
+    "embedding_limit_mib": 1024,
+    "bootstrap_seconds": 10.018263556994498,
+    "search_hits": 5,
+    "controller_healthy_during_load": true
+  },
+  "production_browser": {
+    "passed": true,
+    "viewports": [
+      "1440x1000",
+      "390x844"
+    ],
+    "browser_plugin": "Browser plugin not available",
+    "production_kb_modified": false,
+    "temporary_accounts_used": true,
+    "mutations_verified_in_isolated_server_instance": true,
+    "eligible_documents": 1281,
+    "checks": [
+      {
+        "name": "공개 HTTPS·임시 관리자 로그인·RAG 메뉴·정상 렌더",
+        "passed": true
+      },
+      {
+        "name": "실제 운영 지식 조회·사용 상태·본문·저장 청크 일치",
+        "passed": true
+      },
+      {
+        "name": "실서버 검토 누락·오래된 버전 저장 거부·원본 불변",
+        "passed": true
+      },
+      {
+        "name": "실제 운영 KB의 공통 의미 검색·근거 반환",
+        "passed": true
+      },
+      {
+        "name": "실제 일반 사용자·무인증 관리 접근 차단",
+        "passed": true
+      },
+      {
+        "name": "로컬 전용 모델 학습 기능 운영 미반영",
+        "passed": true
+      },
+      {
+        "name": "운영 PC·모바일 메뉴·간격·가로 넘침 검사",
+        "passed": true
+      },
+      {
+        "name": "운영 페이지 런타임·콘솔·오류 오버레이·자산 오류 없음",
+        "passed": true
+      }
+    ],
+    "errors": [],
+    "consoleErrors": [],
+    "responses": []
+  },
+  "omitted_fields": [
+    "운영 URL",
+    "운영 백업 절대 경로",
+    "접속 정보",
+    "원본 지식",
+    "화면 캡처"
+  ]
+}
