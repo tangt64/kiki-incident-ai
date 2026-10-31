@@ -1,6 +1,6 @@
-<p align="center"><img src="web/logo.svg" width="88" height="88" alt="KIKI Incident AI 로고"></p>
+<p align="center"><img src="web/brand/kikios-kiki-wordmark-v1.png" width="360" height="120" alt="KIKI · 키키 공통 로고"></p>
 
-# KIKI Incident AI
+# KIKI OS Incident AI
 
 **Local LLM 기반 Linux 노드 장애 진단·복구와 검증 지식 검색 플랫폼**
 
