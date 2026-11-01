@@ -24,16 +24,16 @@ jobs:
           python3 - <<'PY'
           """Gitea의 전체 브랜치·태그를 GitHub로 단방향 보관한다."""
           import base64,json,os,subprocess,tempfile,urllib.request
-          
+
           def git(directory,*args,env=None):
               p=subprocess.run(['git',*args],cwd=directory,env=env,capture_output=True,text=True,encoding='utf-8',errors='replace')
               if p.returncode:raise RuntimeError('Git 작업 실패: '+args[0])
               return p.stdout.strip()
-          
+
           def refs(directory,url,env=None):
               raw=git(directory,'ls-remote','--heads','--tags',url,env=env)
               return {line.split()[1]:line.split()[0] for line in raw.splitlines() if not line.split()[1].endswith('^{}')}
-          
+
           def sync(source,destination,source_env=None,destination_env=None):
               with tempfile.TemporaryDirectory(prefix='kiki-mirror-') as directory:
                   git(directory,'init','--bare')
@@ -50,7 +50,7 @@ jobs:
                   return {'passed':True,'branches':sum(k.startswith('refs/heads/') for k in local),
                           'tags':sum(k.startswith('refs/tags/') for k in local),'refs':local,
                           'retained_destination_refs':sorted(set(remote)-set(local))}
-          
+
           def main():
               if os.environ.get('GITHUB_REPOSITORY')!='tangt64/kiki-incident-ai':
                   raise RuntimeError('대상 저장소가 다릅니다')
@@ -66,6 +66,6 @@ jobs:
                         GIT_CONFIG_VALUE_1='AUTHORIZATION: basic '+base64.b64encode(('x-access-token:'+token).encode()).decode())
               result=sync('https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai.git','https://github.com/tangt64/kiki-incident-ai.git',clean,auth)
               print(json.dumps(result))
-          
+
           if __name__=='__main__':main()
           PY
