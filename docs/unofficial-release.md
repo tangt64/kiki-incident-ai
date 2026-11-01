@@ -31,4 +31,6 @@ go vet -stdversion=false ./...
 
 ## 운영 배포 기록
 
+메인 Git 서버와 GitHub는 `ai-refactor/unofficial-rag-20261101`을 기본 브랜치로 사용한다. 기본 브랜치로 선택되어도 비공식 검토 단계는 그대로다. 메인 서버의 기존 `main`·`v1`은 보존하며 GitHub는 비공개 상태를 유지한다. [저장소 안내](source-repositories.md)에 변경 의미와 보존한 커밋을 기록했다.
+
 2026-11-01의 RAG·브랜드 운영 배포와 검증 이력은 [배포 기록 목록](deployment-history.md)에 모았다. 실제 운영 주소·비밀값·절대 백업 경로를 제외한 사본이며 비공식 상태를 유지한다. 주 개발 저장소는 [git.vlab.dustbox.kr](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai)다.

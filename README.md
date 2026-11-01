@@ -8,7 +8,9 @@
 
 주 개발 저장소: [git.vlab.dustbox.kr/dustbox/kiki-incident-ai](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai)
 
-이 브랜치는 비공식 검토본입니다. 주 저장소의 `main`·`v1`을 대체하지 않으며 운영 자동 배포와 연결하지 않습니다. [GitHub의 별도 검토본](https://github.com/tangt64/kiki-incident-ai)은 비공개 상태로 유지합니다.
+메인 저장소와 GitHub의 기본 브랜치는 **`ai-refactor/unofficial-rag-20261101`**입니다. 메인 저장소 첫 화면에서 이 검토본의 README와 스크린샷을 바로 확인할 수 있습니다.
+
+기본 브랜치 변경은 정식 릴리스를 의미하지 않습니다. **비공식 상태**를 유지하며, 메인 저장소의 기존 `main`·`v1` 브랜치와 커밋은 그대로 보존합니다. 운영 자동 배포와 연결하지 않으며 [GitHub의 별도 검토본](https://github.com/tangt64/kiki-incident-ai)은 비공개 상태로 유지합니다.
 
 systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, 승인된 대응을 실행·검증하며 해결 지식을 축적합니다. KIKI OS와 일반 Linux 노드가 중심입니다.
 
