@@ -1,5 +1,5 @@
 """Gitea의 전체 브랜치·태그를 GitHub로 단방향 보관한다."""
-import base64,json,os,subprocess,tempfile,urllib.request
+import base64,json,os,socket,subprocess,tempfile,urllib.request
 
 def git(directory,*args,env=None):
     print('Git 단계: '+args[0],flush=True)
@@ -31,6 +31,10 @@ def sync(source,destination,source_env=None,destination_env=None):
 def main():
     if os.environ.get('GITHUB_REPOSITORY')!='tangt64/kiki-incident-ai':
         raise RuntimeError('대상 저장소가 다릅니다')
+    print('원본 DNS: '+str(sorted({item[4][0] for item in socket.getaddrinfo('git.vlab.dustbox.kr',443)})),flush=True)
+    with urllib.request.urlopen('https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai.git/info/refs?service=git-upload-pack',timeout=15) as probe:
+        if 'application/x-git-upload-pack-advertisement' not in probe.headers.get('Content-Type',''):
+            raise RuntimeError('원본 Git 프로토콜 응답이 아닙니다')
     token=os.environ['GH_TOKEN']
     request=urllib.request.Request('https://api.github.com/repos/tangt64/kiki-incident-ai',headers={
         'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','User-Agent':'KIKI-Git-Backup'})
