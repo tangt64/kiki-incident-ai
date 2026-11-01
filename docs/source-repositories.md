@@ -7,7 +7,11 @@
 | 주 개발 저장소 | [git.vlab.dustbox.kr/dustbox/kiki-incident-ai](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai) | 기존 개발 이력과 기준 저장소 |
 | GitHub 검토본 | [tangt64/kiki-incident-ai](https://github.com/tangt64/kiki-incident-ai) | 비공개·비공식 검증본과 기록 공유 |
 
-두 서버의 게시 브랜치는 `ai-refactor/unofficial-rag-20261101`이다. 주 서버의 기존 `main`·`v1`과 기본 브랜치는 유지한다. 이번 게시를 정식 릴리스나 주 저장소 이전으로 취급하지 않는다.
+두 서버의 게시 브랜치이자 현재 기본 브랜치는 `ai-refactor/unofficial-rag-20261101`이다. 2026-11-01 메인 서버의 기본 브랜치를 `main`에서 이 비공식 브랜치로 변경해 첫 화면에 최신 README·로고·스크린샷이 표시되도록 했다. GitHub도 같은 기본 브랜치를 사용하며 비공개 상태다.
+
+메인 서버의 기존 `main`·`v1` 브랜치와 커밋은 수정·삭제하지 않았다. 기본 브랜치 선택은 저장소 첫 화면과 새 복제의 초기 체크아웃 대상을 바꾸며, 기존 작업 폴더의 현재 브랜치를 자동으로 전환하지 않는다. 정식 릴리스·태그 발행·저장소 이전·운영 재배포를 의미하지 않는다.
+
+보존 확인한 커밋은 `main`의 `8cbe3574b2be1d50be221033fb4b9276edb353fe`, `v1`의 `73da7de19d31e6c549a3e887b07718aea344fdd9`다.
 
 ## 파일과 이력
 
