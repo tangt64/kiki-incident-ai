@@ -27,3 +27,7 @@ RAG 관리 최초 운영 배포를 검증한 캡처로, KIKI OS 로고를 적용
 ## 저장소 첫 화면 최종 확인 캡처
 
 메인 Git 서버와 GitHub에서 실제로 렌더링된 README 이미지 영역은 [최종 확인 기록](../repository-final-verification.md)에서 비교할 수 있다.
+
+## 두 번 푸시 운영 방식 최종 확인 캡처
+
+2026-11-01에 메인 저장소와 GitHub README에서 비공식 문구와 개별 푸시 안내가 보이는 영역을 새로 캡처했다. 원본 JPEG 2장과 상세 결과는 [최종 확인 기록](../repository-final-verification.md#개별-두-번-푸시-운영-방식-최종-확인), 해시·크기는 [검증 자료](../evidence/two-push-final-20261101.json)에 보관한다. GitHub는 비공개 상태를 유지했다.
