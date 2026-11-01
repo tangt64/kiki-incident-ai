@@ -1,0 +1,54 @@
+{
+  "recorded_date_kst": "2026-11-01",
+  "record_type": "main 통합 최종 확인 결과와 새 README 캡처 보관",
+  "verified_commits": {
+    "vlab": "cc73894f44d1bad7ea00ff0892b68a28ee805cc2",
+    "github": "cc73894f44d1bad7ea00ff0892b68a28ee805cc2"
+  },
+  "default_branches": {
+    "vlab": "main",
+    "github": "main"
+  },
+  "checks": {
+    "readme_rendered_both": true,
+    "readme_main_policy_both": true,
+    "unofficial_status_preserved": true,
+    "github_private": true,
+    "v1_commit_preserved_both": "73da7de19d31e6c549a3e887b07718aea344fdd9",
+    "main_previous_history_preserved": true,
+    "auto_mirror_not_used": true
+  },
+  "documents_verified_both": [
+    "docs/main-integration-20261101.md",
+    "docs/source-repositories.md",
+    "docs/git-mirror-recovery.md",
+    "docs/unofficial-release.md"
+  ],
+  "screenshots": [
+    {
+      "path": "docs/screenshots/vlab-main-final-20261101.jpg",
+      "repository": "vlab",
+      "format": "JPEG",
+      "width": 1265,
+      "height": 712,
+      "bytes": 116350,
+      "sha256": "23a747e16f2c389d483152ee5b91a52195b6e74d380daac0d5b5599c1957609c",
+      "edited_after_capture": false
+    },
+    {
+      "path": "docs/screenshots/github-main-final-20261101.jpg",
+      "repository": "github",
+      "format": "JPEG",
+      "width": 1265,
+      "height": 712,
+      "bytes": 108726,
+      "sha256": "1f590da142031b163bb759a0854067a2b34a2b653d9fe3dc6e3ede6847ebe78f",
+      "edited_after_capture": false
+    }
+  ],
+  "screenshot_scope": "README 본문의 main 안내·비공식 문구·개별 푸시 정책. 기본 브랜치·v1·GitHub 비공개는 Git ref 및 별도 메타데이터로 확인.",
+  "scope_note": "앞선 최종 점검의 문서 4개씩 열람 결과를 보관하고 이번 요청에서 README 새 캡처와 기본 브랜치·v1·비공개를 재확인했다.",
+  "sensitive_information_in_screenshots": false,
+  "production_data_modified": false,
+  "new_functional_tests_performed": false
+}

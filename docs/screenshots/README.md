@@ -31,3 +31,7 @@ RAG 관리 최초 운영 배포를 검증한 캡처로, KIKI OS 로고를 적용
 ## 두 번 푸시 운영 방식 최종 확인 캡처
 
 2026-11-01에 메인 저장소와 GitHub README에서 비공식 문구와 개별 푸시 안내가 보이는 영역을 새로 캡처했다. 원본 JPEG 2장과 상세 결과는 [최종 확인 기록](../repository-final-verification.md#개별-두-번-푸시-운영-방식-최종-확인), 해시·크기는 [검증 자료](../evidence/two-push-final-20261101.json)에 보관한다. GitHub는 비공개 상태를 유지했다.
+
+## main 통합 후 최종 확인 캡처
+
+2026-11-01 main 통합 후 양쪽 README의 기본 브랜치 안내와 비공식 문구를 새로 캡처한 원본 JPEG 2장이다. [최종 확인 기록](../main-integration-20261101.md#최종-확인-결과와-스크린샷)과 [크기·SHA-256 자료](../evidence/main-integration-final-20261101.json)를 참고한다. 기존 v1과 GitHub 비공개·비공식 상태를 유지했다.
