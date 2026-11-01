@@ -1,0 +1,49 @@
+{
+  "passed": true,
+  "source": "Gitea",
+  "backup": "GitHub private",
+  "restore_target": "isolated empty local bare repository",
+  "refs": {
+    "refs/heads/ai-refactor/unofficial-rag-20261101": "ddda547cc6b31b0731d01576bee709cd39a99758",
+    "refs/heads/main": "8cbe3574b2be1d50be221033fb4b9276edb353fe",
+    "refs/heads/v1": "73da7de19d31e6c549a3e887b07718aea344fdd9"
+  },
+  "branches": 3,
+  "tags": 0,
+  "fsck": "backup and restored passed",
+  "verified_files": [
+    {
+      "path": "README.md",
+      "sha256": "da74f4cd3c2c26e781213e074765fe4b31ed57315de3662549018be8c813d503"
+    },
+    {
+      "path": "docs/git-mirror-recovery.md",
+      "sha256": "5f4560a9495e0f860262b5319c718fafa9d6ff66f95245a07a44d093c425d390"
+    },
+    {
+      "path": ".github/workflows/gitea-backup.yml",
+      "sha256": "4e7d2ee389d6e0b7513873f835d776a7a55b96a605b914f827da69240f0bc858"
+    },
+    {
+      "path": "docs/screenshots/github-readme-final-20261101.png",
+      "sha256": "d5d91aa587efd921a687a31d5a99252f77c09b59fbb39e05631bbda2f87cf514"
+    },
+    {
+      "path": "docs/screenshots/kikios-login-desktop-20261101.png",
+      "sha256": "3e41efecde6174d68c48deb76df108a3bcc6a79c37d4326322eb56b6a22a0b11"
+    },
+    {
+      "path": "docs/screenshots/kikios-login-mobile-menu-20261101.png",
+      "sha256": "08832b549a7645b721a9fe1b31613111857faa689254f92bec13a1ad5dcef169"
+    },
+    {
+      "path": "docs/screenshots/rag-admin-before-brand-20261101.png",
+      "sha256": "c25b23ca60956ea0b4a28c11ac44f0fa18d0478dd74d641bdf7fb6cab6bfd1bb"
+    },
+    {
+      "path": "docs/screenshots/vlab-readme-final-20261101.png",
+      "sha256": "10e847679de92b42334e7ecbde5a90d2457ca52bf721b06b0d540a14b87b2995"
+    }
+  ],
+  "runtime_restore_tested": false
+}
