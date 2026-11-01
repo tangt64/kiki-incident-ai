@@ -8,11 +8,11 @@
 
 주 개발 저장소: [git.vlab.dustbox.kr/dustbox/kiki-incident-ai](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai)
 
-메인 저장소와 GitHub의 기본 브랜치는 `ai-refactor/unofficial-rag-20261101`입니다. 메인 저장소 첫 화면에서 이 검토본의 README와 스크린샷을 바로 확인할 수 있습니다.
+메인 저장소와 GitHub의 기본 브랜치는 `main`입니다. 검증한 변경사항을 `main`에 통합했으며, 저장소 첫 화면에서 최신 README와 스크린샷을 확인할 수 있습니다.
 
-기본 브랜치 변경은 정식 릴리스를 의미하지 않습니다. **비공식 상태**를 유지하며, 메인 저장소의 기존 `main`·`v1` 브랜치와 커밋은 그대로 보존합니다. 운영 자동 배포와 연결하지 않으며 [GitHub의 별도 검토본](https://github.com/tangt64/kiki-incident-ai)은 비공개 상태로 유지합니다.
+기본 브랜치 변경은 정식 릴리스를 의미하지 않습니다. **비공식 상태**를 유지하며, 기존 `v1` 브랜치는 그대로 보존하고, 이전 `main`의 커밋 이력도 유지합니다. 운영 자동 배포와 연결하지 않으며 [GitHub의 별도 검토본](https://github.com/tangt64/kiki-incident-ai)은 비공개 상태로 유지합니다.
 
-Gitea의 전체 브랜치·태그를 GitHub 비공개 저장소에 최초 복제했습니다. 이후에는 같은 검증 커밋을 Gitea와 GitHub에 각각 푸시합니다. 자동 미러는 사용하지 않습니다. `main`은 향후 지속적인 릴리스 통합 기준이며, 확정된 버전마다 `v1`, `v2`, `v3` 브랜치를 보존합니다. 현재 `main`·`v1`의 커밋은 변경하지 않습니다.
+Gitea의 전체 브랜치·태그를 GitHub 비공개 저장소에 최초 복제했습니다. 이후에는 같은 검증 커밋을 Gitea와 GitHub에 각각 푸시합니다. 자동 미러는 사용하지 않습니다. `main`은 지속적인 개발·릴리스 통합 기준이며, 확정된 버전마다 `v1`, `v2`, `v3` 브랜치를 보존합니다. 새 버전은 확정 시에만 만들며, 이번 통합으로 정식 릴리스나 새 태그를 발행하지 않습니다.
 
 systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, 승인된 대응을 실행·검증하며 해결 지식을 축적합니다. KIKI OS와 일반 Linux 노드가 중심입니다.
 
@@ -31,7 +31,7 @@ systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, �
 Go 1.25 이상의 환경에서 다음 명령을 실행합니다.
 
 ```sh
-git clone --branch ai-refactor/unofficial-rag-20261101 https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai.git
+git clone --branch main https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai.git
 cd kiki-incident-ai
 export INCIDENT_API_TOKEN="$(openssl rand -hex 32)"
 export INCIDENT_ADDR=127.0.0.1:8088
@@ -49,6 +49,7 @@ LLM은 설정 화면에서 OpenAI 호환 채팅 API 주소와 모델명을 지�
 - [운영 배포·검증 기록](docs/deployment-history.md)
 - [저장소 첫 화면 최종 확인·캡처](docs/repository-final-verification.md)
 - [PC·모바일·RAG 화면 캡처](docs/screenshots/README.md)
+- [main 통합·기본 브랜치 변경](docs/main-integration-20261101.md)
 - [주 저장소와 비공식 브랜치의 관계](docs/source-repositories.md)
 - [두 저장소 개별 푸시·버전 브랜치·복구](docs/git-mirror-recovery.md)
 - [컨테이너 실행](docs/container.md)
