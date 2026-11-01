@@ -23,3 +23,7 @@ RAG 관리 최초 운영 배포를 검증한 캡처로, KIKI OS 로고를 적용
 스크린샷은 검토한 원본 파일을 그대로 복사했다. 해시·크기·출처와 새 캡처의 검증 결과는 [캡처 목록](../evidence/screenshots-20261101.json)에 보관한다. 기존 브라우저 탭을 사용할 수 없어 새 비로그인 Playwright·Chrome 세션으로 현재 화면을 캡처했으며 운영 데이터를 변경하지 않았다.
 
 관련 기록: [RAG 운영 배포](../rag-production-deployment.md), [KIKI OS 브랜드 운영 배포](../kikios-brand-production-deployment.md), [전체 배포 기록](../deployment-history.md).
+
+## 저장소 첫 화면 최종 확인 캡처
+
+메인 Git 서버와 GitHub에서 실제로 렌더링된 README 이미지 영역은 [최종 확인 기록](../repository-final-verification.md)에서 비교할 수 있다.
