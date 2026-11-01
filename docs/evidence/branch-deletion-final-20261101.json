@@ -1,0 +1,60 @@
+{
+  "recorded_date_kst": "2026-11-01",
+  "record_type": "통합 완료 브랜치 삭제 최종 확인 결과와 원본 브랜치 목록 캡처",
+  "verified_commits": {
+    "vlab": "98cdc5fd4c54b1851cbcd264756f7906804952d7",
+    "github": "98cdc5fd4c54b1851cbcd264756f7906804952d7"
+  },
+  "active_branches_both": [
+    "main",
+    "v1"
+  ],
+  "default_branch_both": "main",
+  "removed_branch": "ai-refactor/unofficial-rag-20261101",
+  "checks": {
+    "removed_branch_absent_from_remote_heads_both": true,
+    "v1_commit_preserved_both": "73da7de19d31e6c549a3e887b07718aea344fdd9",
+    "github_private": true,
+    "unofficial_status_preserved_both": true,
+    "readme_rendered_both": true,
+    "document_rendering_and_deletion_record_both": true,
+    "integration_history_preserved": true,
+    "auto_mirror_not_used": true
+  },
+  "documents_verified_both": [
+    "README.md",
+    "docs/main-integration-20261101.md",
+    "docs/source-repositories.md"
+  ],
+  "gitea_deleted_branch_restore_record_visible": true,
+  "gitea_restore_record_is_active_branch": false,
+  "screenshots": [
+    {
+      "path": "docs/screenshots/vlab-branch-deletion-final-20261101.jpg",
+      "repository": "vlab",
+      "source_url": "https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai/branches",
+      "format": "JPEG",
+      "width": 1280,
+      "height": 720,
+      "bytes": 68258,
+      "sha256": "af4b136d3876f37332285e4e8816f4d4e11b7a632560752dd532f33ef833d09d",
+      "edited_after_capture": false
+    },
+    {
+      "path": "docs/screenshots/github-branch-deletion-final-20261101.jpg",
+      "repository": "github",
+      "source_url": "https://github.com/tangt64/kiki-incident-ai/branches/all",
+      "format": "JPEG",
+      "width": 1265,
+      "height": 869,
+      "bytes": 50484,
+      "sha256": "7e7efb6ce832aab7ae560d3140f963bbb693ed650e173a8d6ab0225d75e6ea03",
+      "edited_after_capture": false
+    }
+  ],
+  "screenshot_scope": "브랜치 목록 화면. GitHub 비공개·제품 비공식 상태는 별도 메타데이터와 README·문서 열람으로 확인.",
+  "scope_note": "앞선 최종 확인 결과를 보관하고 이번 요청에서 원격 브랜치·v1·기본 브랜치·GitHub 비공개를 재확인하며 새 캡처를 저장했다.",
+  "sensitive_information_in_screenshots": false,
+  "production_data_modified": false,
+  "new_functional_tests_performed": false
+}

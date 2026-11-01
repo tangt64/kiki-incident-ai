@@ -35,3 +35,7 @@ RAG 관리 최초 운영 배포를 검증한 캡처로, KIKI OS 로고를 적용
 ## main 통합 후 최종 확인 캡처
 
 2026-11-01 main 통합 후 양쪽 README의 기본 브랜치 안내와 비공식 문구를 새로 캡처한 원본 JPEG 2장이다. [최종 확인 기록](../main-integration-20261101.md#최종-확인-결과와-스크린샷)과 [크기·SHA-256 자료](../evidence/main-integration-final-20261101.json)를 참고한다. 기존 v1과 GitHub 비공개·비공식 상태를 유지했다.
+
+## 브랜치 삭제 후 최종 확인 캡처
+
+2026-11-01 main과 v1만 남은 양쪽 브랜치 목록을 원본 JPEG 2장으로 캡처했다. [삭제 최종 확인 기록](../branch-deletion-final-20261101.md)과 [크기·SHA-256 자료](../evidence/branch-deletion-final-20261101.json)를 참고한다. Gitea에는 삭제 브랜치의 복원용 이력도 표시된다.
