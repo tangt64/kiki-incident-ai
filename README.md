@@ -14,8 +14,6 @@
 
 Gitea의 전체 브랜치·태그를 GitHub 비공개 저장소에 최초 복제했습니다. 이후에는 같은 검증 커밋을 Gitea와 GitHub에 각각 푸시합니다. 자동 미러는 사용하지 않습니다. `main`은 향후 지속적인 릴리스 통합 기준이며, 확정된 버전마다 `v1`, `v2`, `v3` 브랜치를 보존합니다. 현재 `main`·`v1`의 커밋은 변경하지 않습니다.
 
-Gitea의 전체 브랜치·태그를 GitHub 비공개 저장소에 최초 복제했습니다. 이후에는 같은 검증 커밋을 Gitea와 GitHub에 각각 푸시합니다. 자동 미러는 사용하지 않습니다. `main`은 향후 지속적인 릴리스 통합 기준이며, 확정된 버전마다 `v1`, `v2`, `v3` 브랜치를 보존합니다. 현재 `main`·`v1`의 커밋은 변경하지 않습니다.
-
 systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, 승인된 대응을 실행·검증하며 해결 지식을 축적합니다. KIKI OS와 일반 Linux 노드가 중심입니다.
 
 ## 포함 기능
@@ -52,7 +50,6 @@ LLM은 설정 화면에서 OpenAI 호환 채팅 API 주소와 모델명을 지�
 - [저장소 첫 화면 최종 확인·캡처](docs/repository-final-verification.md)
 - [PC·모바일·RAG 화면 캡처](docs/screenshots/README.md)
 - [주 저장소와 비공식 브랜치의 관계](docs/source-repositories.md)
-- [두 저장소 개별 푸시·버전 브랜치·복구](docs/git-mirror-recovery.md)
 - [두 저장소 개별 푸시·버전 브랜치·복구](docs/git-mirror-recovery.md)
 - [컨테이너 실행](docs/container.md)
 - [Qdrant·공통 검색·터미널랩 연결](docs/vector-knowledge.md)
