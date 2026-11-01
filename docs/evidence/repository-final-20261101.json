@@ -1,0 +1,38 @@
+{
+  "recorded_date_kst": "2026-11-01",
+  "record_type": "앞서 완료한 저장소 첫 화면 최종 검사의 보관 기록",
+  "verified_commits": {
+    "vlab": "66c6597a2099aff5ab8ca253bd4beec172251c06",
+    "github": "d66a1cd9ea5e513529ae07459c02f52c1448ac76"
+  },
+  "default_branch": "ai-refactor/unofficial-rag-20261101",
+  "checks": {
+    "readme_rendered": true,
+    "brand_logo_loaded": true,
+    "readme_screenshot_loaded": true,
+    "formatting_issue_fixed": true,
+    "file_contents_identical": true,
+    "unofficial_status_preserved": true,
+    "github_private": true,
+    "main_commit_preserved": "8cbe3574b2be1d50be221033fb4b9276edb353fe",
+    "v1_commit_preserved": "73da7de19d31e6c549a3e887b07718aea344fdd9"
+  },
+  "screenshots": [
+    {
+      "path": "docs/screenshots/vlab-readme-final-20261101.png",
+      "sha256": "10e847679de92b42334e7ecbde5a90d2457ca52bf721b06b0d540a14b87b2995",
+      "width": 65536,
+      "height": 4292542531,
+      "repository": "메인 저장소"
+    },
+    {
+      "path": "docs/screenshots/github-readme-final-20261101.png",
+      "sha256": "d5d91aa587efd921a687a31d5a99252f77c09b59fbb39e05631bbda2f87cf514",
+      "width": 65536,
+      "height": 4292542531,
+      "repository": "GitHub"
+    }
+  ],
+  "images_edited_after_capture": false,
+  "production_data_modified": false
+}
