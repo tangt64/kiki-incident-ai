@@ -31,7 +31,7 @@ systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, �
 Go 1.25 이상의 환경에서 다음 명령을 실행합니다.
 
 ```sh
-git clone --branch main https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai.git
+git clone --branch main https://github.com/tangt64/kiki-incident-ai.git
 cd kiki-incident-ai
 export INCIDENT_API_TOKEN="$(openssl rand -hex 32)"
 export INCIDENT_ADDR=127.0.0.1:8088
@@ -69,3 +69,4 @@ LLM은 설정 화면에서 OpenAI 호환 채팅 API 주소와 모델명을 지�
 ## 2026-11-02 업데이트
 공개 503과 프록시 장애가 함께 확인된 경우, 자동 복구 권한과 별개로 장애를 실패 상태 및 수동 조치 필요 사유로 보고하도록 보완했습니다. 승인·실행 범위는 확대하지 않습니다.
 GitHub 공개 저장소와 Gitea 비공개 저장소는 각각 관리하며 운영 비밀과 실행 환경은 포함하지 않습니다.
+
