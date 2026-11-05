@@ -1,0 +1,103 @@
+{
+  "deployed": true,
+  "date_kst": "2026-11-05",
+  "app_image": "localhost/kiki-incident-ai:security-menu-20261105",
+  "app_image_id": "0982bc61344108e9378b67cfed997ba67ce178d0dbb30a018c3478afffa27588",
+  "worker_image": "localhost/kiki-security-worker:security-menu-20261105",
+  "binary_sha256": "e04c052ae841879a1155e4c5c3a9119fccd9e256af0c39b5a6238e3118ae9edc",
+  "web_sha256": {
+    "daybreak.js": "131e7717e04d5611c48d1f67b2480c810565cabccb16fcb01cc32248fd31dbfb",
+    "openscap.js": "49d43f318cd8f3f7615836f81314c048a6a3f50a798fca4e688cf70cded85b74",
+    "terminal-lab.js": "775dbb61245d2c84f5bca405cb44f6dd07dfb6ceb5743a968a329c5b51a0fbe4",
+    "index.html": "34e75426c64e44513aa982a6f5a6db9556c5e1101636dca03bdba00b30889eed",
+    "security-menu.js": "f4a5096ee10df600a158e0a448bbc1f881655a9c7b03fe4ba1eaaf7feaba8500",
+    "security-menu.css": "366258a5d4c8570572c20b0c72108f04f3713e6826cc52e02ccfe414721675ad"
+  },
+  "history_jobs": 11,
+  "security_knowledge_preserved": true,
+  "security_bindings_preserved": true,
+  "configuration_preserved": true,
+  "no_new_inspections": true,
+  "switch_to_ready_seconds": 20.47,
+  "backup": "/var/backups/kiki-incident-ai/security-menu-20261105",
+  "health": {
+    "status": "ok"
+  },
+  "services": {
+    "kiki-incident-ai-container": "active",
+    "kiki-security-worker": "active",
+    "kiki-knowledge-qdrant": "active",
+    "kiki-knowledge-embedding": "active"
+  },
+  "verified_knowledge_after_ui": 3,
+  "history_after_ui": 11,
+  "canary_removed": true,
+  "temporary_env_removed": true,
+  "rag_ready": true,
+  "ui": {
+    "local": {
+      "passed": true,
+      "local_fixtures": true,
+      "production": false,
+      "url": "http://127.0.0.1:55024/#security",
+      "viewports": [
+        "1440x1000",
+        "390x844"
+      ],
+      "checks": [
+        "four tabs",
+        "reload retains tab",
+        "history details and pagination",
+        "settings has no execution/results",
+        "no automatic scan or policy changes",
+        "mobile menu and no overflow",
+        "viewer controls disabled"
+      ],
+      "mutations": [],
+      "errors": []
+    },
+    "canary": {
+      "passed": true,
+      "local_fixtures": false,
+      "production": false,
+      "canary": true,
+      "url": "http://127.0.0.1:51602/#security",
+      "viewports": [
+        "1440x1000",
+        "390x844"
+      ],
+      "checks": [
+        "four tabs",
+        "reload retains tab",
+        "history details and pagination",
+        "settings has no execution/results",
+        "no automatic scan or policy changes",
+        "mobile menu and no overflow"
+      ],
+      "mutations": [],
+      "errors": []
+    },
+    "production": {
+      "passed": true,
+      "local_fixtures": false,
+      "production": true,
+      "canary": false,
+      "url": "https://incident-ai.lab.terminal-lab.kr/#security",
+      "viewports": [
+        "1440x1000",
+        "390x844"
+      ],
+      "checks": [
+        "four tabs",
+        "reload retains tab",
+        "history details and pagination",
+        "settings has no execution/results",
+        "no automatic scan or policy changes",
+        "mobile menu and no overflow"
+      ],
+      "mutations": [],
+      "errors": [],
+      "consoleMessages": []
+    }
+  }
+}

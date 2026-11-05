@@ -1,0 +1,18 @@
+#view-security [hidden]{display:none!important}
+.security-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0;padding-bottom:14px;border-bottom:1px solid #d6e0f0}
+#view-security .security-tabs [role=tab]{background:#f5f8ff;color:#25466e;border:1px solid #cedaf1}
+#view-security .security-tabs [aria-selected=true]{background:#245de0;color:white;border-color:#245de0}
+.security-tabs button:focus-visible{outline:3px solid #80adff;outline-offset:3px}
+#view-security [role=tabpanel]{min-width:0;overflow-wrap:anywhere}
+.security-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
+.security-metric,.security-history-row,.security-summary-row{border:1px solid #d5e0ef;border-radius:10px;background:#fff;padding:16px;margin:12px 0}
+.security-metric strong{display:block;font-size:24px;margin:8px 0;color:#214e9d}
+.security-history-row summary{font-weight:600;cursor:pointer;line-height:1.6}
+.security-history-row p,.security-summary-row p{white-space:pre-wrap;overflow-wrap:anywhere}
+.security-failed{border-left:4px solid #dc3545;background:#fff7f7}
+.security-ok{border-left:4px solid #245de0}
+.security-unknown{border-left:4px solid #d29b20;background:#fffcf3}
+.security-settings-note{margin-top:12px}
+#security-daybreak .daybreak-result{margin:12px 0;padding:12px;border:1px solid #d5e0ef;border-radius:8px}
+#security-daybreak .daybreak-finding-details span{display:block;margin:6px 0;overflow-wrap:anywhere}
+@media(max-width:640px){.security-tabs{display:grid;grid-template-columns:1fr 1fr}.security-tabs button{width:100%;font-size:13px}.security-metrics{grid-template-columns:1fr}.security-history-row,.security-summary-row{padding:12px}}

@@ -30,3 +30,14 @@ RAG 배포에서는 로컬 임베딩과 Qdrant를 구성하고 실제 조회·�
 ## 저장소 첫 화면 최종 확인
 
 [최종 확인 결과와 캡처](repository-final-verification.md)에 양쪽 README·이미지 로딩·비공식 상태·기존 브랜치 보존 검사 결과를 보관했다.
+
+## 2026-11-04~05 OpenSCAP·보안 검사
+
+| 변경 | 기록 | 검증 |
+| --- | --- | --- |
+| 실제 원격 OpenSCAP·Incident/RAG | [운영 배포](openscap-production-20261104.md) | 선택 규칙 실패 3개 수집, SSH·범위 고정·권한 확인 |
+| 실패 조치·재검사·검증 지식 | [조치 기록](openscap-remediation-20261105.md) | 기존 SSH 유지, 8개 pass, 검증 지식 3건 실제 Qdrant 검색 |
+| 보안 검사 메뉴·이력 API | [메뉴 배포](security-menu-production-20261105.md) | 네 탭·설정 분리·조회 권한·PC/모바일·자동 변경 요청 없음 |
+| 소스·문서·캡처 게시 | [게시 기록](openscap-publish-20261105.md) | 양쪽 main 개별 푸시, v1 보존, 비공개·비공식 |
+
+이번 Git 게시에서는 운영 재배포나 노드 재검사를 수행하지 않습니다. [운영 캡처](screenshots/README.md)는 당시 결과이며 현재 상태의 지속적인 보증이 아닙니다.

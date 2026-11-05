@@ -1,0 +1,5 @@
+FROM docker.io/library/node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends openscap-scanner python3 && rm -rf /var/lib/apt/lists/*
+COPY openscap_scan.py /opt/kiki/openscap_scan.py
+WORKDIR /app
+CMD ["sleep", "infinity"]

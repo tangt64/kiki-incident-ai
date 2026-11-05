@@ -39,3 +39,27 @@ RAG 관리 최초 운영 배포를 검증한 캡처로, KIKI OS 로고를 적용
 ## 브랜치 삭제 후 최종 확인 캡처
 
 2026-11-01 main과 v1만 남은 양쪽 브랜치 목록을 원본 JPEG 2장으로 캡처했다. [삭제 최종 확인 기록](../branch-deletion-final-20261101.md)과 [크기·SHA-256 자료](../evidence/branch-deletion-final-20261101.json)를 참고한다. Gitea에는 삭제 브랜치의 복원용 이력도 표시된다.
+
+## 2026-11-04~05 OpenSCAP·보안 검사 운영 캡처
+
+운영 사이트에서 촬영한 원본입니다. 비밀번호·토큰 원문은 없으며 노드명·검사·Incident 식별자가 포함됩니다. 캡처 당시의 상태와 과거 이력을 보여 줍니다. [파일 크기·해상도·SHA-256 목록](../evidence/openscap-security-screenshots-20261105.json), [메뉴 검증](../security-menu-production-20261105.md), [조치·검색 검증](../openscap-remediation-20261105.md)을 함께 확인하세요.
+
+### 보안 검사 메뉴·현황
+
+![운영 보안 검사 메뉴와 검사 현황](security-overview-desktop-20261105.png)
+
+### 모바일
+
+![운영 보안 검사 모바일](security-overview-mobile-20261105.png)
+
+### 조치·재검사 이력
+
+![실제 검사 작업 이력과 Daybreak 최근 이력](security-history-desktop-20261105.png)
+
+과거 실패 작업은 빨간색 이력으로 남습니다. Daybreak의 과거 SSH 실패도 그대로 표시되며 OpenSCAP 재검사 통과와 구분합니다.
+
+### 조치 이전 실패 3개
+
+![11월 4일 OpenSCAP 실제 실패 규칙과 수집 결과](openscap-production-desktop-20261104.png)
+
+이 화면은 보안 메뉴 분리 전의 역사적 캡처입니다. 이후 같은 정책 재검사 8개 pass와 RAG 검색 결과는 별도 증빙 JSON에 보관했습니다.

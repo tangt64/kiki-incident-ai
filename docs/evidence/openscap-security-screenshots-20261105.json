@@ -1,0 +1,44 @@
+{
+  "screenshots": [
+    {
+      "path": "docs/screenshots/openscap-production-desktop-20261104.png",
+      "width": 758,
+      "height": 1696,
+      "bytes": 177944,
+      "sha256": "d4da72d63aa941bd976b073d538467e5bfdefe29013580e2d3f9d709317c8fd1",
+      "scope": "운영",
+      "captured_date": "20261104",
+      "review": "원본 캡처 보존, 비밀번호·토큰 원문 없음. 노드명·검사 및 Incident 식별자 포함."
+    },
+    {
+      "path": "docs/screenshots/security-overview-desktop-20261105.png",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 180161,
+      "sha256": "b572f98101cdef5a2501bdb76520576e5861afdb183633be20ac88a75cd1f7cf",
+      "scope": "운영",
+      "captured_date": "20261105",
+      "review": "원본 캡처 보존, 비밀번호·토큰 원문 없음. 노드명·검사 및 Incident 식별자 포함."
+    },
+    {
+      "path": "docs/screenshots/security-overview-mobile-20261105.png",
+      "width": 390,
+      "height": 844,
+      "bytes": 45037,
+      "sha256": "485d1aace7ade6260e20cc62ed1df496d52ce64d80556038adcc65f2ca31d713",
+      "scope": "운영",
+      "captured_date": "20261105",
+      "review": "원본 캡처 보존, 비밀번호·토큰 원문 없음. 노드명·검사 및 Incident 식별자 포함."
+    },
+    {
+      "path": "docs/screenshots/security-history-desktop-20261105.png",
+      "width": 758,
+      "height": 1701,
+      "bytes": 214669,
+      "sha256": "4d9e7efa027dbf4d60292866e8a2c0579c80e59c5ebbcc774d077ccf710f26ed",
+      "scope": "운영",
+      "captured_date": "20261105",
+      "review": "원본 캡처 보존, 비밀번호·토큰 원문 없음. 노드명·검사 및 Incident 식별자 포함."
+    }
+  ]
+}

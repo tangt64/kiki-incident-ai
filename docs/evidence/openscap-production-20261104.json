@@ -1,0 +1,63 @@
+{
+  "deployment": {
+    "deployed": true,
+    "image": "localhost/kiki-incident-ai:openscap-rag-20261104",
+    "image_id": "84341469ac531cf78b4bc27064b7350ece2d265e777b61e660db526cd8f2ddba",
+    "binary_sha256": "2012095a4b8919477c0cb4c5ff2b5adcd26a347efc6dd543288524b81ee35703",
+    "protected_settings_preserved": true,
+    "canary_scan": "scan-51b597f65ab266a6b6a578ac",
+    "backup": "/var/backups/kiki-incident-ai/openscap-20261104"
+  },
+  "verification": {
+    "passed": true,
+    "date_kst": "2026-11-04",
+    "node": "www.terminal-lab.kr",
+    "profile": "xccdf_org.kiki_profile_readonly_node_baseline",
+    "oscap_version": "OpenSCAP command line tool (oscap) 1.3.14",
+    "counts": {
+      "error": 0,
+      "fail": 3,
+      "notapplicable": 0,
+      "notchecked": 0,
+      "notselected": 0,
+      "pass": 5,
+      "unknown": 0
+    },
+    "first_scan": "scan-b9b7616e007703448d5ea8de",
+    "rescan": "scan-14b8083c96139c6bdf832f55",
+    "incident_ids": [
+      "inc-9077d81d0eb40abf",
+      "inc-452a495c34134c78",
+      "inc-db3c75d38126738b"
+    ],
+    "duplicate_collection_safe": true,
+    "failed_knowledge_rejected": true,
+    "unresolved_openscap_excluded_from_rag": true,
+    "vector_search_hits": 5,
+    "qdrant_points": 7287,
+    "node_pinned_scope_enforced": true,
+    "services": {
+      "kiki-incident-ai-container": "active",
+      "kiki-security-worker": "active",
+      "kiki-knowledge-qdrant": "active",
+      "kiki-knowledge-embedding": "active"
+    },
+    "changes_to_security_settings": false
+  },
+  "health": {
+    "status": "ok"
+  },
+  "canary_removed": true,
+  "temporary_env_removed": true,
+  "browser": {
+    "passed": true,
+    "production": true,
+    "readonly_scan": true,
+    "rules": 8,
+    "fail": 3,
+    "failed_knowledge_disabled": true,
+    "desktop": true,
+    "mobile": true,
+    "pageErrors": []
+  }
+}

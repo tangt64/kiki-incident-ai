@@ -1,0 +1,4 @@
+FROM localhost/kiki-openscap-local:20261104
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-server openssh-client sudo && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_*_key*
+COPY openscap_scan.py /opt/kiki/openscap_scan.py
+CMD ["sleep", "infinity"]

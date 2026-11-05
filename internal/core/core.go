@@ -72,6 +72,7 @@ type AutomaticRepairStep struct {
 }
 
 type Incident struct {
+	SecurityRule            *SecurityRuleState   `json:"security_rule,omitempty"`
 	NodeID                  string               `json:"node_id,omitempty"`
 	AutopilotApproved       bool                 `json:"autopilot_approved,omitempty"`
 	AutopilotPolicyVersion  string               `json:"autopilot_policy_version,omitempty"`
@@ -163,6 +164,7 @@ func (s *Store) AuthorizeAutoRemediation(id, fingerprint, operator string) error
 }
 
 type State struct {
+	SecurityScanBindings    map[string]SecurityScanBinding   `json:"security_scan_bindings,omitempty"`
 	ServiceRecoveryGrants   []ServiceRecoveryGrant           `json:"service_recovery_grants,omitempty"`
 	ServiceRecoveryAttempts []ServiceRecoveryAttempt         `json:"service_recovery_attempts,omitempty"`
 	ServiceRecoveryBudgets  map[string]ServiceRecoveryBudget `json:"service_recovery_budgets,omitempty"`
@@ -1032,6 +1034,9 @@ func (s *Store) Learn(id, engineer, resolution string, verified bool) error {
 	for i := range s.state.Incidents {
 		v := &s.state.Incidents[i]
 		if v.ID == id {
+			if verified && v.SecurityRule != nil {
+				return errors.New("보안 규칙은 재검사 확인 후 전용 지식 검증을 사용하세요")
+			}
 			if verified && (isDemoIncident(*v) || isLiveDemoIncident(*v)) {
 				return errors.New("검증용 모의 Incident는 복구 버튼으로 검증하세요")
 			}

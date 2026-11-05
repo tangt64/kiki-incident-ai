@@ -1,0 +1,13 @@
+#openscap-inspection{grid-column:1/-1;min-width:0}
+#openscap-inspection select,#openscap-inspection input,#openscap-inspection textarea{max-width:100%;box-sizing:border-box}
+#openscap-inspection .form-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#openscap-target{min-width:180px;flex:1}
+#openscap-results{overflow-wrap:anywhere}
+.openscap-rule{margin:10px 0;padding:12px;border:1px solid #d0d9e8;border-left:4px solid #2563eb;border-radius:8px;background:#f7faff}
+.openscap-rule summary{cursor:pointer;font-weight:600;line-height:1.6}
+.openscap-rule p{white-space:pre-wrap;overflow-wrap:anywhere}
+.openscap-fail,.openscap-error{border-left-color:#d92d20;background:#fff5f5}
+.openscap-unknown,.openscap-notchecked{border-left-color:#b7791f;background:#fffbeb}
+.openscap-knowledge{display:grid;gap:8px;margin:14px 0;padding:12px;border:1px solid #d0d9e8;border-radius:8px;overflow-wrap:anywhere}
+.openscap-knowledge textarea{width:100%;min-height:90px}
+@media(max-width:640px){#openscap-inspection .form-actions>*{max-width:100%}#openscap-target{width:100%;min-width:0;flex-basis:100%}.openscap-rule{padding:10px}.openscap-rule summary{font-size:13px}}

@@ -1,0 +1,150 @@
+{
+  "date_kst": "2026-11-05",
+  "passed": true,
+  "node_remediation": {
+    "ssh_rollback_timer_cancelled": true,
+    "automatic_rollback_pending": false,
+    "remediation": {
+      "changed": true,
+      "ssh_syntax_valid": true,
+      "sshd_reloaded_not_restarted": true,
+      "tang_authentication_preserved": true,
+      "permitrootlogin": "no",
+      "permitemptypasswords": "no",
+      "rsyslog_package": "rsyslog-8.2510.0-2.el9_8.1.x86_64",
+      "rsyslog_active": true,
+      "journald_active": true,
+      "test_log_received": true,
+      "rollback_timer_active": true,
+      "backup": "/var/backups/kiki-openscap/remediation-20261105",
+      "sshd_config_sha256": "55850c62e94217d3883fbd2f3873e94bac3d63099e7b8e508a3969a682770937"
+    },
+    "fresh_ssh": {
+      "fresh_ssh_sudo_passed": true,
+      "checked_unix": 1793811510.816823,
+      "tang_authentication_unchanged": true,
+      "ssh_port": "7722",
+      "permitrootlogin": "no",
+      "permitemptypasswords": "no",
+      "services": {
+        "sshd": "active",
+        "rsyslog": "active",
+        "systemd-journald": "active"
+      }
+    },
+    "logging": {
+      "fresh_log_received": true,
+      "default_rsyslog_config_restored": true,
+      "default_rate_limit_preserved": true,
+      "old_cursor_backed_up": true,
+      "historical_journal_deleted": false,
+      "initial_backfill_skipped": true,
+      "rsyslog": "active",
+      "journald": "active"
+    }
+  },
+  "rag": {
+    "passed": true,
+    "date_kst": "2026-11-05",
+    "node": "www.terminal-lab.kr",
+    "scan_id": "scan-a2db3f52ed6dc876e8ba73ee",
+    "counts": {
+      "error": 0,
+      "fail": 0,
+      "notapplicable": 0,
+      "notchecked": 0,
+      "notselected": 0,
+      "pass": 8,
+      "unknown": 0
+    },
+    "resolved_incidents": [
+      {
+        "incident_id": "inc-9077d81d0eb40abf",
+        "unit": "openscap:xccdf_org.ssgproject.content_rule_package_rsyslog_installed",
+        "rule": "package_rsyslog_installed",
+        "version": 1
+      },
+      {
+        "incident_id": "inc-452a495c34134c78",
+        "unit": "openscap:xccdf_org.ssgproject.content_rule_sshd_disable_empty_passwords",
+        "rule": "sshd_disable_empty_passwords",
+        "version": 1
+      },
+      {
+        "incident_id": "inc-db3c75d38126738b",
+        "unit": "openscap:xccdf_org.ssgproject.content_rule_sshd_disable_root_login",
+        "rule": "sshd_disable_root_login",
+        "version": 1
+      }
+    ],
+    "verified_knowledge_count": 3,
+    "searches": [
+      {
+        "query": "rsyslog 미설치 시스템 로그 수집 복구",
+        "incident_id": "inc-9077d81d0eb40abf",
+        "score": 0.59690326,
+        "source_url": "/?knowledge=inc-9077d81d0eb40abf%3A1#knowledge",
+        "unit_filter": "openscap:xccdf_org.ssgproject.content_rule_package_rsyslog_installed"
+      },
+      {
+        "query": "빈 비밀번호 로그인 금지 명시 설정 OpenSCAP 오탐 확인",
+        "incident_id": "inc-452a495c34134c78",
+        "score": 0.6399385,
+        "source_url": "/?knowledge=inc-452a495c34134c78%3A1#knowledge",
+        "unit_filter": "openscap:xccdf_org.ssgproject.content_rule_sshd_disable_empty_passwords"
+      },
+      {
+        "query": "기존 SSH 접속 유지하면서 root 로그인 금지 조치",
+        "incident_id": "inc-db3c75d38126738b",
+        "score": 0.70426726,
+        "source_url": "/?knowledge=inc-db3c75d38126738b%3A1#knowledge",
+        "unit_filter": "openscap:xccdf_org.ssgproject.content_rule_sshd_disable_root_login"
+      }
+    ],
+    "unfiltered_unit_rsyslog_query_found": true,
+    "sync": {
+      "running": false,
+      "last_success": "2026-11-04T16:59:38.197345738Z",
+      "documents": 3774,
+      "chunks": 7546,
+      "embedded": 15,
+      "deleted": 0,
+      "embedding_inputs": 15,
+      "reused_embeddings": 0
+    },
+    "vector_ready": true
+  },
+  "top5_search": {
+    "top5_checks": [
+      {
+        "query": "rsyslog 미설치 시스템 로그 수집 복구",
+        "expected_incident": "inc-9077d81d0eb40abf",
+        "rank": 1,
+        "limit": 5,
+        "unit_filter_used": false
+      },
+      {
+        "query": "빈 비밀번호 로그인 금지 명시 설정 OpenSCAP 오탐 확인",
+        "expected_incident": "inc-452a495c34134c78",
+        "rank": 1,
+        "limit": 5,
+        "unit_filter_used": false
+      },
+      {
+        "query": "기존 SSH 접속 유지하면서 root 로그인 금지 조치",
+        "expected_incident": "inc-db3c75d38126738b",
+        "rank": 1,
+        "limit": 5,
+        "unit_filter_used": false
+      }
+    ]
+  },
+  "services": {
+    "kiki-incident-ai-container": "active",
+    "kiki-security-worker": "active",
+    "kiki-knowledge-qdrant": "active",
+    "kiki-knowledge-embedding": "active"
+  },
+  "application_deployment_changed": false,
+  "git_committed_or_pushed": false
+}

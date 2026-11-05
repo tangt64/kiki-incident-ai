@@ -118,6 +118,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	patchController, err := openSecurityPatching(path, s, func(host string) int { return sshCredentials.get(host).port() })
+	if err != nil {
+		log.Fatal("security worker configuration: ", err)
+	}
+	defer patchController.Close()
+	patchController.Register(mux)
+	registerSecurityInspections(mux, s, patchController)
 	sshCredentials.register(mux, token, s)
 	registerSSHConsole(mux, s, sshCredentials)
 	installer := newNodeInstaller(s, sshCredentials, path+".node-installations.json")

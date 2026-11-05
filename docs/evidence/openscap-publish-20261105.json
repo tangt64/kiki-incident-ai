@@ -1,0 +1,62 @@
+{
+  "date_kst": "2026-11-05",
+  "scope": "게시할 선별 main 소스의 추가 검증. 운영 재배포·노드 재검사 없음.",
+  "worker_tests": {
+    "passed": 38,
+    "failed": 0,
+    "note": "첫 샌드박스 실행의 loopback EACCES 이후 정상 환경에서 모두 통과"
+  },
+  "xml_parser_tests": {
+    "passed": 4,
+    "failed": 0
+  },
+  "go_linux_build": true,
+  "go_linux_tests": {
+    "packages": [
+      "internal/core",
+      "internal/knowledge",
+      "internal/securitypatch"
+    ],
+    "passed": true,
+    "server_filter": "^TestSecurityInspection",
+    "server_passed": 2,
+    "note": "Windows의 POSIX 디렉터리 권한·loopback 통신 제약 실패를 회피해 임시 Linux 경로에서 재검증. 운영 서비스와 분리."
+  },
+  "browser": {
+    "passed": true,
+    "local_fixtures": true,
+    "production": false,
+    "canary": false,
+    "url": "http://127.0.0.1:63946/#security",
+    "viewports": [
+      "1440x1000",
+      "390x844"
+    ],
+    "checks": [
+      "four tabs",
+      "reload retains tab",
+      "history details and pagination",
+      "settings has no execution/results",
+      "no automatic scan or policy changes",
+      "mobile menu and no overflow",
+      "viewer controls disabled"
+    ],
+    "mutations": [],
+    "errors": [],
+    "consoleMessages": []
+  },
+  "content": {
+    "files": 68,
+    "credential_patterns": [],
+    "missing_markdown_links": [],
+    "screenshot_hashes_verified": 4
+  },
+  "repositories": {
+    "main_before": "acfd690df731e60d671838150bd09eeddc392196",
+    "v1_preserve": "73da7de19d31e6c549a3e887b07718aea344fdd9",
+    "github_private_restored": true,
+    "gitea_private": true,
+    "unofficial": true,
+    "push_mode": "각 원격 main 명시적 개별 푸시, 강제 푸시·미러·릴리스 없음"
+  }
+}

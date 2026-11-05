@@ -1,0 +1,36 @@
+{
+  "passed": true,
+  "production_contacted": false,
+  "real_ssh": true,
+  "real_qdrant": true,
+  "real_embedding": true,
+  "checks": [
+    "별도 Linux 노드에 실제 SSH 공개 키 인증·sudo -n·OpenSCAP 실패 검사 → 중복 없는 Incident; RAG 제외",
+    "SSH 호스트 키 불일치 시 검사·수집 중단; 기존 장애 미해결 유지",
+    "같은 정책 SSH 재검사 pass → 확인 전 RAG 제외 → 엔지니어 검증 → 실제 384차원 임베딩·Qdrant 색인·한국어 검색·노드 필터",
+    "터미널랩 Python·Node.js 검색 클라이언트·검색 전용 토큰·비인증 거부",
+    "SSH 재실패 수집 → 동기화 전 검색 즉시 차단 → 동기화 후 실제 Qdrant 벡터 삭제"
+  ],
+  "qdrant_version": "1.15.5",
+  "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "embedding_dimensions": 384,
+  "vector_points": 2,
+  "incident_id": "inc-6b2530ef23e02333",
+  "search_result": {
+    "id": "inc-6b2530ef23e02333:1",
+    "incident_id": "inc-6b2530ef23e02333",
+    "version": 1,
+    "title": "OpenSCAP 규칙 실패: Required local marker",
+    "host": "kiki-scap-rag-77dcf16cf0-node",
+    "unit": "openscap:xccdf_org.kiki_rule_marker",
+    "excerpt": "누락을 확인해 격리 노드에 복원했습니다. 같은 OpenSCAP 프로파일로 재검사하여 기준 파일 존재와 pass를 확인했습니다.",
+    "score": 0.42821878,
+    "verified_at": "2026-11-04T05:30:52.76164698Z",
+    "source_url": "/?knowledge=inc-6b2530ef23e02333%3A1#knowledge"
+  },
+  "cleanup": [
+    "test containers removed",
+    "volume removed",
+    "network removed"
+  ]
+}

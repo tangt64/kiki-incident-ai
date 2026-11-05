@@ -1,0 +1,21 @@
+{
+  "targets": [
+    {
+      "nodeId": "linux-01.example",
+      "expectedHostname": "linux-01",
+      "transport": "ssh",
+      "host": "linux-01.example",
+      "user": "scanner",
+      "port": 22,
+      "identityFile": "/private/ssh/id_ed25519",
+      "knownHostsFile": "/private/ssh/known_hosts",
+      "useSudo": false,
+      "profile": "xccdf_org.example_profile_reviewed",
+      "contentPath": "/opt/kiki/scap/reviewed-xccdf.xml",
+      "contentDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "resourceDigests": {},
+      "oscapDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "timeoutSeconds": 120
+    }
+  ]
+}

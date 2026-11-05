@@ -104,6 +104,9 @@ func TrainingKnowledge(v Incident) bool {
 	return false
 }
 func VerifiedKnowledgeIndex(v Incident) int {
+	if v.SecurityRule != nil && (!v.SecurityRule.HadFailure || v.SecurityRule.LastResult != "pass" || v.SecurityRule.KnowledgeScanID != v.SecurityRule.LastScanID) {
+		return -1
+	}
 	if TrainingKnowledge(v) {
 		return -1
 	}
