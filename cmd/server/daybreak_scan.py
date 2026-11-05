@@ -56,4 +56,6 @@ if rc==0:
    risky=[v for v in binds if v.split(':')[0] in ('/','/etc','/var/run/docker.sock','/run/podman/podman.sock') and ':ro' not in v]
    if risky:finding('host-write-'+cid[:12],'high','컨테이너의 민감 호스트 경로 쓰기 접근',cid[:12]+' '+', '.join(risky),'읽기 전용 마운트 또는 제한된 경로로 변경 검토')
   except Exception:checks.append(dict(name='컨테이너 권한 해석',state='unknown'))
-print(json.dumps(dict(findings=findings[:100],checks=checks)))
+cve = collect_cves() if globals().get('DAYBREAK_CVE_ENABLED', False) else cve_unavailable('disabled', '설치 패키지 CVE 검사가 꺼져 있습니다.')
+checks.append(dict(name='설치 패키지 CVE',state='checked' if cve['state']=='complete' else 'skipped' if cve['state']=='disabled' else 'unknown'))
+print(json.dumps(dict(findings=findings[:100],checks=checks,cve_scan=cve)))

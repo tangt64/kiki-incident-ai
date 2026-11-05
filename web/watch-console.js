@@ -20,6 +20,8 @@ function applyWatchConversationFilter(){
  const mode=document.getElementById('watch-conversation-mode')?.value||'all';for(const row of document.querySelectorAll('#conversation-list .conversation-message')){
  const important=/(장애|실패|위험|반대|검증|critical|warning|failed)/i.test(row.querySelector('p')?.textContent||'');
  row.hidden=mode==='major'&&!important&&!['execution','security','user'].includes(row.dataset.source)&&!['auditor','autopilot','assistant'].includes(row.dataset.role);
+ if(row.dataset.role==='daybreak'&&row.dataset.source==='security'&&row.dataset.host&&row.querySelector('p')?.textContent.includes('CVE')&&!row.querySelector('.daybreak-cve-link')){const link=document.createElement('a');link.className='daybreak-cve-link';link.href='/?securityTab=daybreak#security';link.textContent='이 노드의 CVE 검사 결과 보기';link.onclick=e=>{e.preventDefault();window.securityOpenTab('daybreak');window.dispatchEvent(new CustomEvent('daybreak:focus',{detail:row.dataset.host}))};row.append(link)}
+
  }
 }
 document.addEventListener('DOMContentLoaded',()=>{

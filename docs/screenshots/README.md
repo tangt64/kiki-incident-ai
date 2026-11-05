@@ -63,3 +63,13 @@ RAG 관리 최초 운영 배포를 검증한 캡처로, KIKI OS 로고를 적용
 ![11월 4일 OpenSCAP 실제 실패 규칙과 수집 결과](openscap-production-desktop-20261104.png)
 
 이 화면은 보안 메뉴 분리 전의 역사적 캡처입니다. 이후 같은 정책 재검사 8개 pass와 RAG 검색 결과는 별도 증빙 JSON에 보관했습니다.
+
+## 2026-11-05 Daybreak CVE 운영 캡처
+
+실제 운영 HTTPS 화면에서 확인한 원본입니다. 검사 노드명·공개 CVE·설치 패키지 버전과 에이전트 근거가 포함되며 비밀번호·키·토큰 원문은 없습니다. [배포·검증 기록](../daybreak-cve-production-20261105.md), [파일 지문·해상도 목록](../evidence/daybreak-cve-screenshots-20261105.json)을 함께 확인하세요.
+
+![실제 CVE와 주요 에이전트 알림](daybreak-cve-production-desktop-20261105.png)
+
+![모바일 CVE·설치/수정 버전](daybreak-cve-production-mobile-20261105.png)
+
+캡처의 5,661건은 CVE·패키지·설치 버전 조합이며 고유 CVE 수가 아닙니다. 과거 설치 커널의 결과를 포함합니다. 기존 SSH 수집 실패 항목도 그대로 표시합니다.

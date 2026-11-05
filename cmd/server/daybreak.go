@@ -19,6 +19,9 @@ import (
 //go:embed daybreak_scan.py
 var daybreakScript string
 
+//go:embed daybreak_cve.py
+var daybreakCVEScript string
+
 type securityFinding struct {
 	Code     string `json:"code"`
 	Severity string `json:"severity"`
@@ -31,6 +34,7 @@ type securityCheck struct {
 	State string `json:"state"`
 }
 type securityResult struct {
+	CVE      *daybreakCVEScan  `json:"cve_scan,omitempty"`
 	Host     string            `json:"host"`
 	Address  string            `json:"address"`
 	At       time.Time         `json:"at"`
@@ -39,6 +43,7 @@ type securityResult struct {
 	Error    string            `json:"error,omitempty"`
 }
 type daybreakPolicy struct {
+	CVEEnabled    bool     `json:"cve_enabled"`
 	Enabled       bool     `json:"enabled"`
 	IntervalHours int      `json:"interval_hours"`
 	Hosts         []string `json:"hosts"`
@@ -117,6 +122,11 @@ func (d *daybreakService) snapshot(history bool) map[string]any {
 			continue
 		}
 		copy := r
+		if r.CVE != nil {
+			cve := *r.CVE
+			cve.Vulnerabilities = nil
+			copy.CVE = &cve
+		}
 		copy.Findings = append([]securityFinding{}, r.Findings...)
 		for i := range copy.Findings {
 			copy.Findings[i].Evidence = ""
@@ -132,7 +142,15 @@ func (d *daybreakService) snapshot(history bool) map[string]any {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Host < rows[j].Host })
 	out := map[string]any{"policy": d.disk.Policy, "running": d.running, "host": d.host, "completed": d.completed, "total": d.total, "results": rows, "next_scan": next, "persistence_error": d.persistenceError, "read_only": true}
 	if history {
-		out["history"] = d.disk.History
+		items := append([]securityResult{}, d.disk.History...)
+		for i := range items {
+			if items[i].CVE != nil {
+				c := *items[i].CVE
+				c.Vulnerabilities = nil
+				items[i].CVE = &c
+			}
+		}
+		out["history"] = items
 	}
 	return out
 }
@@ -152,7 +170,8 @@ func (d *daybreakService) targets(force bool) []core.NodeStatus {
 			continue
 		}
 		r, ok := d.disk.Results[n.Host]
-		if force || !ok || r.Address != n.Address || time.Since(r.At) >= time.Duration(d.disk.Policy.IntervalHours)*time.Hour {
+		cveDue := d.disk.Policy.CVEEnabled && (r.CVE == nil || r.CVE.State == "disabled")
+		if force || !ok || cveDue || r.Address != n.Address || time.Since(r.At) >= time.Duration(d.disk.Policy.IntervalHours)*time.Hour {
 			nodes = append(nodes, n)
 		}
 	}
@@ -207,7 +226,14 @@ func (d *daybreakService) start(force bool) bool {
 }
 func (d *daybreakService) scan(parent context.Context, n core.NodeStatus) securityResult {
 	r := securityResult{Host: n.Host, Address: n.Address, At: time.Now().UTC(), Findings: []securityFinding{}, Checks: []securityCheck{}}
-	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
+	d.mu.Lock()
+	cveEnabled := d.disk.Policy.CVEEnabled
+	d.mu.Unlock()
+	timeout := 45 * time.Second
+	if cveEnabled {
+		timeout = 210 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cred := d.credentials.get(n.Host)
 	release, e := d.store.AcquireNodeWork(ctx, n.Host, fmt.Sprintf("%s:%d", n.Address, cred.port()), "daybreak-security")
@@ -225,13 +251,30 @@ func (d *daybreakService) scan(parent context.Context, n core.NodeStatus) securi
 		finish(e)
 	}()
 	// The only remote payload is the embedded fixed inspection script; never use user commands.
-	output, e := d.remote(ctx, n.Address, cred, "python3", "-c", "'"+strings.ReplaceAll(daybreakScript, "'", "'\"'\"'")+"'")
+	flag := "False"
+	if cveEnabled {
+		flag = "True"
+	}
+	script := daybreakCVEScript + "\nDAYBREAK_CVE_ENABLED=" + flag + "\n" + daybreakScript
+	args := []string{"python3", "-c", "'" + strings.ReplaceAll(script, "'", "'\"'\"'") + "'"}
+	// Reuse the existing SSH sudo stdin channel; never put a stored password in the script.
+	if cred.SudoPassword != "" {
+		args = append([]string{"sudo", "-n"}, args...)
+	}
+	output, e := d.remote(ctx, n.Address, cred, args...)
 	if e != nil {
 		r.Error = "SSH 보안 검사 실패 · 접속 정보·권한·python3 확인 필요"
 		return r
 	}
-	if len(output) > 256*1024 || json.Unmarshal(output, &r) != nil {
+	if len(output) > 1024*1024 || json.Unmarshal(output, &r) != nil {
 		r.Error = "보안 검사 결과 해석 실패"
+		r.Findings = nil
+		r.Checks = []securityCheck{{Name: "보안 검사 결과", State: "unknown"}}
+		r.CVE = &daybreakCVEScan{State: "error", Reason: "보안 검사 결과를 해석할 수 없습니다"}
+	}
+	if cveEnabled && r.CVE == nil {
+		r.CVE = &daybreakCVEScan{State: "error", Reason: "CVE 검사 결과가 없습니다"}
+		r.Checks = append(r.Checks, securityCheck{Name: "설치 패키지 CVE", State: "unknown"})
 	}
 	r.Host = n.Host
 	r.Address = n.Address
@@ -244,6 +287,16 @@ func securitySignature(r securityResult) string {
 		keys = append(keys, f.Code+":"+f.Severity+":"+f.Evidence)
 	}
 	sort.Strings(keys)
+	if r.CVE != nil {
+		// A daily DB refresh alone is not a new vulnerability notification.
+		b, _ := json.Marshal(struct {
+			State  string
+			Total  int
+			Counts map[string]int
+			Rows   []daybreakCVE
+		}{r.CVE.State, r.CVE.Total, r.CVE.BySeverity, r.CVE.Vulnerabilities})
+		keys = append(keys, string(b))
+	}
 	return strings.Join(keys, ",") + "|" + r.Error
 }
 func (d *daybreakService) record(r securityResult) {
@@ -261,12 +314,9 @@ func (d *daybreakService) record(r securityResult) {
 		d.persistenceError = "보안 검사 기록 저장 실패"
 	}
 	d.mu.Unlock()
-	if (!exists && len(r.Findings) > 0) || exists && securitySignature(old) != securitySignature(r) || !exists && r.Error != "" {
-		text := fmt.Sprintf("Daybreak 보안 검사 변화 · %s · 발견 %d건 · 읽기 전용 검사, 자동 변경 없음", r.Host, len(r.Findings))
-		if r.Error != "" {
-			text = r.Error
-		}
-		d.store.AddAgentMessage(core.AgentMessage{Role: "daybreak", Host: r.Host, Source: "security", Text: text})
+	firstCVEChange := r.CVE != nil && r.CVE.State != "disabled" && (r.CVE.Total > 0 || r.CVE.State != "complete")
+	if (!exists && (len(r.Findings) > 0 || firstCVEChange)) || exists && securitySignature(old) != securitySignature(r) || !exists && r.Error != "" {
+		d.store.AddAgentMessage(core.AgentMessage{Role: "daybreak", AgentName: "Daybreak 보안 에이전트", Host: r.Host, Source: "security", Text: daybreakAlert(r, old, exists)})
 	}
 }
 func (d *daybreakService) evidence(question string) string {
@@ -322,7 +372,7 @@ func (d *daybreakService) evidence(question string) string {
 			if (pass == 0) != match || count >= 8 {
 				continue
 			}
-			fmt.Fprintf(&b, "- %s 검사=%s 발견사항=%d건 오류=%s. 위험 분류는 high/medium이며 숫자 위험등급은 없습니다.\n", h, r.At.Format(time.RFC3339), len(r.Findings), r.Error)
+			fmt.Fprintf(&b, "- %s 검사=%s 설정 발견사항=%d건 오류=%s. 설정 위험은 high/medium, CVE 심각도는 공급자 DB의 CRITICAL/HIGH/MEDIUM/LOW/UNKNOWN이며 임의 점수는 없습니다.\n", h, r.At.Format(time.RFC3339), len(r.Findings), r.Error)
 			limited := []string{}
 			for _, c := range r.Checks {
 				if c.State == "unknown" {
@@ -330,6 +380,15 @@ func (d *daybreakService) evidence(question string) string {
 				}
 			}
 			fmt.Fprintf(&b, "  확인 제한 항목=%s (도구·권한·캐시 제한; 다른 미확인 항목을 추측하지 마세요)\n", strings.Join(limited, ", "))
+			if r.CVE != nil {
+				fmt.Fprintf(&b, "  설치 패키지 CVE 상태=%s 패키지=%d건 CVE=%d건 DB=%s 제한=%s\n", r.CVE.State, r.CVE.PackageCount, r.CVE.Total, r.CVE.DBUpdatedAt, r.CVE.Reason)
+				for i, v := range r.CVE.Vulnerabilities {
+					if i >= 4 {
+						break
+					}
+					fmt.Fprintf(&b, "  %s %s 패키지=%s 설치=%s 수정=%s (빈 수정 버전은 정보 없음)\n", v.CVE, v.Severity, v.Package, v.InstalledVersion, v.FixedVersion)
+				}
+			}
 			for i, f := range r.Findings {
 				if i >= 4 {
 					break

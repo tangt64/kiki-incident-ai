@@ -1,0 +1,8 @@
+.daybreak-cve{margin-top:18px;padding:14px 0 0;border:0;border-top:1px solid #d5e0f2;border-radius:0;background:transparent;box-shadow:none;min-width:0}
+.daybreak-cve-row{padding:12px;margin:10px 0;border:1px solid #d5e0f2;border-left:4px solid #8192ad;border-radius:8px;overflow-wrap:anywhere}
+.daybreak-cve-row[data-severity="CRITICAL"],.daybreak-cve-row[data-severity="HIGH"]{border-left-color:#dc3545;background:#fff7f8}
+.daybreak-cve-row[data-severity="MEDIUM"]{border-left-color:#d38a13}
+.daybreak-cve-row p{margin:6px 0}.daybreak-cve-row small,.daybreak-cve-row a{display:block;margin-top:6px}
+.daybreak-cve-state[data-state="error"],.daybreak-cve-state[data-state="stale"],.daybreak-cve-state[data-state="unsupported"]{color:#b73342;font-weight:600}
+.daybreak-cve .form-actions{display:flex;flex-wrap:wrap;gap:8px}.daybreak-cve input{min-width:0;flex:1 1 180px}.daybreak-cve select{max-width:100%}
+@media(max-width:640px){#security-daybreak{padding:0;border:0;background:transparent}#security-daybreak #daybreak-inspection{padding:12px}#security-daybreak .daybreak-finding-details{padding:0}#security-daybreak .daybreak-result>button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}}

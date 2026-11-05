@@ -104,14 +104,14 @@ func registerAgentQuestionRoute(mux *http.ServeMux, store *core.Store, llm *llmS
 			activities = activity[0]
 		}
 		if activities != nil && activities.security != nil {
-			evidence += activities.security.evidence(question)
+			evidence += activities.security.evidence(strings.TrimSpace(input.Host + " " + question))
 		}
 		targets := activities.allTargets()
 		if input.Host != "" {
 			targets = activities.targets([]string{input.Host})
 		}
 		finishActivity := activities.begin("auditor", "analysis", "사용자 질문의 운영 근거·협업 의견 검토", targets)
-		answer, err := client.Ask(ctx, "질문의 의도를 먼저 파악하세요. 인사·감사·사용법 같은 일반 대화에는 짧고 자연스럽게 답하며 운영 근거, 장애 ID, 확인 제한 목록을 덧붙이지 마세요. 노드 상태·장애·조치에 관한 질문이면 감사 에이전트로서 앞선 에이전트 의견과 수집된 근거를 구분하고, 동의하거나 반대하면 이유를 밝히세요. 보안 위험은 기록된 high/medium 분류와 발견 건수를 구분하고 숫자 위험등급을 만들지 마세요. 선택한 노드의 결과만 답하고 실제 확인 제한 항목을 명시하세요. 명시한 참조 장애 ID가 있으면 그 장애만 답변하고, 분석·조사·실행·복구 검증을 구분하세요. 운영 판단을 내릴 때만 해당 ID와 근거 ID를 포함하며 근거가 없으면 확인하지 못했다고 밝히세요. 제공된 자료와 무관한 일반 지식은 추측하지 마세요. 명령은 실행하지 마세요. 질문: "+question, evidence, nil)
+		answer, err := client.Ask(ctx, "질문의 의도를 먼저 파악하세요. 인사·감사·사용법 같은 일반 대화에는 짧고 자연스럽게 답하며 운영 근거, 장애 ID, 확인 제한 목록을 덧붙이지 마세요. 노드 상태·장애·조치에 관한 질문이면 감사 에이전트로서 앞선 에이전트 의견과 수집된 근거를 구분하고, 동의하거나 반대하면 이유를 밝히세요. 설정 점검의 high/medium과 CVE 공급자 심각도 CRITICAL/HIGH/MEDIUM/LOW/UNKNOWN을 구분하고 임의 위험점수를 만들지 마세요. CVE의 fixed는 수정판 제공이며 설치 완료가 아닙니다. 설치 버전·수정 버전·DB 시각과 검사 제한을 근거로 답하고 미검사를 정상으로 단정하지 마세요. 선택한 노드의 결과만 답하고 실제 확인 제한 항목을 명시하세요. 명시한 참조 장애 ID가 있으면 그 장애만 답변하고, 분석·조사·실행·복구 검증을 구분하세요. 운영 판단을 내릴 때만 해당 ID와 근거 ID를 포함하며 근거가 없으면 확인하지 못했다고 밝히세요. 제공된 자료와 무관한 일반 지식은 추측하지 마세요. 명령은 실행하지 마세요. 질문: "+question, evidence, nil)
 		finishActivity(err)
 		if err != nil {
 			log.Printf("agent question failed: %v", err)

@@ -41,3 +41,14 @@ RAG 배포에서는 로컬 임베딩과 Qdrant를 구성하고 실제 조회·�
 | 소스·문서·캡처 게시 | [게시 기록](openscap-publish-20261105.md) | 양쪽 main 개별 푸시, v1 보존, 비공개·비공식 |
 
 이번 Git 게시에서는 운영 재배포나 노드 재검사를 수행하지 않습니다. [운영 캡처](screenshots/README.md)는 당시 결과이며 현재 상태의 지속적인 보증이 아닙니다.
+
+## 2026-11-05 Daybreak CVE·알림
+
+| 변경 | 기록 | 검증 |
+| --- | --- | --- |
+| 설치 패키지 실제 CVE | [최초 로컬 시험](daybreak-cve.md) | 실제 Alpine 패키지 DB·실제 Trivy DB 대조 |
+| 실제 Linux SSH·알림 | [SSH 사전 시험](daybreak-cve-ssh-20261105.md) | Rocky 실제 검사·실패 주입·실제 재검사·근거 알림 |
+| 운영 배포 | [운영 결과](daybreak-cve-production-20261105.md) | 실제 노드 496패키지·5,661조합, 재검사·PC/모바일·알림 중복 방지 |
+| 저장소 게시 | [선별 범위](daybreak-cve-publish-20261105.md) | 실제 배포 소스·운영 웹 지문·증빙·원본 캡처 포함 |
+
+기존 SSH·sudo·LLM·정책·RAG 지식을 보존했습니다. Daybreak의 활성화·24시간 주기·대상 목록은 유지하고 CVE 옵션만 켰으며 노드의 DB 일일 갱신을 구성했습니다. 기존 `terminal-lab-web-recovery`의 SSH 수집 제한은 정상으로 바꾸지 않았습니다. 패키지 업데이트·취약점 조치와 Git 게시를 구분합니다.
