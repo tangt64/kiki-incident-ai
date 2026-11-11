@@ -254,6 +254,12 @@ func main() {
 	}
 	registerServiceProfiles(mux, s, analysisQueue, serviceObservations)
 	registerServiceGoalPlans(mux, serviceRecovery, analysisQueue, llm)
+	universalRuntime, err := newUniversalRuntime(path+".universal.json", serviceObservations, clusters, automation, llm)
+	if err != nil {
+		log.Fatal("universal controller state unavailable: ", err)
+	}
+	registerUniversal(mux, universalRuntime, appCtx)
+	universalRuntime.knowledge = vectorKnowledge
 	conversation := &conversationCoordinator{analysisQueue: analysisQueue, activities: activities, agents: agentDefinitions, store: s, runbooks: runbooks, automation: automation, llm: llm}
 	conversation.monitorStatus = func() any { return monitor.Status() }
 	registerAgentFeed(mux, s, conversation.monitorStatus)
@@ -725,6 +731,7 @@ func main() {
 	storage.start(appCtx)
 	serviceObservations.start(appCtx, agentInterval("INCIDENT_SERVICE_INTERVAL", time.Minute))
 	serviceRecovery.engine.Start(appCtx, agentInterval("INCIDENT_SERVICE_RECOVERY_INTERVAL", time.Minute))
+	universalRuntime.start(appCtx)
 	monitor.Start(appCtx)
 	go func() {
 		<-appCtx.Done()

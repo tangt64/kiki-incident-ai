@@ -1,15 +1,17 @@
 # 주 저장소와 비공식 검토 브랜치
 
+> 2026-11-12 갱신: 두 저장소를 공개하며 비공식 상태와 기존 `v1`을 유지한다. 아래 비공개 표기는 과거 시점의 기록이다. 현재 운영은 [공개·비공식 안내](public-unofficial-20261112.md)를 따른다.
+
 ## 저장소 역할
 
 | 구분 | 주소 | 역할 |
 | --- | --- | --- |
 | 주 개발 저장소 | [git.vlab.dustbox.kr/dustbox/kiki-incident-ai](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai) | 기존 개발 이력과 기준 저장소 |
-| GitHub 검토본 | [tangt64/kiki-incident-ai](https://github.com/tangt64/kiki-incident-ai) | 비공개·비공식 검증본과 기록 공유 |
+| GitHub 검토본 | [tangt64/kiki-incident-ai](https://github.com/tangt64/kiki-incident-ai) | 공개·비공식 검증본과 기록 공유 |
 
 두 서버의 현재 기본 브랜치는 `main`이다. 2026-11-01 사용자 요청으로 검증 브랜치 `ai-refactor/unofficial-rag-20261101`의 `edc5c2c31b8b357bf7674e6607e1aa496056218f`까지를 `main`에 통합했다. 이전 `main` 커밋 `8cbe3574b2be1d50be221033fb4b9276edb353fe`는 통합 이력의 조상으로 유지한다. 강제 푸시·이력 재작성은 하지 않는다.
 
-기존 `v1`은 `73da7de19d31e6c549a3e887b07718aea344fdd9`로 그대로 보존한다. 통합이 완료된 검증 브랜치 `ai-refactor/unofficial-rag-20261101`은 2026-11-01 사용자 요청에 따라 양쪽 원격에서 삭제했다. 해당 커밋은 main 이력에 남아 있다. 기본 브랜치는 저장소 첫 화면과 새 복제의 초기 대상을 바꾸며, 기존 작업 폴더의 브랜치를 자동으로 바꾸지 않는다. GitHub 비공개와 양쪽 비공식 상태를 유지한다. 정식 릴리스·태그 발행·운영 재배포는 수행하지 않는다.
+기존 `v1`은 `73da7de19d31e6c549a3e887b07718aea344fdd9`로 그대로 보존한다. 통합이 완료된 검증 브랜치 `ai-refactor/unofficial-rag-20261101`은 2026-11-01 사용자 요청에 따라 양쪽 원격에서 삭제했다. 해당 커밋은 main 이력에 남아 있다. 기본 브랜치는 저장소 첫 화면과 새 복제의 초기 대상을 바꾸며, 기존 작업 폴더의 브랜치를 자동으로 바꾸지 않는다. 2026-11-12부터 양쪽 저장소를 공개하며 비공식 상태를 유지한다. 정식 릴리스·태그 발행·운영 재배포는 수행하지 않는다.
 
 ## 파일과 이력
 

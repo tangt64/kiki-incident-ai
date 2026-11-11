@@ -1,0 +1,29 @@
+/* Shared alignment contract: fields and their actions share a control baseline. */
+.section-heading {align-items:center;flex-wrap:wrap;row-gap:12px}
+.section-heading>div {min-width:0;flex:1 1 240px}
+.section-heading>button {flex:0 0 auto;margin:0;align-self:center}
+:is(.incident-filters,.rag-filters,.node-toolbar,.history-filters) {align-items:end;gap:12px}
+:is(.incident-filters,.rag-filters,.node-toolbar,.history-filters)>label {min-width:0;margin:0;display:flex;flex-direction:column;gap:6px}
+:is(.incident-filters,.rag-filters,.node-toolbar,.history-filters)>label :is(input,select) {margin:0;min-width:0;width:100%;height:42px;box-sizing:border-box}
+:is(.incident-filters,.rag-filters,.node-toolbar,.history-filters)>button {margin:0;align-self:end;min-height:42px;height:auto;white-space:normal}
+:is(.form-actions,.task-actions,.registration-actions,.node-selection-toolbar,.header-actions) {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+:is(.form-actions,.task-actions,.registration-actions,.node-selection-toolbar,.header-actions)>:is(button,a) {margin:0;max-width:100%}
+:is(.form-grid,.settings-grid,.rag-filters,.incident-filters)>* {min-width:0}
+.view :is(input,select,textarea) {max-width:100%;box-sizing:border-box}
+.view button {max-width:100%;overflow-wrap:anywhere}
+.universal-policy {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:900px;margin:20px 0}
+.universal-policy>label {margin:0;min-width:0}
+.universal-policy input[type=checkbox] {width:18px;min-height:18px;vertical-align:middle}
+.universal-policy select[multiple] {min-height:140px}
+.universal-policy .form-actions {grid-column:1/-1}
+.universal-record {border:1px solid var(--border);border-left:3px solid #93a4ba;padding:16px;margin:12px 0;border-radius:10px}
+.universal-record pre {white-space:pre-wrap;overflow-wrap:anywhere}
+.universal-record.universal-ok {border-left-color:#16815b}
+.universal-record.universal-error {border-left-color:#d92d20}
+@media(max-width:680px){
+ :is(.incident-filters,.rag-filters,.node-toolbar,.history-filters,.universal-policy) {grid-template-columns:minmax(0,1fr);width:100%}
+ :is(.incident-filters,.rag-filters,.node-toolbar,.history-filters)>button {justify-self:start;min-width:110px}
+ .section-heading>div {flex-basis:180px}
+ .section-heading>button {min-height:42px}
+ :is(.form-actions,.task-actions,.registration-actions)>button {min-height:42px}
+}

@@ -1,0 +1,59 @@
+{
+  "date_kst": "2026-11-12",
+  "publication_scope": "verified production delta only",
+  "linux_packages": 12,
+  "linux_pass_including_subtests": 715,
+  "linux_skip_including_subtests": 12,
+  "linux_failed_packages": 0,
+  "python_tests_passed": 7,
+  "javascript_syntax_passed": true,
+  "linux_server_build_passed": true,
+  "history_review": {
+    "reachable_blobs": 791,
+    "binary_blobs": 18,
+    "non_branding_historical_screenshots_reviewed": 11,
+    "sensitive_file_paths": [],
+    "high_confidence_key_and_standard_token_matches": 0,
+    "broad_candidates_reviewed_in_context": 38,
+    "limits": "pattern and context review; not a guarantee that all sensitive information is absent"
+  },
+  "content_checks": {
+    "passed": true,
+    "files_reviewed": 28,
+    "markdown_files": 9,
+    "high_confidence_credential_matches": [],
+    "missing_markdown_links": [],
+    "screenshots_verified": 2,
+    "deployment_web_assets_verified": 5,
+    "python_syntax_passed": true
+  },
+  "existing_v1": "73da7de19d31e6c549a3e887b07718aea344fdd9",
+  "automatic_mirror": false,
+  "force_push": false,
+  "release_or_tag_created": false,
+  "production_redeployed_during_publication": false,
+  "test_harness_note": "Initial server run lacked repository testdata in isolated working directory; rerun with unchanged fixture and source passed.",
+  "go_version": "go1.25.9 windows/amd64; Linux amd64 test binaries",
+  "vet": {
+    "with_stdversion_disabled": "passed",
+    "default_vet_known_warning": "Existing clusters_test.go uses testing.Context (Go 1.24+) while module declares go1.22; README requires Go 1.25+. Not changed during publication."
+  },
+  "public_transition": {
+    "vlab": {
+      "private": false,
+      "default_branch": "main",
+      "anonymous_metadata_status": 200,
+      "refs_preserved": true,
+      "v1": "73da7de19d31e6c549a3e887b07718aea344fdd9",
+      "unofficial_status": "README states unofficial; no Release or tag created"
+    },
+    "origin": {
+      "private": false,
+      "default_branch": "main",
+      "anonymous_metadata_status": 200,
+      "refs_preserved": true,
+      "v1": "73da7de19d31e6c549a3e887b07718aea344fdd9",
+      "unofficial_status": "README states unofficial; no Release or tag created"
+    }
+  }
+}

@@ -73,3 +73,11 @@ RAG 관리 최초 운영 배포를 검증한 캡처로, KIKI OS 로고를 적용
 ![모바일 CVE·설치/수정 버전](daybreak-cve-production-mobile-20261105.png)
 
 캡처의 5,661건은 CVE·패키지·설치 버전 조합이며 고유 CVE 수가 아닙니다. 과거 설치 커널의 결과를 포함합니다. 기존 SSH 수집 실패 항목도 그대로 표시합니다.
+
+## 2026-11-11 로그인·사용자 관리 운영 원본
+
+로그인은 잘못된 비밀번호의 안내·비밀번호 숨김을 확인한 의도적인 오류 상태다. 사용자 목록은 전용 시험 계정으로 필터링했다. 시험 계정은 검증 후 제거했다. [배포·실패 및 복구·검증 기록](../universal-accounts-production-20261111.md)과 [이미지 SHA-256](../evidence/universal-accounts-production-20261111.json)을 함께 확인한다.
+
+![운영 로그인 오류 안내 시험](universal-login-desktop-20261111.png)
+
+![운영 사용자 관리 모바일: 전용 시험 계정](universal-users-mobile-20261111.png)

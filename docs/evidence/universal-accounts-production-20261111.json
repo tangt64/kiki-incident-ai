@@ -1,0 +1,113 @@
+{
+  "date_kst": "2026-11-11",
+  "publication_date_kst": "2026-11-12",
+  "image": "localhost/kiki-incident-ai:universal-accounts-final-20261111",
+  "binary_sha256": "91eef4b58d10c0924b417d49e8886bc90f28dddaf685f01ede2af9a475b7145d",
+  "passed": true,
+  "health": {
+    "http_status": 200,
+    "container": "healthy",
+    "service": "active"
+  },
+  "existing_ssh_sudo_preserved": true,
+  "existing_settings_preserved": true,
+  "llm_test": {
+    "state": "success",
+    "latency_ms": 624
+  },
+  "rag_ready": true,
+  "browser": {
+    "checks": [
+      "invalid login and show/hide password",
+      "actual cookie login and account session",
+      "user search and role filters",
+      "user-list refresh preserves draft input",
+      "confirmation validation and user creation feedback",
+      "edit and disable account without replacing password",
+      "temporary user deletion",
+      "universal API and disabled execution gate",
+      "existing security RAG nodes and incidents navigation",
+      "password change, relogin and logout",
+      "operator user-management and recovery-policy denial"
+    ],
+    "geometry": [
+      {
+        "width": 1440,
+        "overflow": false,
+        "outside": []
+      },
+      {
+        "width": 768,
+        "overflow": false,
+        "outside": []
+      },
+      {
+        "width": 390,
+        "overflow": false,
+        "outside": []
+      }
+    ],
+    "errors": [],
+    "warnings": [],
+    "assets": []
+  },
+  "isolated_real_ssh": {
+    "passed": true,
+    "cases": [
+      {
+        "passed": true,
+        "executions": 0,
+        "real_ssh": true,
+        "real_systemd": true,
+        "real_model": true,
+        "journal_permission_denied": true
+      },
+      {
+        "passed": true,
+        "executions": 1,
+        "real_ssh": true,
+        "real_systemd": true,
+        "real_model": true,
+        "journal_permission_denied": false
+      }
+    ],
+    "cleanup_passed": true,
+    "production_ssh_unchanged": true
+  },
+  "production_fault_injected": false,
+  "production_recovery_policy_changed": false,
+  "universal_policy_enabled": false,
+  "universal_execution_enabled": false,
+  "temporary_resources_removed": true,
+  "existing_users_preserved": true,
+  "temporary_users_removed": true,
+  "backup_attempts": {
+    "compression_timeout_seconds": 180,
+    "full_copy_timeout_seconds": 120,
+    "each_failure_restored_previous_image": true,
+    "incomplete_backups_removed": true,
+    "final_snapshot": "small settings copies and atomic-replace core-state inode snapshot; original raw event volume retained"
+  },
+  "final_switch_to_ready_seconds": 9.53,
+  "web_sha256": {
+    "index.html": "b7ce20968406f82d8ebe1cbb4eb2cd9ed31be1c8356c3950b1f05439dc8b90a2",
+    "users.js": "1758e9a2409ff2e635833b8313a50d1d7e0085d77568fcb9256b56b69f8f87e6",
+    "account-management.css": "8484e2148669e30c0ffdb3aa283a8173db85d672eef01c5f4583d7b31ee0e076",
+    "layout-consistency.css": "85368a0d871d4cfb0699c556792cd0474a607c726dc63c16221ba918fe8e747b",
+    "universal.js": "1818574855cca4a9962c6923ac30a9bc8459997db4466192b94debdbc8ecedb0"
+  },
+  "screenshots": [
+    {
+      "path": "docs/screenshots/universal-login-desktop-20261111.png",
+      "sha256": "00609cad4e7b0d108804c13a43447c243ab9d30c5c1e65c000a86ae323e1e2d0",
+      "caption": "운영 로그인 오류 안내·비밀번호 숨김 검증",
+      "original_capture": true
+    },
+    {
+      "path": "docs/screenshots/universal-users-mobile-20261111.png",
+      "sha256": "5c5d2b4488476cd8b17300452fd617ae720a099300cf6b735f8fc3d0f4c57ad2",
+      "caption": "운영 사용자 관리 모바일·전용 시험 계정만 표시",
+      "original_capture": true
+    }
+  ]
+}

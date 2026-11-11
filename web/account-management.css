@@ -1,0 +1,38 @@
+.account-view .account-panel{max-width:500px;margin:auto}
+.account-brand{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+.account-brand img{flex:0 0 48px}.account-brand>div{display:grid;gap:4px}
+.account-brand strong{font-size:22px;color:#102a40}.account-brand span{font-size:12px;color:var(--muted)}
+.account-form .password-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.password-field>button{margin:0;min-height:43px;white-space:nowrap}
+.account-form .field-help{margin:0;font-size:12px;line-height:1.6;color:var(--muted)}
+.account-form label:not(.bootstrap-choice){margin:8px 0 0}
+.account-form :is(input,select):user-invalid{border-color:#d92d20}
+.account-form .bootstrap-choice{min-height:30px;margin:4px 0}
+.account-form .bootstrap-choice input{min-height:16px;margin:0;flex:0 0 16px}
+.account-status{margin-bottom:20px;overflow-wrap:anywhere}.account-status[data-state=account]{background:#eef8f3;color:#176243}
+.account-help summary{font-weight:650;cursor:pointer}.account-help p{line-height:1.7}
+#view-users .users-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.users-summary>div{padding:14px;border:1px solid var(--border);border-radius:10px;display:grid;gap:7px;background:#f8faff}
+.users-summary span{font-size:12px;color:var(--muted)}.users-summary strong{font-size:24px;color:#17345f}
+.users-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,320px);gap:22px;align-items:start}
+.users-directory{min-width:0}.users-editor{min-width:0;border:1px solid var(--border);border-radius:12px;background:#f8faff;padding:18px}
+.users-editor:has(form[hidden]){display:none}
+.users-editor h3{margin-top:0!important}.users-editor .account-actions{margin-top:6px}
+.users-filters{display:grid;grid-template-columns:minmax(130px,1fr) minmax(95px,.65fr) minmax(95px,.65fr);gap:10px;align-items:end}
+.users-filters>label{font-size:12px;margin:0;display:grid;gap:6px;min-width:0}
+.users-filters input,.users-filters select{margin:0;min-width:0;height:42px}
+.managed-user{grid-template-columns:minmax(0,1fr) auto;border:1px solid var(--border);border-radius:10px;padding:15px;margin:10px 0;background:#fff;gap:12px}
+.managed-user.is-selected{border-color:#85a5ff;background:#f4f7ff}
+.managed-user.identity-disabled{background:#f7f8fa}
+.managed-user .user-identity{display:grid;gap:5px;min-width:0}
+.user-identity strong,.user-identity .meta{overflow-wrap:anywhere}.user-badges{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.user-badge{display:inline-flex;align-items:center;padding:3px 7px;border-radius:6px;background:#edf2f8;color:#4a5b73;font-size:11px;line-height:1.5}
+.user-badge.admin{background:#eaf0ff;color:#2451bc}.user-badge.active{background:#e7f6ed;color:#176243}
+.user-badge.disabled{background:#f1f2f4;color:#606978}.user-badge.self{background:#edf4ff;color:#215cad}
+.managed-user .account-actions{gap:6px;justify-content:flex-end}.managed-user button{margin:0;min-height:36px}
+.users-empty{padding:28px 16px;border:1px dashed #c6d4e5;border-radius:10px;text-align:center;color:var(--muted)}
+#users-action-status{padding:10px 13px;border:1px solid #b4d8c6;background:#edf8f1;color:#175e40;border-radius:8px;font-size:13px;line-height:1.6}
+#users-action-status[data-error=true]{border-color:#f5c2c2;background:#fff1f1;color:#a62020}
+#users-action-status[hidden],#users-summary[hidden],#users-filters[hidden]{display:none}
+@media(max-width:1280px){.users-layout{grid-template-columns:minmax(0,1fr)}.users-editor{max-width:620px;width:100%;box-sizing:border-box}}
+@media(max-width:640px){#view-users .users-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.users-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.users-filters>label:first-child{grid-column:1/-1}.managed-user{grid-template-columns:minmax(0,1fr)}.managed-user .account-actions{justify-content:flex-start}.users-editor{padding:15px}.account-brand{margin-bottom:18px}.account-signed-in{flex-wrap:wrap}.account-actions>button{min-height:42px}}
