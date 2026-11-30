@@ -130,7 +130,7 @@ func (s *runbookService) registerExtendedIncidents(mux *http.ServeMux) {
 			http.Error(w, "incident not found", 404)
 			return
 		}
-		if !s.extendedEnabled() || v.Demo || v.Status == "resolved" || inspectUnitPattern.MatchString(v.Unit) {
+		if !s.extendedEnabled() || v.Demo || v.ClusterProvider != "" || v.Status == "resolved" || inspectUnitPattern.MatchString(v.Unit) {
 			http.Error(w, "등록 노드의 미해결 systemd 외 장애 및 확장 설정이 필요합니다", 409)
 			return
 		}

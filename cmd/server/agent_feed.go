@@ -18,7 +18,15 @@ func registerAgentFeed(mux *http.ServeMux, s *core.Store, status func() any) {
 			http.Error(w, "invalid host", 400)
 			return
 		}
+		view := r.URL.Query().Get("view")
+		if view != "" && view != "all" && view != "questions" {
+			http.Error(w, "invalid conversation view", 400)
+			return
+		}
 		all := s.RecentAgentMessages(60, host)
+		if view == "questions" {
+			all = s.RecentQuestionMessages(100, host)
+		}
 		messages := all
 		reset := true
 		if cursor != "" {

@@ -33,6 +33,12 @@ func (s *Store) effectiveResponseDecision(v Incident) *ResponseDecision {
 		d.NextAction = "해결 이력 확인"
 		return &d
 	}
+	if v.ClusterProvider != "" {
+		d.Runbook = "none"
+		d.Reason = "클러스터 API에서 수집한 읽기 전용 진단입니다."
+		d.NextAction = "클러스터 근거와 권한 범위를 확인하세요."
+		return &d
+	}
 	if v.Demo {
 		d.Need = "unnecessary"
 		d.Runbook = "preview"

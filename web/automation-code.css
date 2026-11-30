@@ -1,0 +1,19 @@
+#view-codegen .codegen-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,.8fr);gap:20px;align-items:start}
+#view-codegen .codegen-panel{min-width:0;border:1px solid #d8e3f5;border-radius:14px;padding:20px;background:#fff;margin-top:16px}
+#view-codegen .codegen-notice{background:#eef4ff;border:1px solid #cedfff;border-radius:10px;padding:14px;color:#254c89}
+#view-codegen label{display:block;margin:14px 0 0}#view-codegen input,#view-codegen select,#view-codegen textarea{width:100%;box-sizing:border-box;margin-top:7px}
+#view-codegen #codegen-code{font:13px/1.7 ui-monospace,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto;background:#f7faff;min-height:280px;resize:vertical}
+#view-codegen .codegen-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
+#view-codegen .codegen-list{display:grid;gap:10px;max-height:440px;overflow:auto}#view-codegen .codegen-draft{display:grid;gap:6px;text-align:left;white-space:normal;min-width:0;overflow-wrap:anywhere;background:#f7faff;color:#173e79;border:1px solid #d8e3f5}
+#view-codegen .codegen-report{background:#f7faff;padding:16px;border-radius:10px;overflow-wrap:anywhere}#view-codegen [data-state=failed]{color:#b42332}#view-codegen [data-state=warning],#codegen-dirty{color:#8c570e}#view-codegen [data-state=passed]{color:#1956bc}
+#view-codegen #codegen-status,#view-codegen #codegen-meta,#view-codegen #codegen-notes{overflow-wrap:anywhere;white-space:pre-wrap}#view-codegen #codegen-generate{margin-top:18px}
+@media(max-width:800px){#view-codegen .codegen-layout{grid-template-columns:minmax(0,1fr)}#view-codegen .codegen-panel{padding:14px}#view-codegen .codegen-actions button{flex:1 1 160px}}
+#view-codegen #codegen-tree{border:1px solid #d7e4fa;background:#f6f9ff;border-radius:10px;padding:12px;max-height:360px;overflow:auto;margin:14px 0}
+#view-codegen #codegen-tree ul{list-style:none;padding-left:18px;margin:4px 0}#view-codegen #codegen-tree>ul{padding-left:0}
+#view-codegen #codegen-tree button{background:transparent;color:#284e89;border:1px solid transparent;text-align:left;padding:6px 10px;max-width:100%;overflow-wrap:anywhere;white-space:normal;margin:2px 0}
+#view-codegen #codegen-tree button[aria-current=true]{background:#e8efff;border-color:#9cbafb;color:#124ebd}
+#view-codegen .codegen-file-toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap}#view-codegen .codegen-file-toolbar label{flex:1 1 240px;min-width:0}
+#view-codegen #codegen-file-name{overflow-wrap:anywhere;font-family:ui-monospace,Consolas,monospace}#view-codegen #codegen-report[data-stale=true]{border:1px dashed #c88725}
+#view-codegen .codegen-report button{background:#fff;color:#2456a3;border:1px solid #d7e4fa;white-space:normal;overflow-wrap:anywhere;text-align:left}
+#view-codegen [data-state=unverified]{color:#8c570e}
+@media(max-width:600px){#view-codegen .codegen-file-toolbar button{flex:1 1 160px}}

@@ -61,7 +61,8 @@ func apiAccess(root string, tokens *tokenRegistry, next http.Handler, accounts .
 			return
 		}
 		changing := r.Method != "GET" && r.Method != "HEAD"
-		adminManagement := strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/settings") || strings.HasPrefix(r.URL.Path, "/api/tokens") || strings.HasPrefix(r.URL.Path, "/api/collectors") || strings.HasPrefix(r.URL.Path, "/api/clusters") || (strings.HasPrefix(r.URL.Path, "/api/nodes") && !strings.HasSuffix(r.URL.Path, "/inspect"))
+		clusterManagement := strings.HasPrefix(r.URL.Path, "/api/clusters") && !strings.HasSuffix(r.URL.Path, "/diagnostics")
+		adminManagement := strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/settings") || strings.HasPrefix(r.URL.Path, "/api/tokens") || strings.HasPrefix(r.URL.Path, "/api/collectors") || clusterManagement || (strings.HasPrefix(r.URL.Path, "/api/nodes") && !strings.HasSuffix(r.URL.Path, "/inspect"))
 		adminManagement = adminManagement || strings.HasSuffix(r.URL.Path, "/authorize-auto")
 		if changing && adminManagement && actor.Role != "admin" {
 			http.Error(w, "관리자 역할이 필요한 관리 작업입니다", 403)

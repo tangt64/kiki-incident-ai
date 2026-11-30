@@ -31,7 +31,7 @@ func previewText(s string, limit int) string {
 	return s[:end] + "…"
 }
 func summarizeIncident(v core.Incident) incidentSummary {
-	result := incidentSummary{Incident: v, EvidenceCount: len(v.Evidence) + v.ArchivedEvidenceCount, SummaryOnly: true, LiveDemo: v.EvidenceLiveDemo}
+	result := incidentSummary{Incident: v, EvidenceCount: len(v.Evidence) + v.ArchivedEvidenceCount + len(v.ClusterEvidence), SummaryOnly: true, LiveDemo: v.EvidenceLiveDemo}
 	result.AnalysisFresh = analysisFresh(v)
 	result.EvidenceArchives = nil
 	levels := map[string]bool{}
@@ -55,6 +55,10 @@ func summarizeIncident(v core.Incident) incidentSummary {
 	result.Evidence = append([]core.Evidence{}, v.Evidence[start:]...)
 	for i := range result.Evidence {
 		result.Evidence[i].Message = previewText(result.Evidence[i].Message, 1024)
+	}
+	result.ClusterEvidence = append([]core.Evidence(nil), v.ClusterEvidence[max(0, len(v.ClusterEvidence)-3):]...)
+	for i := range result.ClusterEvidence {
+		result.ClusterEvidence[i].Message = previewText(result.ClusterEvidence[i].Message, 1024)
 	}
 	result.Diagnosis = previewText(v.Diagnosis, 2048)
 	result.ActionProposal = previewText(v.ActionProposal, 1024)

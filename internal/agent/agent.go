@@ -83,6 +83,9 @@ type Status struct {
 	SSHObservationConfigured   bool            `json:"ssh_observation_configured"`
 	LastAISuccess              *time.Time      `json:"last_ai_success,omitempty"`
 	LastAIError                string          `json:"last_ai_error,omitempty"`
+	AIOutcomeAt                time.Time       `json:"ai_outcome_at,omitempty"`
+	AIConfigVersion            string          `json:"-"`
+	OldestAIStartedAt          time.Time       `json:"-"`
 }
 
 func (m *Manager) Status() Status {
@@ -95,20 +98,24 @@ func (m *Manager) Status() Status {
 	status := Status{Running: m.running, LastRun: m.lastRun, LastError: m.lastError, LastCount: m.lastCount, IntervalSeconds: int(m.interval().Seconds()), AIIntervalSeconds: int(m.aiInterval().Seconds()), AIConfigured: configured, PrometheusConfigured: m.Prometheus.Endpoint != "", SSHObservationConfigured: m.ObserveNode != nil, LastAIError: m.lastAIError}
 	if m.AnalysisQueue != nil {
 		status.AnalysisQueue = m.AnalysisQueue.Status()
-		latestOutcome := false
+		status.AIConfigVersion = m.analyzer().Version
 		for _, job := range m.Store.AnalysisJobs(500) {
-			if job.Kind != "node" {
+			if job.State == "running" && !job.StartedAt.IsZero() && (status.OldestAIStartedAt.IsZero() || job.StartedAt.Before(status.OldestAIStartedAt)) {
+				status.OldestAIStartedAt = job.StartedAt
+			}
+			if job.Kind != "node" || job.ConfigVersion != "" && job.ConfigVersion != status.AIConfigVersion {
 				continue
 			}
-			if job.State == "succeeded" && status.LastAISuccess == nil {
+			if job.State == "succeeded" && !job.FinishedAt.IsZero() &&
+				(status.LastAISuccess == nil || job.FinishedAt.After(*status.LastAISuccess)) {
 				at := job.FinishedAt
 				status.LastAISuccess = &at
 			}
-			if !latestOutcome && (job.State == "succeeded" || job.State == "failed") {
-				latestOutcome = true
+			if (job.State == "succeeded" || job.State == "failed") && job.FinishedAt.After(status.AIOutcomeAt) {
+				status.AIOutcomeAt = job.FinishedAt
 				if job.State == "failed" {
 					status.LastAIError = job.Error
-				} else if m.lastAIError == "" {
+				} else {
 					status.LastAIError = ""
 				}
 			}
@@ -117,7 +124,7 @@ func (m *Manager) Status() Status {
 	status.InspectionFreshnessSeconds = int(m.inspectionFreshnessLocked().Seconds())
 	status.FleetCount = m.fleetCount
 	status.BatchLimit = 25
-	if !m.lastAISuccess.IsZero() {
+	if !m.lastAISuccess.IsZero() && (status.LastAISuccess == nil || m.lastAISuccess.After(*status.LastAISuccess)) {
 		at := m.lastAISuccess
 		status.LastAISuccess = &at
 	}

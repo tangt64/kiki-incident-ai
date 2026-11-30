@@ -72,6 +72,12 @@ type AutomaticRepairStep struct {
 }
 
 type Incident struct {
+	ClusterEvidence         []Evidence           `json:"cluster_evidence,omitempty"`
+	ClusterObservedAt       *time.Time           `json:"cluster_observed_at,omitempty"`
+	ClusterEvidenceVersion  uint64               `json:"cluster_evidence_version,omitempty"`
+	AnalyzedClusterVersion  uint64               `json:"analyzed_cluster_evidence_version,omitempty"`
+	ClusterProvider         string               `json:"cluster_provider,omitempty"`
+	ClusterScope            string               `json:"cluster_scope,omitempty"`
 	SecurityRule            *SecurityRuleState   `json:"security_rule,omitempty"`
 	NodeID                  string               `json:"node_id,omitempty"`
 	AutopilotApproved       bool                 `json:"autopilot_approved,omitempty"`
@@ -243,9 +249,7 @@ func (s *Store) AddAgentMessage(message AgentMessage) (AgentMessage, error) {
 	}
 	previous := append([]AgentMessage{}, s.state.AgentMessages...)
 	s.state.AgentMessages = append(s.state.AgentMessages, message)
-	if len(s.state.AgentMessages) > 300 {
-		s.state.AgentMessages = s.state.AgentMessages[len(s.state.AgentMessages)-300:]
-	}
+	s.state.AgentMessages = retainAgentMessages(s.state.AgentMessages)
 	if err := s.save(); err != nil {
 		s.state.AgentMessages = previous
 		s.state.GeneratedTasks = previousTasks
@@ -490,6 +494,9 @@ func Open(path string) (*Store, error) {
 		}
 	}
 	if err := s.migrateNodeIDs(); err != nil {
+		return nil, err
+	}
+	if err := s.migrateClusterEvidence(); err != nil {
 		return nil, err
 	}
 	if err := s.interruptServiceRecoveries(); err != nil {
@@ -935,7 +942,7 @@ func (s *Store) Diagnose(id string) (Incident, error) {
 		if v.ID != id {
 			continue
 		}
-		if len(v.Evidence) == 0 {
+		if len(v.Evidence) == 0 && len(v.ClusterEvidence) == 0 {
 			return Incident{}, errors.New("no evidence")
 		}
 		if v.Status == "resolved" {
@@ -961,6 +968,7 @@ func (s *Store) Diagnose(id string) (Incident, error) {
 		v.AnalysisEvidenceCount = len(v.Evidence) + v.ArchivedEvidenceCount
 		v.AnalysisAt = time.Now().UTC()
 		v.AnalysisEvidenceAt = v.LastSeen
+		v.AnalyzedClusterVersion = v.ClusterEvidenceVersion
 		v.AnalysisRunAt = time.Time{}
 		if len(v.RunbookRuns) > 0 {
 			v.AnalysisRunAt = v.RunbookRuns[len(v.RunbookRuns)-1].At

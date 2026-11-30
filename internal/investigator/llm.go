@@ -40,6 +40,12 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 	for _, e := range tail(incident.Evidence, 8) {
 		fmt.Fprintf(&prompt, "- [%s %s %s] %s\n", e.Time.Format(time.RFC3339), e.Source, e.EventID, truncate(e.Message, 220))
 	}
+	if len(incident.ClusterEvidence) > 0 {
+		prompt.WriteString("클러스터 보조 근거 (노드 장애 발생 시각이나 직접 원인과 구분):\n")
+		for _, e := range tail(incident.ClusterEvidence, 6) {
+			fmt.Fprintf(&prompt, "- [%s %s %s] %s\n", e.Time.Format(time.RFC3339), e.Source, e.EventID, truncate(e.Message, 220))
+		}
+	}
 	for _, r := range related {
 		index := core.RAGKnowledgeIndex(r)
 		if index < 0 {

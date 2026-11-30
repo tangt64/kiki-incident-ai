@@ -70,6 +70,9 @@ func missingKeyPath(incident core.Incident) string {
 }
 
 func remediationFor(incident core.Incident, service *runbookService) (remediationPlan, error) {
+	if incident.ClusterProvider != "" {
+		return remediationPlan{}, fmt.Errorf("클러스터 Incident는 API 읽기 전용 진단을 지원합니다")
+	}
 	if incident.Status != "analyzed" && incident.Status != "approved" {
 		return remediationPlan{}, fmt.Errorf("먼저 Incident를 진단해야 합니다")
 	}

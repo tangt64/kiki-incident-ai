@@ -113,7 +113,7 @@ func (s *Store) EvidencePage(id string, offset, limit int) ([]Evidence, int, err
 	if v == nil {
 		return nil, 0, os.ErrNotExist
 	}
-	total := v.ArchivedEvidenceCount + len(v.Evidence)
+	total := v.ArchivedEvidenceCount + len(v.Evidence) + len(v.ClusterEvidence)
 	result := []Evidence{}
 	index := 0
 	for _, name := range v.EvidenceArchives {
@@ -160,6 +160,15 @@ func (s *Store) EvidencePage(id string, offset, limit int) ([]Evidence, int, err
 		if len(result) >= limit {
 			break
 		}
+	}
+	for _, e := range v.ClusterEvidence {
+		if len(result) >= limit {
+			break
+		}
+		if index >= offset {
+			result = append(result, e)
+		}
+		index++
 	}
 	return result, total, nil
 }

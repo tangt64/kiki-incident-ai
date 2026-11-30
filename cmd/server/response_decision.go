@@ -49,6 +49,9 @@ func assessServiceResponse(v core.Incident, address string, values map[string]st
 }
 
 func (s *runbookService) assessResponse(ctx context.Context, v core.Incident) core.ResponseDecision {
+	if v.ClusterProvider != "" {
+		return core.ResponseDecision{Need: "investigate", Runbook: "none", Reason: "클러스터 API 읽기 전용 진단", NextAction: "클러스터 진단 근거 확인", Source: "rules"}
+	}
 	if v.Demo || v.Status == "resolved" {
 		return assessServiceResponse(v, "", nil, nil)
 	}

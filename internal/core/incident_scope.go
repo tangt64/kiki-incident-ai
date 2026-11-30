@@ -10,6 +10,9 @@ func IncidentScope(v Incident, registered bool, now time.Time) (string, string) 
 	if v.Status == "resolved" {
 		return "done", "해결 완료 기록"
 	}
+	if v.ClusterProvider != "" {
+		return "review", "클러스터 API의 읽기 전용 진단 근거"
+	}
 	if !registered {
 		return "history", "현재 관리 대상이 아닌 노드의 기록"
 	}

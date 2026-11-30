@@ -23,11 +23,15 @@ type llmConfig struct {
 }
 
 type llmSettings struct {
-	mu       sync.RWMutex
-	path     string
-	value    llmConfig
-	apiKey   string
-	lastTest llmTestStatus
+	mu          sync.RWMutex
+	path        string
+	value       llmConfig
+	apiKey      string
+	lastTest    llmTestStatus
+	lastRequest llmTestStatus
+	health      localModelHealth
+	changedAt   time.Time
+	lastSuccess time.Time
 }
 
 type llmTestStatus struct {
@@ -83,6 +87,10 @@ func (s *llmSettings) test(ctx context.Context) llmTestStatus {
 	s.mu.Lock()
 	if s.value == config {
 		s.lastTest = status
+		s.lastRequest = status
+		if err == nil {
+			s.lastSuccess = status.CheckedAt
+		}
 	}
 	s.mu.Unlock()
 	return status
@@ -149,6 +157,9 @@ func (s *llmSettings) save(v llmConfig) error {
 	}
 	s.value = v
 	s.lastTest = llmTestStatus{}
+	s.lastRequest = llmTestStatus{}
+	s.health = localModelHealth{}
+	s.changedAt = time.Now().UTC()
 	return nil
 }
 

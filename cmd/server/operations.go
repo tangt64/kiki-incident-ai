@@ -101,6 +101,10 @@ func (o *operationsService) address(host string) string {
 	return ""
 }
 func (o *operationsService) sample(ctx context.Context, t core.GeneratedTask) recoverySample {
+	return o.sampleWith(ctx, t, o.runbooks.remoteTask)
+}
+
+func (o *operationsService) sampleWith(ctx context.Context, t core.GeneratedTask, read taskRead) recoverySample {
 	v := recoverySample{At: time.Now().UTC(), Limit: "애플리케이션 요청 성공률은 별도 수집되지 않았습니다. 지표는 표기 시각의 마지막 수집값입니다."}
 	if !inspectUnitPattern.MatchString(t.Unit) && containerID(t.Unit) == "" {
 		v.Error = "이 대상의 서비스 상태 검증은 지원하지 않습니다"
@@ -110,7 +114,7 @@ func (o *operationsService) sample(ctx context.Context, t core.GeneratedTask) re
 	if id := containerID(t.Unit); id != "" {
 		args = []string{"sudo", "-n", "podman", "inspect", "--format", "'{{.State.Status}}'", id}
 	}
-	b, e := o.runbooks.remoteTask(ctx, t, args...)
+	b, e := read(ctx, t, args...)
 	v.State = strings.TrimSpace(string(b))
 	if e != nil {
 		v.Error = e.Error()
@@ -123,7 +127,7 @@ func (o *operationsService) sample(ctx context.Context, t core.GeneratedTask) re
 	profile := o.disk.Profiles[t.Host]
 	o.mu.Unlock()
 	if profile.HealthPort > 0 {
-		output, err := o.runbooks.remoteTask(ctx, t, "curl", "--silent", "--output", "/dev/null", "--write-out", "%{http_code}", "--max-time", "3", fmt.Sprintf("http://127.0.0.1:%d%s", profile.HealthPort, operationsHealthPath(profile)))
+		output, err := read(ctx, t, "curl", "--silent", "--output", "/dev/null", "--write-out", "%{http_code}", "--max-time", "3", fmt.Sprintf("http://127.0.0.1:%d%s", profile.HealthPort, operationsHealthPath(profile)))
 		code, _ := strconv.Atoi(strings.TrimSpace(string(output)))
 		success := err == nil && code >= 200 && code < 400
 		v.RequestSuccess = &success

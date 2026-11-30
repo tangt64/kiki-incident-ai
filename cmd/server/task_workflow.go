@@ -65,6 +65,37 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 		v.Details = "이미 복구 검증이 완료된 Incident입니다"
 		return v, nil
 	}
+	v, operationSample, err := s.observeTaskRecovery(ctx, t, s.remoteTask)
+	if v.Recovered {
+		if isLiveDemoTrainingIncident(incident) {
+			err = s.store.VerifyLiveDemo(incident.ID, v.State)
+		} else {
+			err = s.store.VerifyService(incident.ID, v.State, v.Details)
+		}
+		if err == nil {
+			err = s.store.ResolveTaskParents(t.ID)
+		}
+		if err != nil {
+			v.Recovered = false
+			v.Details = "복구 기록 저장 실패: " + err.Error() + "\n" + v.Details
+		}
+	}
+	if e := s.store.UpdateTask(t.ID, core.TaskEvent{Phase: "verify", Message: fmt.Sprintf("복구 검증 %t · %s", v.Recovered, v.State)}, &v); e != nil {
+		return v, e
+	}
+	if operationSample != nil {
+		if e := s.operations.verified(ctx, t, v, *operationSample); e != nil {
+			return v, e
+		}
+	}
+	return v, err
+}
+
+type taskRead func(context.Context, core.GeneratedTask, ...string) ([]byte, error)
+
+// observeTaskRecovery shares read-only verification with Museum executions.
+func (s *runbookService) observeTaskRecovery(ctx context.Context, t core.GeneratedTask, read taskRead) (core.TaskVerification, *recoverySample, error) {
+	v := core.TaskVerification{At: time.Now().UTC()}
 	readState := func() (string, error) {
 		args := []string{"systemctl", "show", "--property=ActiveState", "--value", t.Unit}
 		if t.Unit == liveDemoUnit {
@@ -73,7 +104,7 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 		if id := containerID(t.Unit); id != "" {
 			args = []string{"sudo", "-n", "podman", "inspect", "--format", "'{{.State.Status}}'", id}
 		}
-		output, err := s.remoteTask(ctx, t, args...)
+		output, err := read(ctx, t, args...)
 		state := strings.TrimSpace(string(output))
 		// Cleared transient units disappear. is-failed returns nonzero for inactive/unknown.
 		if t.Unit == liveDemoUnit && recoveredTaskState(t, state) {
@@ -105,7 +136,7 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 	if id := containerID(t.Unit); id != "" {
 		logArgs = []string{"sudo", "-n", "podman", "logs", "--tail", "20", id}
 	}
-	journal, journalErr := s.remoteTask(ctx, t, logArgs...)
+	journal, journalErr := read(ctx, t, logArgs...)
 	v.Details = fmt.Sprintf("SSH 상태 재확인: %s\n최근 journal (과거 오류가 포함될 수 있습니다):\n%s", v.State, limitOutput(journal, journalErr))
 	for _, check := range s.store.Inspections(t.Host, 1) {
 		v.Details += fmt.Sprintf("\n최근 지표 근거 (%s · 현재 상태 검증과 별도): %v", check.At.Format(time.RFC3339), check.Metrics)
@@ -119,36 +150,15 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 	}
 	var operationSample *recoverySample
 	if s.operations != nil {
-		sample := s.operations.sample(ctx, t)
+		sample := s.operations.sampleWith(ctx, t, read)
 		operationSample = &sample
 		if !healthyRecoverySample(t, sample) {
 			v.Recovered = false
 			v.Details += "\n서비스 또는 로컬 HTTP 요청 추가 검증 실패 · 장애 완료 보류"
 		}
 	}
-	if v.Recovered {
-		if isLiveDemoTrainingIncident(incident) {
-			err = s.store.VerifyLiveDemo(incident.ID, v.State)
-		} else {
-			err = s.store.VerifyService(incident.ID, v.State, v.Details)
-		}
-		if err == nil {
-			err = s.store.ResolveTaskParents(t.ID)
-		}
-		if err != nil {
-			v.Recovered = false
-			v.Details = "복구 기록 저장 실패: " + err.Error() + "\n" + v.Details
-		}
-	}
-	if e := s.store.UpdateTask(t.ID, core.TaskEvent{Phase: "verify", Message: fmt.Sprintf("복구 검증 %t · %s", v.Recovered, v.State)}, &v); e != nil {
-		return v, e
-	}
-	if s.operations != nil {
-		if e := s.operations.verified(ctx, t, v, *operationSample); e != nil {
-			return v, e
-		}
-	}
-	return v, err
+	v.At = time.Now().UTC()
+	return v, operationSample, err
 }
 func (s *runbookService) registerTaskWorkflow(mux *http.ServeMux, root string) {
 	s.workflow = make(chan struct{}, 1)

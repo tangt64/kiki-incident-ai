@@ -6,6 +6,10 @@
 
 이 브랜치는 **비공식 사전 검토본**이며 GitHub의 별도 검토본은 2026-11-12부터 공개한다. 주 개발 저장소는 [git.vlab.dustbox.kr의 KIKI Incident AI](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai)이며 GitHub는 선별한 검증본과 기록을 보관하는 별도 저장소다. 양쪽 서버의 검토 브랜치는 같은 파일 내용을 유지하되 각 저장소의 기존 이력을 보존한다. 자동 양방향 동기화나 주 저장소 이전을 의미하지 않는다.
 
+## 2026-11-30 Museum 복구·Qdrant 재검증
+
+[운영 배포 및 검증 기록](museum-recovery-production-20261130.md)에 배포 전후 Museum 실행·복구 검증, SSH 설정 보존, 실제 임베딩·Qdrant 검색 결과를 정리했다.
+
 ## 2026-11-01 반영 내역
 
 | 변경 | 기록 | 검증 요약 |

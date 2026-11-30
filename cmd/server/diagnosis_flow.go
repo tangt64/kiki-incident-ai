@@ -17,7 +17,8 @@ func lockDiagnosis(id string) (func(), bool) {
 	return m.Unlock, true
 }
 func analysisFresh(v core.Incident) bool {
-	if v.AnalysisEvidenceCount != len(v.Evidence)+v.ArchivedEvidenceCount || v.AnalysisAt.IsZero() || v.Diagnosis == "" || !v.AnalysisEvidenceAt.Equal(v.LastSeen) {
+	if v.AnalysisEvidenceCount != len(v.Evidence)+v.ArchivedEvidenceCount || v.AnalysisAt.IsZero() || v.Diagnosis == "" ||
+		!v.AnalysisEvidenceAt.Equal(v.LastSeen) || v.AnalyzedClusterVersion != v.ClusterEvidenceVersion {
 		return false
 	}
 	last := time.Time{}

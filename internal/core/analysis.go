@@ -189,9 +189,7 @@ func (s *Store) FinishAnalysis(id, state string, result AnalysisResult, detail s
 		s.analysisInspectionLocked(v)
 		if v.State == "succeeded" {
 			s.state.AgentMessages = append(s.state.AgentMessages, v.Messages...)
-			if len(s.state.AgentMessages) > 300 {
-				s.state.AgentMessages = append([]AgentMessage(nil), s.state.AgentMessages[len(s.state.AgentMessages)-300:]...)
-			}
+			s.state.AgentMessages = retainAgentMessages(s.state.AgentMessages)
 		}
 		if err := s.save(); err != nil {
 			s.state.AnalysisJobs[i], s.state.Inspections, s.state.AgentMessages = job, oldChecks, oldMessages

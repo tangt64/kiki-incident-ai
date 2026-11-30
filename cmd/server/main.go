@@ -261,13 +261,31 @@ func main() {
 	registerUniversal(mux, universalRuntime, appCtx)
 	universalRuntime.knowledge = vectorKnowledge
 	conversation := &conversationCoordinator{analysisQueue: analysisQueue, activities: activities, agents: agentDefinitions, store: s, runbooks: runbooks, automation: automation, llm: llm}
-	conversation.monitorStatus = func() any { return monitor.Status() }
+	conversation.monitorStatus = func() any {
+		status := monitor.Status()
+		return agentModelStatus{status, llm.modelHealth(status)}
+	}
 	registerAgentFeed(mux, s, conversation.monitorStatus)
 	conversation.autopilot = &autopilotRuntime{}
 	agentDefinitions.workStatus = conversation.nodeWork
 	registerAutopilot(mux, token, s, automation, conversation.autopilot, activities, runbooks.execution, conversation)
 	monitor.AfterRun = conversation.round
 	registerAgentQuestionRoute(mux, s, llm, activities)
+	automationCode, err := openAutomationCode(path+".automation-code.json", s, llm)
+	if err != nil {
+		log.Fatal("automation code initialization: ", err)
+	}
+	automationCode.register(mux)
+	museum, err := openMuseum(path+".museum.json", s, sshCredentials, automationCode)
+	if err != nil {
+		log.Fatal("museum initialization: ", err)
+	}
+	museum.ctx = appCtx
+	museum.runbooks, museum.llm = runbooks, llm
+	museum.register(mux)
+	museum.registerIncidentRoutes(mux)
+	clusters.registerDiagnostics(mux, s)
+	go museum.maintainHistory(appCtx)
 	registerIncidentList(mux, s)
 	registerIncidentReferenceRoute(mux, s)
 	mux.HandleFunc("GET /api/nodes", func(w http.ResponseWriter, r *http.Request) { respond(w, http.StatusOK, s.Nodes()) })
@@ -371,7 +389,10 @@ func main() {
 		}
 		respond(w, 200, inspection)
 	})
-	mux.HandleFunc("GET /api/agent/status", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, monitor.Status()) })
+	go llm.monitorHealth(appCtx)
+	mux.HandleFunc("GET /api/agent/status", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, 200, conversation.monitorStatus())
+	})
 	mux.HandleFunc("GET /api/agent/messages", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, s.RecentAgentMessages(60)) })
 	mux.HandleFunc("GET /api/inspections", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, s.Inspections(r.URL.Query().Get("host"), 20))
@@ -402,6 +423,7 @@ func main() {
 		defer cancel()
 		evidence := askContext(s, input.Question) + daybreak.evidence(input.Question)
 		answer, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).Ask(ctx, input.Question, evidence, input.History)
+		llm.recordInference(config, err)
 		if err != nil {
 			log.Printf("LLM question failed: %v", err)
 			http.Error(w, "Local LLM 답변을 가져오지 못했습니다: "+err.Error(), http.StatusBadGateway)
@@ -638,7 +660,9 @@ func main() {
 			related, _ := s.Retrieve(v.ID)
 			ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 			defer cancel()
-			if diagnosis, llmErr := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).Diagnose(ctx, v, related); llmErr == nil {
+			diagnosis, llmErr := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).Diagnose(ctx, v, related)
+			llm.recordInference(config, llmErr)
+			if llmErr == nil {
 				v, err = s.SetDiagnosis(v.ID, diagnosis)
 				if err != nil {
 					fail(w, err)

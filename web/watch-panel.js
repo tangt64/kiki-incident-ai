@@ -24,6 +24,7 @@ function initWatchPanel(){
   const stat=watchElement('div','watch-stat');stat.append(watchElement('span','watch-stat-label',label));const value=watchElement('strong','watch-stat-value','확인 중');value.id='watch-'+id;stat.append(value);overview.append(stat);
  }
  document.getElementById('agent-status').before(overview);
+ const model=watchElement('p','meta');model.id='watch-model-health';model.setAttribute('role','status');overview.after(model);
  const toolbar=watchElement('div','watch-toolbar');const input=watchElement('input','watch-search');input.id='watch-search';input.type='search';input.placeholder='노드 이름 검색';input.setAttribute('aria-label','최근 점검 노드 검색');
  const label=watchElement('label','watch-filter-label','상태');label.htmlFor='watch-filter';const filter=watchElement('select','watch-filter');filter.id='watch-filter';
  for(const [value,name] of [['all','전체'],['critical','장애'],['warning','주의'],['normal','정상'],['unknown','근거 부족'],['stale','수집 지연']]){const opt=document.createElement('option');opt.value=value;opt.textContent=name;filter.append(opt);}
@@ -48,11 +49,17 @@ function renderWatchStatus(status,inspections){
  document.getElementById('watch-nodes').textContent=latest.size?`정상 ${counts.normal} · 주의 ${counts.warning} · 장애 ${counts.critical}`:'수집 기록 없음';
  document.getElementById('watch-nodes').title=`근거 부족 ${counts.unknown} · 수집 지연 ${counts.stale}`;
  const queue=status.analysis_queue||{};
- document.getElementById('watch-llm').textContent=!status.ai_configured?'규칙 기반 점검':queue.running||queue.queued?`분석 중 ${queue.running||0} · 대기 ${queue.queued||0}`:status.last_ai_error?'최근 분석 오류':status.last_ai_success?'최근 분석 성공':'응답 확인 대기';
- document.getElementById('watch-llm').dataset.state=status.last_ai_error?'error':'idle';
+ const model=status.model_health;
+ const connection={disabled:'규칙 기반 점검',checking:'연결 확인 중',ready:'모델 서버 연결 정상',starting:'모델 준비 중',unreachable:'연결 실패 · 서버·터널 확인',connection_error:'연결 오류',probe_timeout:'연결 확인 시간 초과',probe_unsupported:'연결 확인 API 미지원',probe_forbidden:'연결 확인 권한 필요',misconfigured:'모델 주소 설정 오류',unavailable:'모델 서버 사용 불가'}[model?.connection];
+ const inference={slow:'추론 응답 지연',failed:'최근 추론 실패',responding:'최근 추론 성공',untested:'추론 응답 확인 대기'}[model?.inference];
+ const ai=document.getElementById('watch-llm');
+ ai.textContent=model?(connection||'모델 상태 확인 중'):!status.ai_configured?'규칙 기반 점검':status.last_ai_error?'최근 분석 오류':status.last_ai_success?'최근 분석 성공':'응답 확인 대기';
+ ai.dataset.state=model?(['unreachable','connection_error','probe_timeout','misconfigured','unavailable','probe_forbidden'].includes(model.connection)?'error':'idle'):status.last_ai_error?'error':'idle';
+ const modelLine=document.getElementById('watch-model-health');
+ if(modelLine){modelLine.hidden=!model||model.connection==='disabled';modelLine.textContent=model?[model.model,inference,model.queue==='saturated'?'분석 대기열 포화':model.queue==='active'?'분석 중':'',`실행 ${queue.running||0} · 대기 ${queue.queued||0}`,model.last_success?'마지막 정상 응답 '+new Date(model.last_success).toLocaleString('ko-KR'):'정상 응답 기록 없음'].filter(Boolean).join(' · '):'';}
  document.getElementById('watch-cycle').textContent=`${status.interval_seconds||'—'}초마다`;
  const line=document.getElementById('agent-status');line.textContent=(hasRun?'마지막 점검 '+new Date(status.last_run).toLocaleString('ko-KR'):'아직 완료한 점검 없음')+` · 근거 부족 ${counts.unknown}대 · 수집 지연 ${counts.stale}대`;
- if(status.last_error||status.last_ai_error){line.textContent+=' · '+(status.last_error||status.last_ai_error);line.dataset.state='error';}else line.dataset.state='normal';
+ if(status.last_error||!model&&status.last_ai_error){line.textContent+=' · '+(status.last_error||status.last_ai_error);line.dataset.state='error';}else line.dataset.state='normal';
 }
 function renderWatchInspections(latest,status){
  initWatchPanel();watchSnapshot={status,items:[...latest.values()]};

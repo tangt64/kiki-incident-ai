@@ -27,6 +27,39 @@ func TestSSHObservationDoesNotClaimPrometheusConfigured(t *testing.T) {
 	}
 }
 
+func TestModelHealthUsesCompletionOrder(t *testing.T) {
+	store, err := core.Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue, err := analysis.New(context.Background(), store, analysis.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer queue.Close()
+	jobs := make([]core.AnalysisJob, 2)
+	for i, host := range []string{"slow", "quick"} {
+		jobs[i], err = store.QueueAnalysis(core.AnalysisJob{Key: "node:" + host, Kind: "node", InputVersion: host, ConfigVersion: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.StartAnalysis(jobs[i].ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.FinishAnalysis(jobs[1].ID, "succeeded", core.AnalysisResult{Text: "confirmed earlier"}, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FinishAnalysis(jobs[0].ID, "failed", core.AnalysisResult{}, "last timeout", true); err != nil {
+		t.Fatal(err)
+	}
+	m := &Manager{Store: store, AnalysisQueue: queue, AnalyzerSnapshot: func() Analyzer { return Analyzer{Version: "test"} }}
+	got := m.Status()
+	if got.LastAIError != "last timeout" || got.LastAISuccess == nil || !got.AIOutcomeAt.After(*got.LastAISuccess) {
+		t.Fatalf("latest inference incorrectly reported: %+v", got)
+	}
+}
+
 func TestAlwaysOnInspectionPersistsAndReusesAI(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		value := "1"

@@ -226,48 +226,9 @@ func (c cloudCluster) discover(ctx context.Context) ([]cloudNode, error) {
 		}
 		return nodes, nil
 	}
-	identity := strings.TrimRight(c.Endpoint, "/")
-	if !strings.HasSuffix(identity, "/v3") {
-		identity += "/v3"
-	}
-	var auth struct {
-		Token struct {
-			Catalog []struct {
-				Type      string                                    `json:"type"`
-				Endpoints []struct{ Interface, Region, URL string } `json:"endpoints"`
-			} `json:"catalog"`
-		} `json:"token"`
-	}
-	var body any
-	if c.AuthMethod == "application_credential" {
-		body = map[string]any{"auth": map[string]any{"identity": map[string]any{"methods": []string{"application_credential"}, "application_credential": map[string]string{"id": c.AppCredentialID, "secret": c.AppCredentialSecret}}}}
-	} else {
-		body = map[string]any{"auth": map[string]any{"identity": map[string]any{"methods": []string{"password"}, "password": map[string]any{"user": map[string]any{"name": c.Username, "password": c.Password, "domain": map[string]string{"name": c.UserDomain}}}}, "scope": map[string]any{"project": map[string]any{"name": c.Project, "domain": map[string]string{"name": c.ProjectDomain}}}}}
-	}
-	headers, err := cloudJSON(ctx, client, "POST", identity+"/auth/tokens", "", body, &auth)
+	compute, token, err := c.computeSession(ctx, client)
 	if err != nil {
 		return nil, err
-	}
-	token := headers.Get("X-Subject-Token")
-	if token == "" {
-		return nil, errors.New("Keystone 인증 응답에 토큰이 없습니다")
-	}
-	compute := ""
-	for _, service := range auth.Token.Catalog {
-		if service.Type == "compute" {
-			for _, ep := range service.Endpoints {
-				if ep.Interface == c.Interface && (c.Region == "" || ep.Region == c.Region) {
-					compute = ep.URL
-					break
-				}
-			}
-		}
-	}
-	if compute == "" {
-		return nil, errors.New("서비스 카탈로그에서 해당 Compute endpoint를 찾지 못했습니다")
-	}
-	if err := validClusterEndpoint(compute); err != nil {
-		return nil, fmt.Errorf("Compute endpoint: %w", err)
 	}
 	nodes := []cloudNode{}
 	seen := map[string]bool{}
@@ -357,6 +318,53 @@ func (c cloudCluster) discover(ctx context.Context) ([]cloudNode, error) {
 		}
 	}
 	return nodes, nil
+}
+
+func (c cloudCluster) computeSession(ctx context.Context, client *http.Client) (string, string, error) {
+	identity := strings.TrimRight(c.Endpoint, "/")
+	if !strings.HasSuffix(identity, "/v3") {
+		identity += "/v3"
+	}
+	var auth struct {
+		Token struct {
+			Catalog []struct {
+				Type      string                                    `json:"type"`
+				Endpoints []struct{ Interface, Region, URL string } `json:"endpoints"`
+			} `json:"catalog"`
+		} `json:"token"`
+	}
+	var body any
+	if c.AuthMethod == "application_credential" {
+		body = map[string]any{"auth": map[string]any{"identity": map[string]any{"methods": []string{"application_credential"}, "application_credential": map[string]string{"id": c.AppCredentialID, "secret": c.AppCredentialSecret}}}}
+	} else {
+		body = map[string]any{"auth": map[string]any{"identity": map[string]any{"methods": []string{"password"}, "password": map[string]any{"user": map[string]any{"name": c.Username, "password": c.Password, "domain": map[string]string{"name": c.UserDomain}}}}, "scope": map[string]any{"project": map[string]any{"name": c.Project, "domain": map[string]string{"name": c.ProjectDomain}}}}}
+	}
+	headers, err := cloudJSON(ctx, client, "POST", identity+"/auth/tokens", "", body, &auth)
+	if err != nil {
+		return "", "", err
+	}
+	token := headers.Get("X-Subject-Token")
+	if token == "" {
+		return "", "", errors.New("Keystone 인증 응답에 토큰이 없습니다")
+	}
+	compute := ""
+	for _, service := range auth.Token.Catalog {
+		if service.Type == "compute" {
+			for _, ep := range service.Endpoints {
+				if ep.Interface == c.Interface && (c.Region == "" || ep.Region == c.Region) {
+					compute = ep.URL
+					break
+				}
+			}
+		}
+	}
+	if compute == "" {
+		return "", "", errors.New("서비스 카탈로그에서 해당 Compute endpoint를 찾지 못했습니다")
+	}
+	if err := validClusterEndpoint(compute); err != nil {
+		return "", "", fmt.Errorf("Compute endpoint: %w", err)
+	}
+	return strings.TrimRight(compute, "/"), token, nil
 }
 
 func (r *clusterRegistry) register(mux *http.ServeMux) {
