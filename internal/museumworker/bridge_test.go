@@ -151,3 +151,71 @@ func TestUnixProtocolAndCancellation(t *testing.T) {
 		t.Fatal("취소된 요청이 성공했습니다")
 	}
 }
+
+func TestParallelJobsKeepJobAndWorkspaceExclusive(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux Unix 소켓 검사")
+	}
+	c, first := fixture(t)
+	first.Tool, first.Args = "tofu", []string{"slow-fixture"}
+	second := first
+	second.Job = strings.Repeat("c", 32)
+	for _, dir := range []string{"project", "private", "artifacts"} {
+		if err := os.MkdirAll(filepath.Join(c.Root, "jobs", second.Job, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started := filepath.Join(c.Root, "started")
+	t.Setenv("MUSEUM_WORKER_TEST_STARTED", started)
+	c.Podman = filepath.Join(c.Root, "podman-fixture")
+	sh := "#!/bin/sh\n[ \"$1\" = rm ] && exit 0\ncase \"$*\" in *slow-fixture*) touch \"$MUSEUM_WORKER_TEST_STARTED\"; exec sleep 30;; esac\nprintf bridge-ok\n"
+	if err := os.WriteFile(c.Podman, []byte(sh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	socket := filepath.Join(t.TempDir(), "worker.sock")
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, socket, c) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	waitForFile := func(path string) {
+		t.Helper()
+		for ctx.Err() == nil {
+			if _, err := os.Stat(path); err == nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("fixture did not become ready: %s", filepath.Base(path))
+	}
+	waitForFile(socket)
+	firstDone := make(chan error, 1)
+	firstCtx, stopFirst := context.WithCancel(ctx)
+	defer stopFirst()
+	go func() {
+		_, err := Run(firstCtx, socket, first)
+		firstDone <- err
+	}()
+	waitForFile(started)
+	duplicate := first
+	duplicate.Args = []string{"fast"}
+	if out, err := Run(ctx, socket, duplicate); err != nil || !strings.Contains(out.Error, "같은 Museum 작업") {
+		t.Fatalf("same job: %+v, %v", out, err)
+	}
+	second.Args = []string{"fast"}
+	if out, err := Run(ctx, socket, second); err != nil || !strings.Contains(out.Error, "같은 OpenTofu Workspace") {
+		t.Fatalf("same workspace: %+v, %v", out, err)
+	}
+	second.Tool = "sh"
+	if out, err := Run(ctx, socket, second); err != nil || out.ExitCode != 0 || out.Output != "bridge-ok" {
+		t.Fatalf("independent Museum job: %+v, %v", out, err)
+	}
+	stopFirst()
+	if err := <-firstDone; err == nil {
+		t.Fatal("first job finished instead of waiting for cancellation")
+	}
+}

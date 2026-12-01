@@ -40,7 +40,10 @@ type Response struct {
 }
 type Config struct{ Root, Image, Network, Podman, Token string }
 
-const ProtocolVersion = 2
+const (
+	ProtocolVersion = 2
+	MaxParallelJobs = 2
+)
 
 var jobName = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var workspaceName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
@@ -185,7 +188,34 @@ func Serve(ctx context.Context, socket string, c Config) error {
 	defer stop()
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	busy := make(chan struct{}, 1)
+	connections := make(chan struct{}, MaxParallelJobs+4)
+	var workMu sync.Mutex
+	active := make(map[string]string)
+	reserve := func(r Request) (func(), error) {
+		workMu.Lock()
+		defer workMu.Unlock()
+		if _, exists := active[r.Job]; exists {
+			return nil, errors.New("같은 Museum 작업의 명령이 실행 중입니다")
+		}
+		workspace := ""
+		if r.Tool == "tofu" {
+			workspace = r.Workspace
+			for _, runningWorkspace := range active {
+				if runningWorkspace == workspace {
+					return nil, errors.New("같은 OpenTofu Workspace의 명령이 실행 중입니다")
+				}
+			}
+		}
+		if len(active) >= MaxParallelJobs {
+			return nil, errors.New("Museum 워커의 병렬 실행 한도에 도달했습니다")
+		}
+		active[r.Job] = workspace
+		return func() {
+			workMu.Lock()
+			delete(active, r.Job)
+			workMu.Unlock()
+		}, nil
+	}
 	for {
 		conn, e := listener.Accept()
 		if e != nil {
@@ -195,19 +225,21 @@ func Serve(ctx context.Context, socket string, c Config) error {
 			return e
 		}
 		select {
-		case busy <- struct{}{}:
+		case connections <- struct{}{}:
 		default:
-			_ = json.NewEncoder(conn).Encode(Response{ExitCode: -1, Error: "다른 Museum 명령이 실행 중입니다"})
+			_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
+			_ = json.NewEncoder(conn).Encode(Response{ExitCode: -1, Error: "Museum 워커 연결 한도에 도달했습니다"})
 			conn.Close()
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			var released sync.Once
-			release := func() { released.Do(func() { <-busy }) }
-			defer release()
-			send := func(out Response) { release(); _ = json.NewEncoder(conn).Encode(out) }
+			defer func() { <-connections }()
+			send := func(out Response) {
+				_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+				_ = json.NewEncoder(conn).Encode(out)
+			}
 			defer conn.Close()
 			_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 			var r Request
@@ -219,6 +251,11 @@ func Serve(ctx context.Context, socket string, c Config) error {
 			}
 			_ = conn.SetReadDeadline(time.Time{})
 			args, e := c.Arguments(r)
+			if e != nil {
+				send(Response{ExitCode: -1, Error: e.Error()})
+				return
+			}
+			release, e := reserve(r)
 			if e != nil {
 				send(Response{ExitCode: -1, Error: e.Error()})
 				return
@@ -250,6 +287,8 @@ func Serve(ctx context.Context, socket string, c Config) error {
 			if e != nil {
 				out.Error = e.Error()
 			}
+			// A successful reply lets the API submit the job's next command.
+			release()
 			send(out)
 		}()
 	}

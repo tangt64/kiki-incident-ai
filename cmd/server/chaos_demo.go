@@ -51,17 +51,17 @@ func (d *chaosDemo) cycle(ctx context.Context, host, owner string) error {
 	finish := d.activities.begin("chaos", "execution", "실습 전용 서비스 장애 생성", d.activities.targets([]string{host}))
 	var incident core.Incident
 	err = func() error {
+		release, e := d.runner.store.AcquireNodeWork(ctx, host, fmt.Sprintf("%s:%d", address, cred.port()), "chaos-demo")
+		if e != nil {
+			return e
+		}
+		defer release()
 		select {
 		case d.runner.busy <- struct{}{}:
 			defer func() { <-d.runner.busy }()
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-		release, e := d.runner.store.AcquireNodeWork(ctx, host, fmt.Sprintf("%s:%d", address, cred.port()), "chaos-demo")
-		if e != nil {
-			return e
-		}
-		defer release()
 		incident, e = createLiveDemoFault(ctx, d.runner.store, d.runner.credentials, host, d.remote)
 		return e
 	}()

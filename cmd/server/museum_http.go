@@ -187,9 +187,10 @@ func (s *museumService) register(mux *http.ServeMux) {
 			assets = append(assets, copy)
 		}
 		jobs := []map[string]any{}
+		waiting := s.museumWaits()
 		for i := len(s.data.Jobs) - 1; i >= 0; i-- {
 			j := s.visibleJobLocked(s.data.Jobs[i])
-			jobs = append(jobs, map[string]any{"id": j.ID, "template_id": j.TemplateID, "status": j.Status, "created_at": j.CreatedAt, "fingerprint": j.Fingerprint, "engine": j.Snapshot.Asset.Engine})
+			jobs = append(jobs, map[string]any{"id": j.ID, "template_id": j.TemplateID, "status": j.Status, "created_at": j.CreatedAt, "fingerprint": j.Fingerprint, "engine": j.Snapshot.Asset.Engine, "waiting_targets": waiting[j.ID]})
 		}
 		respond(w, 200, map[string]any{"inventories": s.data.Inventories, "assets": assets, "templates": s.data.Templates, "jobs": jobs, "nodes": s.nodes(), "execution_enabled": s.enabled, "runner_image": s.image, "local_test": s.localTest})
 	})

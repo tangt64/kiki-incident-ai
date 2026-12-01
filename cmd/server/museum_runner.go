@@ -104,6 +104,7 @@ func (s *museumService) runNative(ctx context.Context, j *museumJob, mode string
 		vars[k] = v
 	}
 	targets := map[string]any{}
+	credentials := make(map[string]sshCredential, len(j.Snapshot.Targets))
 	known, _ := os.ReadFile(s.knownHosts)
 	if len(known) > 4<<20 {
 		return "", -1, nil, errors.New("known_hosts 크기를 확인하세요")
@@ -117,6 +118,10 @@ func (s *museumService) runNative(ctx context.Context, j *museumJob, mode string
 	}
 	for i, n := range targetNodes {
 		c := s.creds(n.Host)
+		if c.User != n.User || c.port() != n.Port {
+			return "", -1, nil, errors.New("잠금 대기 이후 대상 SSH 접속 설정이 변경됐습니다")
+		}
+		credentials[n.Host] = c
 		local := j.Snapshot.LocalTest && net.ParseIP(n.Address) != nil && net.ParseIP(n.Address).IsLoopback()
 		if !local && c.User == "" {
 			return "", -1, nil, errors.New("SSH 계정이 설정되지 않은 노드가 있습니다")
@@ -277,7 +282,7 @@ func (s *museumService) runNative(ctx context.Context, j *museumJob, mode string
 				}
 				continue
 			}
-			c := s.creds(n.Host)
+			c := credentials[n.Host]
 			key := ""
 			if c.IdentityFile != "" {
 				key = "/run/museum/key_" + strconv.Itoa(i)

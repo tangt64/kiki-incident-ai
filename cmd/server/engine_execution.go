@@ -177,12 +177,6 @@ func (s *runbookService) executeIncidentEngine(ctx context.Context, incident cor
 			return core.RunbookRun{}, err
 		}
 	}
-	select {
-	case s.busy <- struct{}{}:
-		defer func() { <-s.busy }()
-	default:
-		return core.RunbookRun{}, errors.New("다른 원격 작업이 진행 중입니다")
-	}
 	queueCtx, queueCancel := context.WithTimeout(ctx, 120*time.Second)
 	defer queueCancel()
 	release, err := s.store.AcquireNodeWork(queueCtx, incident.Host, fmt.Sprintf("%s:%d", p.address, p.port), p.Engine+"-"+mode)
@@ -190,6 +184,12 @@ func (s *runbookService) executeIncidentEngine(ctx context.Context, incident cor
 		return core.RunbookRun{}, fmt.Errorf("노드 작업 대기 중단: %w", err)
 	}
 	defer release()
+	select {
+	case s.busy <- struct{}{}:
+		defer func() { <-s.busy }()
+	default:
+		return core.RunbookRun{}, errors.New("다른 원격 작업이 진행 중입니다")
+	}
 	current, ok := s.store.Get(incident.ID)
 	if !ok {
 		return core.RunbookRun{}, errors.New("Incident가 사라졌습니다")

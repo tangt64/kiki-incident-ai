@@ -27,6 +27,9 @@ func (s *runbookService) remoteTask(ctx context.Context, t core.GeneratedTask, a
 	if err != nil {
 		return nil, err
 	}
+	if err := s.store.CheckNodeWorkTarget(ctx, fmt.Sprintf("%s:%d", address, credential.port())); err != nil {
+		return nil, err
+	}
 	remote := s.taskRemote
 	if remote == nil {
 		remote = runLiveDemoRemote

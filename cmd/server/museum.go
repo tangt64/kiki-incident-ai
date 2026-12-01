@@ -19,6 +19,7 @@ import (
 
 	"kiki-incident-ai/internal/codegen"
 	"kiki-incident-ai/internal/core"
+	"kiki-incident-ai/internal/museumworker"
 )
 
 type museumGroup struct {
@@ -155,7 +156,7 @@ func openMuseum(path string, store *core.Store, creds *sshCredentialStore, draft
 	if err != nil {
 		return nil, err
 	}
-	s := &museumService{path: path, work: path + ".work", image: os.Getenv("INCIDENT_MUSEUM_RUNNER_IMAGE"), network: os.Getenv("INCIDENT_MUSEUM_RUNNER_NETWORK"), enabled: os.Getenv("INCIDENT_MUSEUM_EXECUTION_ENABLED") == "true", localTest: os.Getenv("INCIDENT_MUSEUM_TEST_LOCAL") == "true", nodes: store.Nodes, creds: creds.get, drafts: drafts, ctx: context.Background(), busy: make(chan struct{}, 1), running: map[string]context.CancelFunc{}}
+	s := &museumService{path: path, work: path + ".work", image: os.Getenv("INCIDENT_MUSEUM_RUNNER_IMAGE"), network: os.Getenv("INCIDENT_MUSEUM_RUNNER_NETWORK"), enabled: os.Getenv("INCIDENT_MUSEUM_EXECUTION_ENABLED") == "true", localTest: os.Getenv("INCIDENT_MUSEUM_TEST_LOCAL") == "true", nodes: store.Nodes, creds: creds.get, drafts: drafts, ctx: context.Background(), busy: make(chan struct{}, museumworker.MaxParallelJobs), running: map[string]context.CancelFunc{}}
 	s.work = work
 	s.store = store
 	s.workerSocket = os.Getenv("INCIDENT_MUSEUM_WORKER_SOCKET")

@@ -56,17 +56,48 @@
   }
  };
  const work=document.createElement('p');work.className='node-work-status';work.setAttribute('role','status');document.getElementById('view-nodes').prepend(work);
+ const contention=document.createElement('div');contention.className='operation-warning node-contention';contention.hidden=true;
+ const clock=document.createElement('span');clock.textContent='⏳';clock.setAttribute('aria-hidden','true');
+ const contentionText=document.createElement('span');contentionText.setAttribute('role','status');
+ contention.append(clock,contentionText);document.querySelector('main').prepend(contention);
+ const workName=kind=>({
+  'autopilot-recovery':'오토파일럿 복구','museum-check':'Museum 점검','museum-execute':'Museum 실행','museum-verify':'Museum 복구 검증',
+  'museum-opentofu-check':'Museum OpenTofu Plan','museum-opentofu-execute':'Museum OpenTofu Apply',
+  'components-install':'구성요소 설치','monitoring-execute':'모니터링 설치','monitoring-check':'모니터링 점검',
+  'ansible-execute':'Ansible 실행','ansible-check':'Ansible 점검','shell-execute':'스크립트 실행','shell-check':'스크립트 점검',
+  'opentofu-execute':'OpenTofu 실행','opentofu-check':'OpenTofu 점검'
+ })[kind]||kind||'잠금 대기';
+ let workLoading=false;
+ async function loadNodeContention(){
+  if(workLoading||document.hidden)return;
+  if(!isAuthenticated()){contention.hidden=work.hidden=true;return}
+  workLoading=true;
+  try{
+   const rows=await call('/api/node-work');
+   const activity=rows.map(row=>`${row.host||'대상'}: ${workName(row.kind)}${row.waiting?' · 대기 '+row.waiting+'건':''}`).join(' / ');
+   if(work.textContent!==activity)work.textContent=activity;
+   work.hidden=!activity;
+   const blocked=rows.filter(row=>row.waiting>0&&row.kind);
+   const detail=blocked.map(row=>`${row.host||'대상'} · ${workName(row.kind)} 중 · ${row.waiters?.map(w=>workName(w.kind)).join(', ')||row.waiting+'건'} 대기`).join(' / ');
+   const notice=detail?`작업 경합 · ${detail}`:'';
+   if(contentionText.textContent!==notice)contentionText.textContent=notice;
+   contention.hidden=!notice;
+  }catch{contention.hidden=work.hidden=true}
+  finally{workLoading=false}
+ }
  let healthBusy=false;
  async function loadOperationsHealth(){if(healthBusy||document.hidden)return;healthBusy=true;try{const info=await call('/api/history/policy');warning.hidden=!info.archive_message;
  if(warningText.textContent!==(info.archive_message||''))warningText.textContent=info.archive_message||'';
- const nodeWork=info.node_work||[];
- work.textContent=nodeWork.map(w=>`${w.host||'노드'}: ${{'components-install':'구성요소 설치','monitoring-execute':'모니터링 설치','monitoring-check':'모니터링 점검','ansible-execute':'Ansible 실행','ansible-check':'Ansible 점검','shell-execute':'스크립트 실행','shell-check':'스크립트 점검','opentofu-execute':'OpenTofu 실행','opentofu-check':'OpenTofu 점검'}[w.kind]||w.kind||'작업 대기'}${w.waiting?' · 대기 '+w.waiting+'건':''}`).join(' / ');work.hidden=!nodeWork.length;}catch{work.hidden=true;warning.hidden=true}finally{healthBusy=false}}
+ }catch{warning.hidden=true}finally{healthBusy=false}}
  const session=document.createElement('p');session.className='meta';document.getElementById('token').after(session);
  const policy=document.createElement('details');const summary=document.createElement('summary');summary.textContent='이력 보관 정책·원본 로그 보관 파일';const body=document.createElement('div');policy.append(summary,body);document.getElementById('view-history').append(policy);
  let generation=0;
  async function loadSession(){const current=++generation;try{const actor=await call('/api/session');if(current!==generation)return;canClean=actor.role==='admin';session.textContent=`${actor.label} · ${{admin:'관리자',operator:'운영자',viewer:'조회자'}[actor.role]}${actor.expires_at?' · 만료 '+new Date(actor.expires_at).toLocaleDateString('ko-KR'):''}`;}catch(error){if(current===generation){canClean=false;session.textContent='인증 정보 확인 필요'}}finally{if(current===generation)cleanup.hidden=!canClean}}
  async function loadPolicy(){try{const info=await call('/api/history/policy');body.replaceChildren();const text=document.createElement('p');text.textContent=`원본 로그: ${info.events.days}일 / 최대 ${info.events.max_events.toLocaleString()}건. 초과분은 압축 보관하며 보관 파일 사용량은 ${(info.archive_bytes/1048576).toFixed(1)} / ${(info.events.archive_limit_bytes/1048576).toFixed(1)} MiB입니다. ${info.incidents} 점검 기록 ${info.inspection_limit}건, 모니터링 실행 기록 ${info.observability_run_limit}건 유지.`;body.append(text);for(const archive of info.archives){const button=document.createElement('button');button.type='button';button.textContent=archive.name+' 다운로드';button.onclick=async()=>{button.disabled=true;try{const response=await fetch('/api/history/archives/'+encodeURIComponent(archive.name),{headers:authHeaders()});if(!response.ok)throw new Error('관리자 토큰 또는 보관 파일을 확인하세요');const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download=archive.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(error){message(error.message,true)}finally{button.disabled=false}};body.append(button)}}catch(error){body.textContent='보관 정책 조회 실패: '+error.message}}
  policy.addEventListener('toggle',()=>{if(policy.open)loadPolicy()});
- const refresh=()=>{loadSession();loadOperationsHealth()};
+ const refresh=()=>{loadSession();loadOperationsHealth();loadNodeContention()};
  setInterval(loadOperationsHealth,30000);window.addEventListener('hashchange',refresh);document.getElementById('token').addEventListener('input',refresh);refresh();
+ authReady.then(loadNodeContention);
+ document.addEventListener('visibilitychange',loadNodeContention);
+ setInterval(loadNodeContention,2500);
 })();

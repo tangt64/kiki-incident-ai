@@ -102,14 +102,31 @@ func (s *museumService) commitCompletion(id string, result museumCompletion) err
 	return err
 }
 
+func (s *museumService) tryMuseumMaintenance() (func(), bool) {
+	held := 0
+	release := func() {
+		for ; held > 0; held-- {
+			<-s.busy
+		}
+	}
+	for held < cap(s.busy) {
+		select {
+		case s.busy <- struct{}{}:
+			held++
+		default:
+			release()
+			return nil, false
+		}
+	}
+	return release, true
+}
+
 func (s *museumService) retryCompletions() {
-	// Use the same slot as execution so no retry can race with a new stage.
-	select {
-	case s.busy <- struct{}{}:
-		defer func() { <-s.busy }()
-	default:
+	release, ok := s.tryMuseumMaintenance()
+	if !ok {
 		return
 	}
+	defer release()
 	s.mu.Lock()
 	results := make(map[string]museumCompletion, len(s.pendingResults))
 	for id, result := range s.pendingResults {

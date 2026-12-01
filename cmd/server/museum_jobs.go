@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"kiki-incident-ai/internal/core"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +20,61 @@ func museumFindJob(d *museumData, id string) *museumJob {
 		if d.Jobs[i].ID == id {
 			return &d.Jobs[i]
 		}
+	}
+	return nil
+}
+
+func (s *museumService) museumNodeWork(job museumJob, mode string) []core.NodeWorkRequest {
+	if job.Snapshot.Asset.Engine == "opentofu" {
+		workspace := job.Snapshot.Template.Workspace
+		return []core.NodeWorkRequest{{Host: "Workspace " + workspace, Target: "museum-workspace:" + workspace, Kind: "museum-opentofu-" + mode, JobID: job.ID}}
+	}
+	requests := make([]core.NodeWorkRequest, 0, len(job.Snapshot.Targets))
+	for _, n := range job.Snapshot.Targets {
+		requests = append(requests, core.NodeWorkRequest{Host: n.Host, Target: fmt.Sprintf("%s:%d", n.Address, n.Port), Kind: "museum-" + mode, JobID: job.ID})
+	}
+	return requests
+}
+
+func (s *museumService) museumWaits() map[string][]string {
+	waiting := map[string][]string{}
+	for _, row := range s.store.NodeWorkStatus() {
+		for _, waiter := range row.Waiters {
+			if waiter.JobID != "" && strings.HasPrefix(waiter.Kind, "museum-") {
+				waiting[waiter.JobID] = append(waiting[waiter.JobID], waiter.Host)
+			}
+		}
+	}
+	for _, hosts := range waiting {
+		sort.Strings(hosts)
+	}
+	return waiting
+}
+
+func (s *museumService) reviewMuseumStage(d museumData, j museumJob, mode, fingerprint string) error {
+	snap, err := s.snapshot(d, j.TemplateID)
+	if err != nil {
+		return err
+	}
+	if snap.Fingerprint != j.Fingerprint || fingerprint != j.Fingerprint {
+		return errors.New("코드·인벤토리·노드·SSH·변수가 변경됐습니다. 새 작업이 필요합니다")
+	}
+	if _, err := s.museumIncident(j.IncidentID, j.IncidentUnit, snap); err != nil {
+		return err
+	}
+	if j.Snapshot.Asset.Engine == "opentofu" {
+		if d.WorkspaceOwners[snap.Template.Workspace] != snap.Template.ID {
+			return errors.New("OpenTofu Workspace 소유권을 확인할 수 없습니다. 템플릿을 다시 저장하세요")
+		}
+		if mode == "execute" {
+			if j.PlanHash == "" || j.ApprovedPlanHash != j.PlanHash || j.PlanApprovedBy == "" || j.PlanApprovedAt == nil || time.Since(*j.PlanApprovedAt) > 15*time.Minute || !time.Now().Before(museumPlanDeadline(j)) {
+				return errors.New("검토한 OpenTofu Plan의 15분 이내 관리자 적용 승인이 필요합니다")
+			}
+			return nil
+		}
+	}
+	if j.ApprovedBy == "" || time.Since(j.ApprovedAt) > 15*time.Minute {
+		return errors.New("15분 이내의 해당 작업 승인이 필요합니다")
 	}
 	return nil
 }
@@ -124,7 +182,7 @@ func (s *museumService) registerJobs(mux *http.ServeMux) {
 		if recorded := s.recordedMuseumRecovery(copy); recorded != nil {
 			verifiedAt = &recorded.At
 		}
-		respond(w, 200, map[string]any{"job": copy, "stale": stale, "execution_enabled": s.enabled, "plan_sha256": j.PlanHash, "plan_expires_at": deadline, "verified_at": verifiedAt})
+		respond(w, 200, map[string]any{"job": copy, "stale": stale, "execution_enabled": s.enabled, "plan_sha256": j.PlanHash, "plan_expires_at": deadline, "verified_at": verifiedAt, "waiting_targets": s.museumWaits()[j.ID]})
 	})
 	mux.HandleFunc("POST "+b+"/jobs/{id}/approve", func(w http.ResponseWriter, r *http.Request) {
 		if !museumAdmin(w, r) {
@@ -216,38 +274,14 @@ func (s *museumService) registerJobs(mux *http.ServeMux) {
 				http.Error(w, "Museum 실행 설정과 digest로 고정한 격리 워커 이미지가 필요합니다", 409)
 				return
 			}
-			select {
-			case s.busy <- struct{}{}:
-			default:
-				http.Error(w, "다른 Museum 작업이 실행 중입니다", 409)
-				return
-			}
 			var result museumJob
 			e := s.edit(func(d *museumData) error {
 				j := museumFindJob(d, r.PathValue("id"))
 				if j == nil {
 					return errors.New("작업이 없습니다")
 				}
-				snap, e := s.snapshot(*d, j.TemplateID)
-				if e != nil {
-					return e
-				}
-				if snap.Fingerprint != j.Fingerprint || in.Fingerprint != j.Fingerprint {
-					return errors.New("코드·인벤토리·노드·SSH·변수가 변경됐습니다. 새 작업이 필요합니다")
-				}
-				if _, err := s.museumIncident(j.IncidentID, j.IncidentUnit, snap); err != nil {
+				if err := s.reviewMuseumStage(*d, *j, mode, in.Fingerprint); err != nil {
 					return err
-				}
-				tofuApply := mode == "execute" && j.Snapshot.Asset.Engine == "opentofu"
-				if j.Snapshot.Asset.Engine == "opentofu" && d.WorkspaceOwners[snap.Template.Workspace] != snap.Template.ID {
-					return errors.New("OpenTofu Workspace 소유권을 확인할 수 없습니다. 템플릿을 다시 저장하세요")
-				}
-				if tofuApply {
-					if j.PlanHash == "" || j.ApprovedPlanHash != j.PlanHash || j.PlanApprovedBy == "" || j.PlanApprovedAt == nil || time.Since(*j.PlanApprovedAt) > 15*time.Minute || !time.Now().Before(museumPlanDeadline(*j)) {
-						return errors.New("검토한 OpenTofu Plan의 15분 이내 관리자 적용 승인이 필요합니다")
-					}
-				} else if j.ApprovedBy == "" || time.Since(j.ApprovedAt) > 15*time.Minute {
-					return errors.New("15분 이내의 해당 작업 승인이 필요합니다")
 				}
 				if mode == "check" {
 					if j.Status != "approved" && j.Status != "check_failed" {
@@ -265,7 +299,6 @@ func (s *museumService) registerJobs(mux *http.ServeMux) {
 				return nil
 			})
 			if e != nil {
-				<-s.busy
 				museumError(w, e)
 				return
 			}
@@ -291,15 +324,33 @@ func (s *museumService) registerJobs(mux *http.ServeMux) {
 }
 func (s *museumService) perform(ctx context.Context, cancel context.CancelFunc, job museumJob, mode string) {
 	defer cancel()
-	defer func() { s.mu.Lock(); delete(s.running, job.ID); s.mu.Unlock(); <-s.busy }()
 	var output string
 	var code int
 	var changes []museumPlanChange
-	var err error
-	if mode == "execute" && job.IncidentID != "" {
+	release, err := s.store.AcquireNodeWorkGroup(ctx, s.museumNodeWork(job, mode))
+	if err == nil {
+		defer release()
+		select {
+		case s.busy <- struct{}{}:
+			defer func() { <-s.busy }()
+			s.mu.Lock()
+			err = s.reviewMuseumStage(s.data, job, mode, job.Fingerprint)
+			s.mu.Unlock()
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+	} else {
+		err = fmt.Errorf("대상 작업 잠금 대기 중단: %w", err)
+	}
+	started := false
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil && mode == "execute" && job.IncidentID != "" {
 		err = s.prepareMuseumRecovery(ctx, &job)
 	}
 	if err == nil {
+		started = true
 		if s.invoke != nil {
 			output, code, changes, err = s.invoke(ctx, job, mode)
 		} else {
@@ -335,12 +386,19 @@ func (s *museumService) perform(ctx context.Context, cancel context.CancelFunc, 
 	}
 	if ctx.Err() != nil {
 		status = "interrupted"
-		output += "\n취소·시간초과입니다. 원격 변경 여부를 확인해야 하며 자동 재실행하지 않습니다."
+		if started {
+			output += "\n취소·시간초과입니다. 원격 변경 여부를 확인해야 하며 자동 재실행하지 않습니다."
+		} else {
+			output += "\n대기 또는 사전 확인 중 중단했습니다. 작업 명령은 시작되지 않았습니다."
+		}
 	}
 	if mode == "check" && status != "checked" {
 		changes = nil
 		job.PlanHash, job.StateHash = "", ""
 	}
+	s.mu.Lock()
+	delete(s.running, job.ID)
+	s.mu.Unlock()
 	s.finishJob(job, museumCompletion{
 		Fingerprint: job.Fingerprint, Status: status, Output: output, ExitCode: code,
 		PlanChanges: changes, PlanHash: job.PlanHash, StateHash: job.StateHash,

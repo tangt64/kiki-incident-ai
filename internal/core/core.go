@@ -470,6 +470,8 @@ type Store struct {
 	observationFreshness time.Duration
 	workMu               sync.Mutex
 	work                 map[string]*nodeWorkGate
+	workChanged          chan struct{}
+	pruneWorkSnapshot    []NodeWork
 	mu                   sync.Mutex
 	path                 string
 	state                State

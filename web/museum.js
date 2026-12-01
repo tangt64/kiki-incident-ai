@@ -45,7 +45,7 @@
  async function act(status,fn){if(busy)return;busy=true;controls();try{await fn()}catch(e){$(status).textContent='처리 실패: '+e.message}finally{busy=false;controls()}}
  async function download(url,name){const r=await fetch(url,{headers:authHeaders(),credentials:'same-origin'});if(!r.ok)throw Error(await r.text());const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
  function button(list,label,fn){const b=node('button',label);b.type='button';b.onclick=fn;$(list).append(b);return b}
- const jobLabel=j=>`${j.verified_at?'복구 검증 완료':statusName(j.status)} · ${eng(j.engine)} · ${new Date(j.created_at).toLocaleString('ko-KR')}`;
+ const jobLabel=j=>`${j.waiting_targets?.length?'⏳ 작업 경합 · 대기':j.verified_at?'복구 검증 완료':statusName(j.status)} · ${eng(j.engine)} · ${new Date(j.created_at).toLocaleString('ko-KR')}`;
  function choose(id,options,value=''){const n=$(id);n.replaceChildren();for(const [v,label]of options){const o=node('option',label);o.value=v;n.append(o)}if([...n.options].some(o=>o.value===value))n.value=value}
  async function load(){await authReady;const values=await Promise.all([call(base),call('/api/session')]);info=values[0];role=values[1].role;renderLists();controls()}
  function renderLists(){
@@ -84,11 +84,16 @@
  async function showJob(id){const next=await call(base+'/jobs/'+id);if(job?.job.id!==id){$('mj-consent').checked=false;$('mj-plan-consent').checked=false}
  if(job?.job.id!==next.job.id)$('mj-verified-status').textContent='';
  if(job?.plan_sha256!==next.plan_sha256)$('mj-plan-consent').checked=false;job=next;if(next.verified_at)$('mj-verified-status').textContent='복구 검증 완료 · '+new Date(next.verified_at).toLocaleString('ko-KR');const j=job.job,verified=job.verified_at;const label=verified?'복구 검증 완료':statusName(j.status);$('mj-detail').hidden=false;$('mj-title').textContent=j.snapshot.template.name+' · '+label;$('mj-meta').textContent=`${j.id} · ${eng(j.snapshot.asset.engine)} · 자산 v${j.snapshot.version.number} · ${j.snapshot.targets.length}대 · 승인 ${j.approved_by||'없음'}`;$('mj-stale').textContent=job.stale?'코드·노드·인벤토리·SSH·변수 또는 실행 범위가 변경됐습니다. 새 작업을 만드세요.':'';$('mj-snapshot').textContent=json(j.snapshot);
+ const lockNotice=$('mj-lock-status'),waiting=job.waiting_targets||[];
+ lockNotice.hidden=!waiting.length;
+ if(waiting.length)$('mj-title').textContent=j.snapshot.template.name+' · 잠금 대기';
+ const lockText=waiting.length?'⏳ 작업 경합 · '+waiting.join(', ')+'의 잠금이 풀릴 때까지 대기 중':'';
+ if(lockNotice.textContent!==lockText)lockNotice.textContent=lockText;
  $('mj-recovery-observations').textContent=j.incident_id?[
   j.incident_unit,
   j.recovery_before?`실행 전 ${j.recovery_before.state} · ${new Date(j.recovery_before.at).toLocaleString('ko-KR')}`:'실행 전 상태 기록 없음',
   j.recovery_after?`실행 직후 ${j.recovery_after.state} · ${new Date(j.recovery_after.at).toLocaleString('ko-KR')}`:'실행 직후 상태 기록 없음'
- ].join(' · '):'';renderPlan(j);$('mj-output').textContent=j.output||'실행 출력이 없습니다.';const summary=(info.jobs||[]).find(x=>x.id===id);if(summary){summary.status=j.status;summary.verified_at=verified;const item=[...$('mj-list').querySelectorAll('button')].find(b=>b.dataset.jobId===id);if(item)item.textContent=jobLabel(summary)}if(['succeeded','failed','check_failed','interrupted','result_pending'].includes(j.status))$('mj-status').textContent=label;controls()}
+ ].join(' · '):'';renderPlan(j);$('mj-output').textContent=j.output||'실행 출력이 없습니다.';const summary=(info.jobs||[]).find(x=>x.id===id);if(summary){summary.status=j.status;summary.verified_at=verified;summary.waiting_targets=waiting;const item=[...$('mj-list').querySelectorAll('button')].find(b=>b.dataset.jobId===id);if(item)item.textContent=jobLabel(summary)}if(['succeeded','failed','check_failed','interrupted','result_pending'].includes(j.status))$('mj-status').textContent=label;controls()}
  function renderPlan(j) {
   $('mj-plan-review').hidden=!job.plan_sha256;
   if(!job.plan_sha256)return;

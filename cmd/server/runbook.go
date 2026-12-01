@@ -180,12 +180,6 @@ func (s *runbookService) runWithPlaybookPolicy(ctx context.Context, incident cor
 			return core.RunbookRun{}, errors.New("15분 이내에 성공한 동일 Runbook 실행 전 점검이 필요합니다")
 		}
 	}
-	select {
-	case s.busy <- struct{}{}:
-		defer func() { <-s.busy }()
-	default:
-		return core.RunbookRun{}, errors.New("다른 Ansible 점검이 진행 중입니다")
-	}
 	target, cred, err := liveDemoTarget(s.store, s.credentials, incident.Host)
 	if err != nil {
 		return core.RunbookRun{}, err
@@ -197,6 +191,12 @@ func (s *runbookService) runWithPlaybookPolicy(ctx context.Context, incident cor
 		return core.RunbookRun{}, fmt.Errorf("노드 작업 대기 중단: %w", err)
 	}
 	defer release()
+	select {
+	case s.busy <- struct{}{}:
+		defer func() { <-s.busy }()
+	default:
+		return core.RunbookRun{}, errors.New("다른 Ansible 점검이 진행 중입니다")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	if err := eligible(incident); err != nil {
 		cancel()

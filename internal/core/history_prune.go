@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -118,11 +117,7 @@ func (s *Store) pruneSnapshot() (*Store, error) {
 	if e = readState(&b, &state); e != nil {
 		return nil, e
 	}
-	copy := &Store{path: s.path, state: state, pruneArchiveCache: cache, work: map[string]*nodeWorkGate{}}
-	for i, w := range work {
-		copy.work[fmt.Sprint(i)] = &nodeWorkGate{status: w}
-	}
-	return copy, nil
+	return &Store{path: s.path, state: state, pruneArchiveCache: cache, pruneWorkSnapshot: work}, nil
 }
 func (s *Store) PreviewPrune(o PruneOptions) (PrunePlan, error) {
 	copy, e := s.pruneSnapshot()
@@ -143,7 +138,11 @@ func (s *Store) pruneLocked(o PruneOptions, cachedOnly bool) (pruneSelection, er
 	selected := map[string]bool{}
 	reasons := map[string]string{}
 	busy := map[string]bool{}
-	for _, w := range s.NodeWorkStatus() {
+	work := s.pruneWorkSnapshot
+	if work == nil {
+		work = s.NodeWorkStatus()
+	}
+	for _, w := range work {
 		if w.Host != "" {
 			busy[w.Host] = true
 		}

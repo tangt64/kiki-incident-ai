@@ -178,14 +178,13 @@ func TestMuseumIncidentRecommendationAndVerifiedKnowledge(t *testing.T) {
 		}
 		return []byte("observed journal"), nil
 	}
-	job := museumJob{ID: museumID(), IncidentID: incident.ID, IncidentUnit: incident.Unit, TemplateID: "template", Fingerprint: snap.Fingerprint, Snapshot: snap, Status: "executing", ApprovedBy: "manager", UpdatedAt: now}
+	job := museumJob{ID: museumID(), IncidentID: incident.ID, IncidentUnit: incident.Unit, TemplateID: "template", Fingerprint: snap.Fingerprint, Snapshot: snap, Status: "executing", ApprovedBy: "manager", ApprovedAt: now, UpdatedAt: now}
 	s.data.Jobs = []museumJob{job}
 	s.invoke = func(context.Context, museumJob, string) (string, int, []museumPlanChange, error) {
 		state, invocation = "active", strings.Repeat("b", 32)
 		return "executed test action", 0, nil, nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s.busy <- struct{}{}
 	s.perform(ctx, cancel, job, "execute")
 	job = s.data.Jobs[0]
 	if job.Status != "succeeded" || job.RecoveryBefore == nil || job.RecoveryAfter == nil || len(calls) != 2 {

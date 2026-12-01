@@ -194,6 +194,24 @@ func (s *museumService) verifyMuseumJob(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 55*time.Second)
 	defer cancel()
+	release, err := s.store.AcquireNodeWorkGroup(ctx, s.museumNodeWork(job, "verify"))
+	if err != nil {
+		http.Error(w, "대상 노드 작업 대기 중단: "+err.Error(), http.StatusConflict)
+		return
+	}
+	defer release()
+	s.mu.Lock()
+	live, err = s.snapshot(s.data, job.TemplateID)
+	s.mu.Unlock()
+	if err != nil || live.Fingerprint != job.Fingerprint {
+		http.Error(w, "대기 중 대상 또는 SSH 설정이 변경됐습니다.", http.StatusConflict)
+		return
+	}
+	incident, err = s.museumIncident(job.IncidentID, job.IncidentUnit, live)
+	if err != nil {
+		museumError(w, err)
+		return
+	}
 	report, _, _ := s.runbooks.observeTaskRecovery(ctx, core.GeneratedTask{IncidentID: incident.ID, Host: incident.Host, Unit: incident.Unit}, s.museumTaskReader(job))
 	linked := false
 	var probe museumServiceObservation

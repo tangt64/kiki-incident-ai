@@ -230,6 +230,20 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 		}
 		defer finish()
 	}
+	address, credential, err := liveDemoTarget(c.store, c.runbooks.credentials, candidate.Host)
+	if err != nil {
+		say("auditor", candidate.Host, candidate.ID, "복구 대상 확인 실패: "+err.Error())
+		return
+	}
+	if c.autopilot != nil {
+		c.autopilot.stage(candidate.Host, candidate.Unit, candidate.ID, "노드 작업 잠금 확인")
+	}
+	ctx, release, err := c.store.HoldNodeWork(ctx, candidate.Host, fmt.Sprintf("%s:%d", address, credential.port()), "autopilot-recovery", 90*time.Second)
+	if err != nil {
+		say("auditor", candidate.Host, candidate.ID, "노드 작업 대기 중단: "+err.Error())
+		return
+	}
+	defer release()
 	inventory, err := c.runbooks.inventoryFor(candidate)
 	if err != nil {
 		say("auditor", candidate.Host, candidate.ID, "inventory 확인 실패: "+err.Error())

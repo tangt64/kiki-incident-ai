@@ -10,6 +10,9 @@ import (
 )
 
 func registerHistoryPolicy(mux *http.ServeMux, store *core.Store, root string) {
+	mux.HandleFunc("GET /api/node-work", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, http.StatusOK, store.NodeWorkStatus())
+	})
 	administrator := func(w http.ResponseWriter, r *http.Request) bool {
 		if root != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Incident-Token")), []byte(root)) == 1 {
 			return true

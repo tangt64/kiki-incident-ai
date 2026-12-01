@@ -149,12 +149,11 @@ func (s *museumService) archivedJobs(before string, limit int) ([]museumJobAudit
 }
 
 func (s *museumService) pruneJobArtifacts(now time.Time) error {
-	select {
-	case s.busy <- struct{}{}:
-		defer func() { <-s.busy }()
-	default:
+	release, ok := s.tryMuseumMaintenance()
+	if !ok {
 		return nil
 	}
+	defer release()
 	root := filepath.Join(s.work, "jobs")
 	for _, path := range []string{s.work, root} {
 		info, err := os.Lstat(path)
