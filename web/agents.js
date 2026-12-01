@@ -1,5 +1,48 @@
 let agentDefinitions=[],lastExecutionMessages=new Set(),agentMetadataBusy=false,customAgentLatest=new Map(),customReviewBusy=new Set();
 let agentActivities=[];
+const discussionIndicators=document.getElementById('header-discussion');
+let discussionRequest, discussionSignature='';
+function renderDiscussionIndicators(rounds){
+ const participants=new Map();
+ for(const {participants:roles,speaker} of rounds){
+  for(const role of roles)participants.set(role,!!participants.get(role)||role===speaker);
+ }
+ const indicators=[...participants].map(([role,speaking])=>({role,speaking,name:agentDefinitions.find(a=>a.id===role)?.name||conversationRoles[role]?.[0]||role}));
+ const signature=JSON.stringify(indicators);
+ if(signature===discussionSignature)return;
+ discussionSignature=signature;
+ discussionIndicators.hidden=!indicators.length;
+ discussionIndicators.replaceChildren();
+ for(const {role,speaking,name} of indicators){
+  const indicator=document.createElement('span');indicator.setAttribute('role','listitem');
+  indicator.className='discussion-indicator';indicator.dataset.speaking=String(speaking);
+  indicator.title=name+(speaking?' · 분석 중':' · 대화 참여');
+  indicator.setAttribute('aria-label',indicator.title);
+  const avatar=agentAvatar(role);
+  avatar.setAttribute('aria-hidden','true');
+  const bubble=document.createElement('span');bubble.className='discussion-bubble';
+  bubble.setAttribute('aria-hidden','true');
+  bubble.append(document.createElement('i'),document.createElement('i'),document.createElement('i'));
+  indicator.append(avatar,bubble);discussionIndicators.append(indicator);
+ }
+}
+async function loadDiscussionIndicators(){
+ if(document.hidden||!isAuthenticated()){
+  discussionRequest?.abort();
+  renderDiscussionIndicators([]);
+  return;
+ }
+ if(discussionRequest)return;
+ const request=new AbortController();
+ discussionRequest=request;
+ const timer=setTimeout(()=>request.abort(),5000);
+ try{
+  const response=await fetch('/api/agents/discussion-status',{headers:authHeaders(),signal:request.signal,cache:'no-store'});
+  const rounds=response.ok?await response.json():[];
+  renderDiscussionIndicators(isAuthenticated()&&!document.hidden?rounds:[]);
+ }catch{renderDiscussionIndicators([])}
+ finally{clearTimeout(timer);discussionRequest=null}
+}
 function renderAgentActivities(activities){
  if(!changedRender("agent-activities",[activities,agentDefinitions,watchSelectedHost]))return;
  agentActivities=activities||[];if(typeof updateTeamActivity==='function')updateTeamActivity(agentActivities);if(typeof refreshWatchConsole==='function')refreshWatchConsole();
@@ -40,6 +83,11 @@ function updateExecutionFromMessages(messages){const executions=new Map();for(co
 async function loadAgentDefinitions(){if(agentMetadataBusy||!isAuthenticated())return;agentMetadataBusy=true;try{const data=await call('/api/agents');agentDefinitions=data.agents;if(typeof renderNodeWork==='function')renderNodeWork(data.node_work||[]);renderAgentRoster();renderAgentActivities(data.activities);if(typeof updateTeamExecution==='function')updateTeamExecution(data.executions||[]);if(data.executions?.length)renderExecutionFlow(data.executions);if(location.hash==='#settings')renderAgentManagement();}catch(error){if(typeof teamActivityUnavailable==='function')teamActivityUnavailable();if(typeof nodeWorkUnavailable==='function')nodeWorkUnavailable();$('agent-definitions-status').textContent='에이전트 조회 실패: '+error.message;$('conversation-agent-targets').textContent='에이전트 대상 조회 실패 · 마지막 화면은 이전 조회 결과입니다.'}finally{agentMetadataBusy=false}}
 function renderAgentManagement(){if(!changedRender("agent-management",[agentDefinitions,[...customReviewBusy]]))return;const list=$('agent-definitions-list');list.replaceChildren();for(const spec of agentDefinitions){const row=document.createElement('article');row.className='agent-definition-row';const name=document.createElement('strong');name.textContent=spec.name;const detail=document.createElement('p');detail.className='meta';detail.textContent=spec.builtin?`${spec.kind==='coordination'?'정책 기반 복구 흐름 조율 · 별도 LLM 모델 아님':spec.kind==='execution'?'승인된 작업 실행 담당':'기본 운영 역할'} · 기본 에이전트`:spec.instruction+' · '+(spec.enabled?'토론 참여':'참여 중지');row.append(name,detail);if(!spec.builtin){const edit=document.createElement('button');edit.type='button';edit.textContent='수정';edit.onclick=()=>{$('agent-definition-id').value=spec.id;$('agent-definition-name').value=spec.name;$('agent-definition-instruction').value=spec.instruction;$('agent-definition-enabled').checked=spec.enabled;$('agent-definition-name').focus()};const remove=document.createElement('button');remove.type='button';remove.textContent='삭제';remove.onclick=async()=>{try{await call('/api/agents/'+encodeURIComponent(spec.id),'DELETE');await loadAgentDefinitions();$('agent-definitions-status').textContent=spec.name+' 삭제 완료'}catch(error){$('agent-definitions-status').textContent=error.message}};const review=document.createElement('button');review.type='button';review.textContent='지금 의견 요청';review.disabled=!spec.enabled||customReviewBusy.has(spec.id);review.onclick=async()=>{customReviewBusy.add(spec.id);review.disabled=true;$('agent-definitions-status').textContent=spec.name+' 의견 생성 중…';try{await call('/api/agents/'+encodeURIComponent(spec.id)+'/review','POST',{});await loadConversation();$('agent-definitions-status').textContent=spec.name+' 의견을 협업 대화에 기록했습니다.'}catch(error){$('agent-definitions-status').textContent=error.message}finally{customReviewBusy.delete(spec.id);review.disabled=!spec.enabled}};row.append(edit,review,remove)}list.append(row)} }
 window.addEventListener('DOMContentLoaded',()=>{
+ authReady.then(loadDiscussionIndicators);
+ document.addEventListener('visibilitychange',loadDiscussionIndicators);
+ window.addEventListener('hashchange',loadDiscussionIndicators);
+ $('token').addEventListener('input',loadDiscussionIndicators);
+ setInterval(loadDiscussionIndicators,2000);
  $('agent-definition-form').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type=submit]');button.disabled=true;try{const id=$('agent-definition-id').value;await call('/api/agents'+(id?'/'+encodeURIComponent(id):''),id?'PUT':'POST',{name:$('agent-definition-name').value,instruction:$('agent-definition-instruction').value,enabled:$('agent-definition-enabled').checked});form.reset();$('agent-definition-id').value='';await loadAgentDefinitions();$('agent-definitions-status').textContent='에이전트 저장 완료 · 다음 운영 근거 토론에 참여합니다.'}catch(error){$('agent-definitions-status').textContent='저장 실패: '+error.message}finally{button.disabled=false}});
  $('agent-definition-cancel').onclick=()=>{$('agent-definition-form').reset();$('agent-definition-id').value=''};
  $('token').addEventListener('input',loadAgentDefinitions);window.addEventListener('hashchange',()=>{if(['#settings','#agent'].includes(location.hash))loadAgentDefinitions()});loadAgentDefinitions();setInterval(()=>{if(!document.hidden)loadAgentDefinitions()},15000);

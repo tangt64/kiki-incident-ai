@@ -30,6 +30,56 @@ type agentActivityRegistry struct {
 	latest      map[string]agentActivity
 	store       *core.Store
 	credentials *sshCredentialStore
+	discussions map[string]agentDiscussionStatus
+}
+
+type agentDiscussionStatus struct {
+	Participants []string `json:"participants"`
+	Speaker      string   `json:"speaker"`
+}
+
+func (a *agentActivityRegistry) beginDiscussion(roles []string) (func(string), func()) {
+	if a == nil {
+		return func(string) {}, func() {}
+	}
+	id := agentID("discussion-")
+	a.mu.Lock()
+	if a.discussions == nil {
+		a.discussions = make(map[string]agentDiscussionStatus)
+	}
+	a.discussions[id] = agentDiscussionStatus{Participants: append([]string(nil), roles...)}
+	a.mu.Unlock()
+	return func(role string) {
+			a.mu.Lock()
+			v, ok := a.discussions[id]
+			if ok {
+				v.Speaker = role
+				a.discussions[id] = v
+			}
+			a.mu.Unlock()
+		}, func() {
+			a.mu.Lock()
+			delete(a.discussions, id)
+			a.mu.Unlock()
+		}
+}
+
+func (a *agentActivityRegistry) discussionStatuses() []agentDiscussionStatus {
+	result := []agentDiscussionStatus{}
+	if a == nil {
+		return result
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	keys := make([]string, 0, len(a.discussions))
+	for id := range a.discussions {
+		keys = append(keys, id)
+	}
+	sort.Strings(keys)
+	for _, id := range keys {
+		result = append(result, a.discussions[id])
+	}
+	return result
 }
 
 func (a *agentActivityRegistry) targets(hosts []string) []agentTarget {

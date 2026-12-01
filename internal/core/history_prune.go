@@ -413,7 +413,7 @@ func (s *Store) pruneLocked(o PruneOptions, cachedOnly bool) (pruneSelection, er
 			}
 		}
 	}
-	archives, err := s.EventArchives()
+	archives, err := s.eventArchivesLocked()
 	if err != nil {
 		return v, err
 	}

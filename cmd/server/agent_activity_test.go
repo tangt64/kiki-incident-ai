@@ -61,6 +61,10 @@ func TestDiscussionActivityTracksActualEvidenceScopeAndRole(t *testing.T) {
 	a := &agentActivityRegistry{store: store}
 	c := &conversationCoordinator{store: store, activities: a, analysisQueue: testAnalysisQueue(t, store)}
 	c.respond = func(ctx context.Context, role, facts, prior string) (string, error) {
+		discussions := a.discussionStatuses()
+		if len(discussions) != 1 || discussions[0].Speaker != role || strings.Join(discussions[0].Participants, ",") != "observer,proposer,auditor" {
+			t.Errorf("wrong discussion turn: %+v", discussions)
+		}
 		snapshot := a.snapshot()
 		current := agentActivity{}
 		for _, activity := range snapshot {
@@ -78,6 +82,9 @@ func TestDiscussionActivityTracksActualEvidenceScopeAndRole(t *testing.T) {
 		t.Fatal("discussion failed")
 	}
 	waitAnalysis(t, c.analysisQueue)
+	if active := a.discussionStatuses(); len(active) != 0 {
+		t.Fatalf("finished discussion still active: %+v", active)
+	}
 	snapshot := a.snapshot()
 	if len(snapshot) != 3 {
 		t.Fatal(snapshot)

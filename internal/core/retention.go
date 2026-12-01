@@ -36,31 +36,52 @@ func retentionPolicy() EventRetention {
 type EventArchive struct {
 	Name  string `json:"name"`
 	Bytes int64  `json:"bytes"`
+	info  os.FileInfo
 }
 
 func (s *Store) EventArchives() ([]EventArchive, error) {
-	files, err := os.ReadDir(s.path + ".event-archives")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.eventArchivesLocked()
+}
+
+func validEventArchiveName(name string) bool {
+	return strings.HasPrefix(name, "events-") && strings.HasSuffix(name, ".json.gz") && !strings.ContainsAny(name, "/\\")
+}
+
+func (s *Store) eventArchivesLocked() ([]EventArchive, error) {
+	dir := s.path + ".event-archives"
+	root, err := os.Lstat(dir)
 	if os.IsNotExist(err) {
 		return []EventArchive{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	if !root.IsDir() {
+		return nil, fmt.Errorf("event archive path is not a directory")
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
 	result := []EventArchive{}
 	for _, file := range files {
-		if !file.IsDir() && strings.HasSuffix(file.Name(), ".json.gz") {
+		if validEventArchiveName(file.Name()) && file.Type().IsRegular() {
 			info, e := file.Info()
 			if e != nil {
 				return nil, e
 			}
-			result = append(result, EventArchive{file.Name(), info.Size()})
+			if info.Mode().IsRegular() {
+				result = append(result, EventArchive{Name: file.Name(), Bytes: info.Size(), info: info})
+			}
 		}
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Name > result[j].Name })
 	return result, nil
 }
 func (s *Store) OpenEventArchive(name string) (*os.File, error) {
-	if name == "" || filepath.Base(name) != name || strings.ContainsAny(name, "/\\") || !strings.HasPrefix(name, "events-") || !strings.HasSuffix(name, ".json.gz") {
+	if !validEventArchiveName(name) {
 		return nil, fmt.Errorf("invalid archive name")
 	}
 	return os.Open(filepath.Join(s.path+".event-archives", name))
@@ -98,7 +119,7 @@ func (s *Store) retainEventsLocked() error {
 	if err := writer.Close(); err != nil {
 		return err
 	}
-	archives, err := s.EventArchives()
+	archives, err := s.eventArchivesLocked()
 	if err != nil {
 		return err
 	}

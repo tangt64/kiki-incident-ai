@@ -156,6 +156,9 @@ func (a *agentRegistry) register(mux *http.ServeMux, root string, runtime *execu
 		}
 		respond(w, 200, data)
 	})
+	mux.HandleFunc("GET /api/agents/discussion-status", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, http.StatusOK, a.activities.discussionStatuses())
+	})
 	save := func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) {
 			return

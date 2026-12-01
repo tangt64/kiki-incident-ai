@@ -97,9 +97,16 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 			return true
 		},
 		Run: func(ctx context.Context) (core.AnalysisResult, error) {
+			builtins := []string{"observer", "proposer", "auditor"}
+			roles := append([]string(nil), builtins...)
+			for _, spec := range custom {
+				roles = append(roles, spec.ID)
+			}
+			speak, endDiscussion := c.activities.beginDiscussion(roles)
+			defer endDiscussion()
 			opinions := map[string]string{}
 			messages := []core.AgentMessage{}
-			for _, role := range []string{"observer", "proposer", "auditor"} {
+			for _, role := range builtins {
 				prior := ""
 				if role == "proposer" {
 					prior = "\n앞서 검사 에이전트가 말한 의견: " + opinions["observer"]
@@ -107,6 +114,7 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 				if role == "auditor" {
 					prior = "\n앞서 검사 에이전트가 말한 의견: " + opinions["observer"] + "\n앞서 조치 에이전트가 말한 의견: " + opinions["proposer"]
 				}
+				speak(role)
 				finish := c.activities.begin(role, "analysis", map[string]string{"observer": "노드 근거 평가", "proposer": "노드별 복구 제안 검토", "auditor": "노드 근거·제안·승인 조건 감사"}[role], targets)
 				answer, err := request(ctx, role, evidence, prior)
 				finish(err)
@@ -129,6 +137,7 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 			for _, spec := range custom {
 				prior := "\n검사 의견: " + opinions["observer"] + "\n조치 의견: " + opinions["proposer"] + "\n감사 의견: " + opinions["auditor"]
 				child, stop := context.WithTimeout(ctx, 30*time.Second)
+				speak(spec.ID)
 				finish := c.activities.begin(spec.ID, "analysis", "사용자 에이전트의 노드 근거·협업 의견 검토", targets)
 				var answer string
 				var err error
