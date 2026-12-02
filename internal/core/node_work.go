@@ -37,6 +37,20 @@ type nodeWorkGate struct {
 
 type nodeWorkTicket struct {
 	requests map[string]NodeWorkRequest
+	slots    chan struct{}
+}
+
+func (t *nodeWorkTicket) hasCapacity() bool {
+	return t.slots == nil || len(t.slots) < cap(t.slots)
+}
+
+func (g *nodeWorkGate) firstAdmissible() *nodeWorkTicket {
+	for _, t := range g.queue {
+		if t.hasCapacity() {
+			return t
+		}
+	}
+	return nil
 }
 
 type nodeWorkLease struct {
@@ -102,7 +116,7 @@ func (s *Store) CheckNodeWorkTarget(ctx context.Context, target string) error {
 func (s *Store) HoldNodeWork(ctx context.Context, host, target, kind string, wait time.Duration) (context.Context, func(), error) {
 	waitCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	ticket, release, err := s.acquireNodeWork(waitCtx, []NodeWorkRequest{{Host: host, Target: target, Kind: kind}})
+	ticket, release, err := s.acquireNodeWork(waitCtx, []NodeWorkRequest{{Host: host, Target: target, Kind: kind}}, nil)
 	if err != nil {
 		return ctx, nil, err
 	}
@@ -113,14 +127,24 @@ func (s *Store) AcquireNodeWorkGroup(ctx context.Context, requests []NodeWorkReq
 	if len(requests) == 0 {
 		return func() {}, ctx.Err()
 	}
-	_, release, err := s.acquireNodeWork(ctx, requests)
+	_, release, err := s.acquireNodeWork(ctx, requests, nil)
+	return release, err
+}
+
+// AcquireLimitedNodeWork admits a node and a scan slot together. The caller
+// supplies a buffered channel managed exclusively through this Store.
+func (s *Store) AcquireLimitedNodeWork(ctx context.Context, request NodeWorkRequest, slots chan struct{}) (func(), error) {
+	if cap(slots) == 0 {
+		return nil, errors.New("node work limit must have capacity")
+	}
+	_, release, err := s.acquireNodeWork(ctx, []NodeWorkRequest{request}, slots)
 	return release, err
 }
 
 // Grouped jobs queue on every target together and acquire all or none.
 // A shared enqueue order prevents cycles between overlapping groups.
-func (s *Store) acquireNodeWork(ctx context.Context, requests []NodeWorkRequest) (*nodeWorkTicket, func(), error) {
-	ticket := &nodeWorkTicket{requests: make(map[string]NodeWorkRequest, len(requests))}
+func (s *Store) acquireNodeWork(ctx context.Context, requests []NodeWorkRequest, slots chan struct{}) (*nodeWorkTicket, func(), error) {
+	ticket := &nodeWorkTicket{requests: make(map[string]NodeWorkRequest, len(requests)), slots: slots}
 	for _, request := range requests {
 		key := nodeWorkTarget(request.Target)
 		if _, exists := ticket.requests[key]; !exists {
@@ -160,29 +184,38 @@ func (s *Store) acquireNodeWork(ctx context.Context, requests []NodeWorkRequest)
 		ready := true
 		for key := range ticket.requests {
 			gate := s.work[key]
-			if gate.owner != nil || gate.queue[0] != ticket {
+			if gate.owner != nil || gate.firstAdmissible() != ticket {
 				ready = false
 				break
 			}
 		}
 		if ready {
+			if slots != nil {
+				slots <- struct{}{}
+			}
 			now := time.Now().UTC()
 			for key := range ticket.requests {
 				gate := s.work[key]
 				gate.owner, gate.at = ticket, now
-				gate.queue = slices.Delete(gate.queue, 0, 1)
+				i := slices.Index(gate.queue, ticket)
+				gate.queue = slices.Delete(gate.queue, i, i+1)
 			}
 			s.workMu.Unlock()
 			return ticket, func() {
 				s.workMu.Lock()
 				defer s.workMu.Unlock()
+				released := false
 				for key := range ticket.requests {
 					if gate := s.work[key]; gate != nil && gate.owner == ticket {
 						gate.owner, gate.at = nil, time.Time{}
+						released = true
 						if len(gate.queue) == 0 {
 							delete(s.work, key)
 						}
 					}
+				}
+				if released && slots != nil {
+					<-slots
 				}
 				s.signalNodeWork()
 			}, nil

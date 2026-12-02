@@ -284,6 +284,7 @@ func main() {
 	museum.runbooks, museum.llm = runbooks, llm
 	museum.register(mux)
 	museum.registerIncidentRoutes(mux)
+	daybreak.registerInventoryRuns(mux, museum, appCtx)
 	clusters.registerDiagnostics(mux, s)
 	go museum.maintainHistory(appCtx)
 	registerIncidentList(mux, s)

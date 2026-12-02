@@ -47,7 +47,7 @@
  function button(list,label,fn){const b=node('button',label);b.type='button';b.onclick=fn;$(list).append(b);return b}
  const jobLabel=j=>`${j.waiting_targets?.length?'⏳ 작업 경합 · 대기':j.verified_at?'복구 검증 완료':statusName(j.status)} · ${eng(j.engine)} · ${new Date(j.created_at).toLocaleString('ko-KR')}`;
  function choose(id,options,value=''){const n=$(id);n.replaceChildren();for(const [v,label]of options){const o=node('option',label);o.value=v;n.append(o)}if([...n.options].some(o=>o.value===value))n.value=value}
- async function load(){await authReady;const values=await Promise.all([call(base),call('/api/session')]);info=values[0];role=values[1].role;renderLists();controls()}
+ async function load(){await authReady;const values=await Promise.all([call(base),call('/api/session')]);info=values[0];role=values[1].role;renderLists();controls();window.dispatchEvent(new CustomEvent('museum:inventories',{detail:{inventories:info.inventories||[],role}}))}
  function renderLists(){
   for(const id of ['mi-list','ma-list','mt-list','mj-list'])$(id).replaceChildren();
   for(const v of info.inventories||[])button('mi-list',`${v.name} · 개정 ${v.revision} · ${v.node_ids.length}대`,()=>{inv=v;fillInventory()});

@@ -49,10 +49,11 @@ type daybreakPolicy struct {
 	Hosts         []string `json:"hosts"`
 }
 type daybreakDisk struct {
-	Workflow map[string]securityWorkflow `json:"workflow,omitempty"`
-	Policy   daybreakPolicy              `json:"policy"`
-	Results  map[string]securityResult   `json:"results"`
-	History  []securityResult            `json:"history"`
+	InventoryRuns []daybreakInventoryRun      `json:"inventory_runs,omitempty"`
+	Workflow      map[string]securityWorkflow `json:"workflow,omitempty"`
+	Policy        daybreakPolicy              `json:"policy"`
+	Results       map[string]securityResult   `json:"results"`
+	History       []securityResult            `json:"history"`
 }
 type daybreakService struct {
 	mu               sync.Mutex
@@ -90,6 +91,11 @@ func openDaybreak(path string, store *core.Store, creds *sshCredentialStore, act
 	}
 	for _, r := range d.disk.Results {
 		d.reconcileFindingsLocked(r)
+	}
+	if d.interruptInventoryRuns() {
+		if err := d.saveLocked(); err != nil {
+			d.persistenceError = "중단된 인벤토리 검사 상태를 저장하지 못했습니다."
+		}
 	}
 	return d, nil
 }
@@ -224,24 +230,59 @@ func (d *daybreakService) start(force bool) bool {
 	}()
 	return true
 }
+
+type daybreakScanAdmission struct {
+	id    string
+	slots chan struct{}
+	ready func(sshCredential) error
+}
+
 func (d *daybreakService) scan(parent context.Context, n core.NodeStatus) securityResult {
-	r := securityResult{Host: n.Host, Address: n.Address, At: time.Now().UTC(), Findings: []securityFinding{}, Checks: []securityCheck{}}
 	d.mu.Lock()
 	cveEnabled := d.disk.Policy.CVEEnabled
 	d.mu.Unlock()
+	return d.scanNode(parent, n, cveEnabled, daybreakScanAdmission{})
+}
+
+func (d *daybreakService) scanNode(parent context.Context, n core.NodeStatus, cveEnabled bool, admission daybreakScanAdmission) securityResult {
+	r := securityResult{Host: n.Host, Address: n.Address, At: time.Now().UTC(), Findings: []securityFinding{}, Checks: []securityCheck{}}
 	timeout := 45 * time.Second
 	if cveEnabled {
 		timeout = 210 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(parent, timeout)
-	defer cancel()
 	cred := d.credentials.get(n.Host)
-	release, e := d.store.AcquireNodeWork(ctx, n.Host, fmt.Sprintf("%s:%d", n.Address, cred.port()), "daybreak-security")
+	ctx := parent
+	if admission.slots == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(parent, timeout)
+		defer cancel()
+	}
+	target := fmt.Sprintf("%s:%d", n.Address, cred.port())
+	var release func()
+	var e error
+	if admission.slots == nil {
+		release, e = d.store.AcquireNodeWork(ctx, n.Host, target, "daybreak-security")
+	} else {
+		release, e = d.store.AcquireLimitedNodeWork(ctx, core.NodeWorkRequest{Host: n.Host, Target: target, Kind: "daybreak-security", JobID: admission.id}, admission.slots)
+	}
 	if e != nil {
 		r.Error = "노드 작업 대기 실패"
 		return r
 	}
 	defer release()
+	if admission.slots != nil {
+		if err := ctx.Err(); err != nil {
+			r.Error = "보안 검사가 중단되었습니다."
+			return r
+		}
+		if err := admission.ready(cred); err != nil {
+			r.Error = err.Error()
+			return r
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(parent, timeout)
+		defer cancel()
+	}
 	finish := d.activities.begin("daybreak", "ssh", "읽기 전용 보안 검사", d.activities.targets([]string{n.Host}))
 	defer func() {
 		var e error
@@ -299,7 +340,7 @@ func securitySignature(r securityResult) string {
 	}
 	return strings.Join(keys, ",") + "|" + r.Error
 }
-func (d *daybreakService) record(r securityResult) {
+func (d *daybreakService) record(r securityResult) error {
 	d.mu.Lock()
 	d.reconcileFindingsLocked(r)
 	old, exists := d.disk.Results[r.Host]
@@ -318,6 +359,7 @@ func (d *daybreakService) record(r securityResult) {
 	if (!exists && (len(r.Findings) > 0 || firstCVEChange)) || exists && securitySignature(old) != securitySignature(r) || !exists && r.Error != "" {
 		d.store.AddAgentMessage(core.AgentMessage{Role: "daybreak", AgentName: "Daybreak 보안 에이전트", Host: r.Host, Source: "security", Text: daybreakAlert(r, old, exists)})
 	}
+	return e
 }
 func (d *daybreakService) evidence(question string) string {
 	d.mu.Lock()

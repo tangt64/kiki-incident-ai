@@ -65,7 +65,7 @@
   'museum-opentofu-check':'Museum OpenTofu Plan','museum-opentofu-execute':'Museum OpenTofu Apply',
   'components-install':'구성요소 설치','monitoring-execute':'모니터링 설치','monitoring-check':'모니터링 점검',
   'ansible-execute':'Ansible 실행','ansible-check':'Ansible 점검','shell-execute':'스크립트 실행','shell-check':'스크립트 점검',
-  'opentofu-execute':'OpenTofu 실행','opentofu-check':'OpenTofu 점검'
+  'opentofu-execute':'OpenTofu 실행','opentofu-check':'OpenTofu 점검','daybreak-security':'Daybreak 보안 검사'
  })[kind]||kind||'잠금 대기';
  let workLoading=false;
  async function loadNodeContention(){

@@ -3,4 +3,16 @@
 .museum-notice{overflow-wrap:anywhere;min-width:0}.museum-list{min-width:0}
 .node-contention:not([hidden]){display:flex;align-items:baseline;gap:8px;overflow-wrap:anywhere}
 #mj-lock-status{color:#855104;background:#fff8e6;border:1px solid #ebd19a;border-radius:8px;padding:9px 12px}
+.daybreak-batch h2{font-size:1.15rem}
+.daybreak-batch-targets{min-width:0;margin:12px 0;padding:0;border:0}
+.daybreak-batch-targets legend{font-size:.9rem;font-weight:600;margin-bottom:6px}
+.daybreak-batch-results{list-style:none;margin:10px 0;padding:0}
+.daybreak-batch-results li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:9px 0;border-bottom:1px solid #dae4f2;overflow-wrap:anywhere}
+.daybreak-batch-results small{color:#61738c}
+.daybreak-batch-badge{display:inline-block;padding:3px 9px;border-radius:12px;background:#edf1f7;color:#354a63}
+.daybreak-batch-badge[data-state=waiting]{background:#fff4dd;color:#815000}
+.daybreak-batch-badge[data-state=scanning]{background:#e8f1ff;color:#144b9c}
+.daybreak-batch-badge[data-state=completed]{background:#e7f5eb;color:#1c6339}
+.daybreak-batch-badge[data-state=failed],.daybreak-batch-badge[data-state=interrupted]{background:#ffebea;color:#92282c}
+.daybreak-batch p:empty,.daybreak-batch ul:empty{display:none}
 #mj-plan-meta{overflow-wrap:anywhere}
