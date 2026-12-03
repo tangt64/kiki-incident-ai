@@ -114,3 +114,19 @@ go test -vet=off ./cmd/server -run 'TestDaybreak|TestSecurityQuestion' -timeout 
 - 노드 유닛의 저장소, 갱신 작업 상태와 종료 시각, Trivy DB 기준 시각을 데스크톱과 모바일 운영 화면에서 확인했습니다.
 - 같은 프로파일로 OpenSCAP을 재검사하고 결과를 수집했습니다. 통과 8건, 실패 0건, 오류 0건을 작업기 결과와 대조하고 현황·상세·이력에서 같은 검사를 확인했습니다.
 - 임시 조회 토큰은 화면 검증 후 폐기했습니다.
+
+#### 운영 화면 캡처
+
+아래 이미지는 같은 운영 검사를 데스크톱(1440px)과 모바일(390px)에서 열어 캡처한 화면의 일부입니다. 공개본에는 검사 상태와 판정이 보이도록 하고, 노드 식별자·검사 ID·상세 시각·취약점 및 패키지 세부 정보는 잘라내거나 가렸습니다.
+
+**Daybreak**에서 패키지 검사가 완료됐고 기본 Trivy 저장소의 DB 갱신 작업이 성공했음을 확인했습니다.
+
+![데스크톱 Daybreak 상세에서 확인한 CVE 검사 완료와 DB 갱신 성공](screenshots/daybreak-public-desktop-20261203.png)
+
+![모바일 Daybreak 상세에서 확인한 CVE 검사 완료와 DB 갱신 성공](screenshots/daybreak-public-mobile-20261203.png)
+
+**OpenSCAP**에서는 같은 프로파일을 재검사한 결과가 두 화면 모두 규칙 8건 통과로 표시됐습니다.
+
+![데스크톱 OpenSCAP 재검사 상세의 규칙 8건 통과](screenshots/openscap-public-desktop-20261203.png)
+
+![모바일 OpenSCAP 재검사 상세의 규칙 8건 통과](screenshots/openscap-public-mobile-20261203.png)
