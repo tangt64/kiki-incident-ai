@@ -20,6 +20,21 @@
 
 설정 점검 발견 사항과 CVE는 별도로 저장합니다. 첫 발견·실패 및 결과 변화는 기존 협업 알림과 AI 질문 근거에 포함합니다. DB 날짜만 바뀐 경우는 같은 발견으로 중복 알림하지 않습니다. CVE 결과를 자동 패치·자동 복구 승인으로 사용하지 않습니다.
 
+## CVE DB 갱신 주소 변경
+
+검증 버전 Trivy 0.76.1은 기본적으로 `mirror.gcr.io/aquasec/trivy-db:2`를 먼저 사용하며, 재시도 가능한 오류에서는 `ghcr.io/aquasecurity/trivy-db:2`를 시도합니다. 검사 시에는 대상 노드의 `/var/cache/kiki-daybreak/trivy` 캐시를 읽습니다. CVE 번호의 NVD 링크는 개별 취약점 설명을 여는 용도입니다.
+
+**설정 → Daybreak → CVE DB 저장소 변경**에서 사내 OCI 레지스트리 주소를 입력하고 `60-db-repository.conf`를 내려받습니다. 빈 입력으로 생성하면 기본 순서를 복원합니다. 파일을 대상 노드로 복사한 뒤 해당 파일이 있는 디렉터리에서 다음 명령을 실행합니다. 기존 갱신 서비스와 타이머를 그대로 사용할 수 있습니다.
+
+```bash
+sudo install -D -m 0644 60-db-repository.conf /etc/systemd/system/kiki-daybreak-cve-db.service.d/60-db-repository.conf
+sudo systemctl daemon-reload
+sudo systemctl start kiki-daybreak-cve-db.service
+sudo journalctl -u kiki-daybreak-cve-db.service -n 30 --no-pager
+```
+
+별도 주소를 지정하면 Trivy는 그 저장소를 사용합니다. 기존 캐시가 최신이면 다운로드가 필요한 다음 갱신 시점에 새 주소를 사용합니다.
+
 ## 노드 준비
 
 대상은 Linux이며 Python 3, 검토한 Trivy 실행 파일과 최신 로컬 DB가 필요합니다. 이번 검증 버전은 Trivy `0.76.1`입니다. 실행 파일은 `/usr/local/bin/trivy` 또는 `/usr/bin/trivy`, 전용 캐시는 `/var/cache/kiki-daybreak/trivy`를 사용합니다. 일반 계정은 고정된 읽기 전용 검사 명령을 실행할 권한이 필요합니다. 접속·sudo 설정은 기존 SSH 프로필을 따릅니다.
@@ -84,3 +99,18 @@ go test -vet=off ./cmd/server -run 'TestDaybreak|TestSecurityQuestion' -timeout 
 
 
 이후 별도 요청으로 [운영 배포·실제 검사 검증](daybreak-cve-production-20261105.md)을 완료했습니다. 위의 운영 미배포 설명은 해당 사전 시험 시점의 기록입니다.
+
+### 노드별 DB 적용 확인
+
+설정 파일을 내려받은 뒤 대상 노드에 적용하고 Daybreak를 다시 검사합니다. 노드의 CVE 상세에서 갱신 유닛에 설정된 저장소, 마지막 갱신 작업 결과와 DB 기준 시각을 확인합니다. 캐시가 최신이면 갱신 작업이 성공해도 DB 기준 시각은 그대로입니다. 유닛 실행 이력이 없거나 조회 권한이 부족하면 확인 불가로 표시합니다.
+
+정책 대상의 마지막 검사 결과를 기준으로 완료 대수를 집계합니다. 신규 노드나 주소가 바뀐 노드는 새 주소로 검사가 완료될 때까지 분모에만 포함합니다. 지원 종료 OS에서 실제로 발견한 취약점은 확인 건수에 포함하며 검사 범위 제한을 함께 표시합니다.
+
+### 2026년 12월 3일 운영 검증
+
+운영 이미지 `security-coverage-d87ec22b-20261203`에서 기존 노드 접속 설정, 컨테이너 실행 환경과 마운트, Daybreak 정책, OpenSCAP 대상 설정이 배포 전과 일치했습니다.
+
+- 실제 등록 노드를 검사한 뒤 정책 대상 1대 중 완료 1대를 API와 화면에서 대조했습니다. 패키지 검사 결과는 **완료**였습니다. 패키지 검사 실패 시에도 조회한 DB 기준 시각을 보존합니다.
+- 노드 유닛의 저장소, 갱신 작업 상태와 종료 시각, Trivy DB 기준 시각을 데스크톱과 모바일 운영 화면에서 확인했습니다.
+- 같은 프로파일로 OpenSCAP을 재검사하고 결과를 수집했습니다. 통과 8건, 실패 0건, 오류 0건을 작업기 결과와 대조하고 현황·상세·이력에서 같은 검사를 확인했습니다.
+- 임시 조회 토큰은 화면 검증 후 폐기했습니다.

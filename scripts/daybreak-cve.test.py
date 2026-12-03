@@ -20,8 +20,25 @@ class CVETests(unittest.TestCase):
  def test_eol_preserves_findings_but_does_not_claim_complete(self):
   doc=report();doc['Metadata']['OS']['EOSL']=True;r=cve.normalize_cves(doc,version(),NOW);self.assertEqual(r['state'],'unsupported');self.assertEqual(r['total'],1)
  def test_missing_stale_and_future_database(self):
-  for stamp in ['',(NOW-datetime.timedelta(hours=73)).isoformat(),(NOW+datetime.timedelta(hours=1)).isoformat()]:
-   v=version();v['VulnerabilityDB']['UpdatedAt']=stamp;self.assertEqual(cve.normalize_cves(report(),v,NOW)['state'],'stale')
+  for offset,reason in [(None,'확인 불가'),(-73,'72시간'),(1,'노드 시계')]:
+   stamp=(NOW+datetime.timedelta(hours=offset)).isoformat() if offset is not None else ''
+   v=version();v['VulnerabilityDB']['UpdatedAt']=stamp
+   result=cve.normalize_cves(report(),v,NOW)
+   self.assertEqual(result['state'],'stale');self.assertIn(reason,result['reason'])
+   self.assertEqual(result.get('db_updated_at',''),stamp)
+ def test_update_unit_observations(self):
+  def observed(properties):
+   data=('LoadState=loaded\n'+properties).encode()
+   with patch.object(cve.subprocess,'run',return_value=SimpleNamespace(stdout=data)):
+    return cve.db_update_status()
+  setting='Environment=TRIVY_DB_REPOSITORY=localhost:5000/team/db:2'
+  self.assertEqual(observed(setting)['repository'],'localhost:5000/team/db:2')
+  self.assertEqual(observed(setting+'\nUnsetEnvironment=TRIVY_DB_REPOSITORY')['repository'],'default')
+  self.assertEqual(observed('Environment=TRIVY_DB_REPOSITORY=user:pw@registry/db')['repository'],'unknown')
+  self.assertEqual(observed('Result=success')['state'],'unknown')
+  self.assertEqual(observed('Result=success\nExecMainExitTimestamp=Thu 2026-12-03 00:00:00 UTC')['state'],'success')
+  self.assertEqual(observed('ActiveState=failed\nResult=exit-code')['state'],'failed')
+  self.assertTrue(observed('NeedDaemonReload=yes')['reload_pending'])
  def test_nanosecond_timestamp_is_compatible_with_python39(self):
   class StrictDatetime(datetime.datetime):
    @classmethod
@@ -50,6 +67,16 @@ class CVETests(unittest.TestCase):
    r=cve.collect_cves();self.assertEqual(r['state'],'complete');self.assertEqual(calls[0][:2],['/usr/bin/sudo','-n'])
  def test_timeout_does_not_report_zero_vulnerabilities_as_success(self):
   with patch.object(cve.os.path,'isfile',return_value=True),patch.object(cve.os,'access',return_value=True),patch.object(cve.os,'geteuid',return_value=0,create=True),patch.object(cve.subprocess,'run',side_effect=subprocess.TimeoutExpired('trivy',10)):self.assertEqual(cve.collect_cves()['state'],'error')
+ def test_db_time_survives_scan_and_version_timeout(self):
+  stamp=datetime.datetime.now(datetime.timezone.utc).isoformat()
+  meta=version();meta['VulnerabilityDB']['UpdatedAt']=stamp
+  failure=subprocess.TimeoutExpired('trivy',10)
+  for steps,phase in [([SimpleNamespace(stdout=json.dumps(meta).encode()),failure],'설치 패키지 검사'),([failure],'DB 메타데이터 조회')]:
+   with cve.tempfile.TemporaryDirectory() as tmp:
+    db=pathlib.Path(tmp)/'db';db.mkdir();(db/'metadata.json').write_text(json.dumps(meta['VulnerabilityDB']))
+    with patch.object(cve.PurePosixPath,'is_absolute',return_value=True),patch.object(cve.os.path,'isfile',return_value=True),patch.object(cve.os,'access',return_value=True),patch.object(cve.os,'geteuid',return_value=0,create=True),patch.object(cve.subprocess,'run',side_effect=steps):
+     result=cve.collect_cves(cache_dir=tmp)
+     self.assertEqual(result['state'],'error');self.assertEqual(result['db_updated_at'],stamp);self.assertIn(phase,result['reason'])
  def test_malformed_version_keeps_failure_inside_cve_result(self):
   with patch.object(cve.os.path,'isfile',return_value=True),patch.object(cve.os,'access',return_value=True),patch.object(cve.os,'geteuid',return_value=0,create=True),patch.object(cve.subprocess,'run',return_value=SimpleNamespace(stdout=b'[]')):self.assertEqual(cve.collect_cves()['state'],'error')
 if __name__=='__main__':unittest.main()

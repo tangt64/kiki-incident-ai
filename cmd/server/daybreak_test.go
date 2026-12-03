@@ -65,6 +65,24 @@ func TestDaybreakReadOnlyScanAndPersistentChangeNotifications(t *testing.T) {
 		t.Fatal("SSH failure misrepresented as security success")
 	}
 }
+func TestDaybreakSnapshotIncludesUnscannedPolicyTargets(t *testing.T) {
+	store, err := core.Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.RegisterNode("target", "192.0.2.1")
+	store.RegisterNode("outside", "192.0.2.2")
+	service, err := openDaybreak(filepath.Join(t.TempDir(), "security.json"), store, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.disk.Policy.Hosts = []string{"target"}
+	scope := service.snapshot(false)["scope"].(map[string]string)
+	if len(scope) != 1 || scope["target"] != "192.0.2.1" {
+		t.Fatalf("unexpected policy scope without results: %v", scope)
+	}
+}
+
 func TestDaybreakPolicyRequiresAdminAndPersistsDisabled(t *testing.T) {
 	s, _ := core.Open(filepath.Join(t.TempDir(), "state.json"))
 	d, _ := openDaybreak(filepath.Join(t.TempDir(), "security.json"), s, nil, nil)

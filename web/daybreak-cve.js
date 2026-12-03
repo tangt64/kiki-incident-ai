@@ -2,16 +2,39 @@
 (() => {
  'use strict';
  const advisoryStates={fixed:'수정판 제공 · 설치 버전 업데이트 필요',affected:'영향 있음',fix_deferred:'수정 보류',end_of_life:'지원 종료',will_not_fix:'수정 계획 없음',under_investigation:'조사 중',unknown:'정보 없음'};
- const states={complete:'검사 완료',disabled:'꺼짐',unavailable:'검사기 미준비',stale:'DB 갱신 필요',unsupported:'지원 제한',error:'검사 실패'};
+ const states={complete:'검사 완료',disabled:'꺼짐',unavailable:'검사기 미준비',stale:'DB 시각 확인 필요',unsupported:'지원 제한',error:'검사 실패'};
  const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
- window.daybreakCVESummary=c=>c?'CVE '+(states[c.state]||'확인 불가')+' · '+c.total+'건':'CVE 미검사';
+ window.daybreakCoverage=s=>{
+  const records=s.results||[];
+  const rows=s.scope?records.filter(r=>Object.hasOwn(s.scope,r.host)&&s.scope[r.host]===r.address):records;
+  const total=s.scope?Object.keys(s.scope).length:rows.length;
+  const complete=rows.filter(r=>!r.error&&r.cve_scan?.state==='complete');
+  const limited=rows.filter(r=>!r.error&&r.cve_scan?.state==='unsupported'&&r.cve_scan.package_count>0);
+  const risks=[...complete,...limited].reduce((sum,r)=>sum+(r.cve_scan.by_severity?.CRITICAL||0)+(r.cve_scan.by_severity?.HIGH||0),0);
+  const label=s.scope?'정책 대상':'기록 기준';
+  return (s.policy?.cve_enabled===false?'CVE 검사 꺼짐 · 최근 결과 · ':'CVE ') +label+' 검사 완료 '+complete.length+'/'+total+'대'+(limited.length?' · 지원 제한 '+limited.length+'대':'')
+   +(risks||complete.length?' · 확인된 긴급/높음 '+risks+'건':' · 위험 건수 확인 불가');
+ };
+ window.daybreakCVESummary=c=>c?'CVE '+(states[c.state]||'확인 불가')+(c.state==='complete'?' · '+c.total+'건 (긴급 '+(c.by_severity?.CRITICAL||0)+' · 높음 '+(c.by_severity?.HIGH||0)+')':' · 탐지 범위 확인 필요'):'CVE 미검사';
  window.renderDaybreakCVE=c=>{
   const box=make('section');box.className='daybreak-cve';box.append(make('h4','설치 패키지 CVE'));
   if(!c){box.append(make('p','이 기록에는 CVE 검사 결과가 없습니다. 설정에서 활성화한 뒤 재검사하세요.'));return box}
   const status=make('p',window.daybreakCVESummary(c));status.dataset.state=c.state;status.className='daybreak-cve-state';box.append(status);
   box.append(make('p',c.reason||'설치 OS 패키지와 로컬 취약점 DB를 대조한 결과입니다. 전체 취약점 부재를 보증하지 않습니다.'));
-  if(c.db_updated_at)box.append(make('p','DB 기준 '+new Date(c.db_updated_at).toLocaleString('ko-KR')+' · '+c.os_family+' '+c.os_version+' · 패키지 '+c.package_count+'개 · Trivy '+c.scanner_version));
-  if(!['complete','unsupported'].includes(c.state))return box;
+  const update=c.db_update||{};
+  const facts=make('dl');facts.className='cve-db-facts';
+  const fact=(name,value)=>facts.append(make('dt',name),make('dd',value));
+  if(c.state!=='disabled'){
+   fact('유닛 저장소',update.repository==='default'?'Trivy 기본 저장소':!update.repository||update.repository==='unknown'?'확인 불가':update.repository);
+   if(update.reload_pending)fact('설정 적용','유닛 다시 읽기 필요');
+   const outcome={success:'성공',failed:'실패',running:'실행 중',unknown:'확인 불가'};
+   fact('DB 갱신 작업', (outcome[update.state]||'확인 불가')+(update.finished_at?' · '+update.finished_at:''));
+   fact('DB 기준 시각',Number.isFinite(Date.parse(c.db_updated_at))?new Date(c.db_updated_at).toLocaleString('ko-KR'):'확인 불가');
+   if(c.package_count>0)fact('검사 범위',[c.os_family,c.os_version].filter(Boolean).join(' ')+' · 패키지 '+c.package_count+'개');
+   if(c.scanner_version)fact('검사기','Trivy '+c.scanner_version);
+   box.append(facts);
+  }
+  if(c.state!=='complete'&&!(c.state==='unsupported'&&c.package_count>0&&c.total>0))return box;
   box.append(make('p','CRITICAL '+(c.by_severity?.CRITICAL||0)+' · HIGH '+(c.by_severity?.HIGH||0)+' · MEDIUM '+(c.by_severity?.MEDIUM||0)+' · LOW '+(c.by_severity?.LOW||0)+' · UNKNOWN '+(c.by_severity?.UNKNOWN||0)));
   if(c.truncated)box.append(make('p','전체 '+c.total+'건 중 심각도순 최대 200건을 보관했습니다. 검색·필터는 보관한 결과 범위에 적용됩니다.'));
   const controls=make('div');controls.className='form-actions';const query=make('input');query.type='search';query.placeholder='CVE 번호 또는 패키지 검색';query.setAttribute('aria-label','CVE 또는 패키지 검색');

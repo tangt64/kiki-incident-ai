@@ -11,17 +11,25 @@ type daybreakCVE struct {
 	Source           string `json:"source"`
 	Status           string `json:"status"`
 }
+type daybreakDBUpdate struct {
+	Repository    string `json:"repository"`
+	State         string `json:"state"`
+	FinishedAt    string `json:"finished_at"`
+	ReloadPending bool   `json:"reload_pending"`
+}
+
 type daybreakCVEScan struct {
-	State           string         `json:"state"`
-	Reason          string         `json:"reason"`
-	Scanner         string         `json:"scanner"`
-	ScannerVersion  string         `json:"scanner_version"`
-	DBUpdatedAt     string         `json:"db_updated_at"`
-	OSFamily        string         `json:"os_family"`
-	OSVersion       string         `json:"os_version"`
-	PackageCount    int            `json:"package_count"`
-	Total           int            `json:"total"`
-	BySeverity      map[string]int `json:"by_severity"`
-	Truncated       bool           `json:"truncated"`
-	Vulnerabilities []daybreakCVE  `json:"vulnerabilities"`
+	DBUpdate        *daybreakDBUpdate `json:"db_update,omitempty"`
+	State           string            `json:"state"`
+	Reason          string            `json:"reason"`
+	Scanner         string            `json:"scanner"`
+	ScannerVersion  string            `json:"scanner_version"`
+	DBUpdatedAt     string            `json:"db_updated_at"`
+	OSFamily        string            `json:"os_family"`
+	OSVersion       string            `json:"os_version"`
+	PackageCount    int               `json:"package_count"`
+	Total           int               `json:"total"`
+	BySeverity      map[string]int    `json:"by_severity"`
+	Truncated       bool              `json:"truncated"`
+	Vulnerabilities []daybreakCVE     `json:"vulnerabilities"`
 }

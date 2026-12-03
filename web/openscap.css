@@ -11,3 +11,6 @@
 .openscap-knowledge{display:grid;gap:8px;margin:14px 0;padding:12px;border:1px solid #d0d9e8;border-radius:8px;overflow-wrap:anywhere}
 .openscap-knowledge textarea{width:100%;min-height:90px}
 @media(max-width:640px){#openscap-inspection .form-actions>*{max-width:100%}#openscap-target{width:100%;min-width:0;flex-basis:100%}.openscap-rule{padding:10px}.openscap-rule summary{font-size:13px}}
+
+.openscap-filters input{flex:2 1 200px;min-width:0}.openscap-filters select{flex:1 1 130px;min-width:0}
+#openscap-results .security-summary-row code{overflow-wrap:anywhere;white-space:normal}

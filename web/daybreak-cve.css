@@ -6,3 +6,9 @@
 .daybreak-cve-state[data-state="error"],.daybreak-cve-state[data-state="stale"],.daybreak-cve-state[data-state="unsupported"]{color:#b73342;font-weight:600}
 .daybreak-cve .form-actions{display:flex;flex-wrap:wrap;gap:8px}.daybreak-cve input{min-width:0;flex:1 1 180px}.daybreak-cve select{max-width:100%}
 @media(max-width:640px){#security-daybreak{padding:0;border:0;background:transparent}#security-daybreak #daybreak-inspection{padding:12px}#security-daybreak .daybreak-finding-details{padding:0}#security-daybreak .daybreak-result>button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}}
+
+.cve-db-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:12px 0;padding:12px;background:#f5f8fd;border-radius:8px}
+.cve-db-facts dt{font-weight:600}.cve-db-facts dd{margin:0;overflow-wrap:anywhere}
+#daybreak-db-settings pre{max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#daybreak-status{display:grid;gap:5px;margin:12px 0;padding:10px 14px;border-left:3px solid #4776bd;background:#f5f8fd;border-radius:5px}
+#daybreak-status strong{color:#193d72;font-size:.95rem}

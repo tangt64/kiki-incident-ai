@@ -117,9 +117,17 @@ func (d *daybreakService) snapshot(history bool) map[string]any {
 	defer d.mu.Unlock()
 	rows := []securityResult{}
 	registered := map[string]bool{}
+	scope := map[string]string{}
+	allowed := map[string]bool{}
+	for _, host := range d.disk.Policy.Hosts {
+		allowed[host] = true
+	}
 	for _, n := range d.store.Nodes() {
 		if n.Registered {
 			registered[n.Host] = true
+			if n.Address != "" && (len(allowed) == 0 || allowed[n.Host]) {
+				scope[n.Host] = n.Address
+			}
 		}
 	}
 	var next *time.Time
@@ -146,7 +154,7 @@ func (d *daybreakService) snapshot(history bool) map[string]any {
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Host < rows[j].Host })
-	out := map[string]any{"policy": d.disk.Policy, "running": d.running, "host": d.host, "completed": d.completed, "total": d.total, "results": rows, "next_scan": next, "persistence_error": d.persistenceError, "read_only": true}
+	out := map[string]any{"policy": d.disk.Policy, "running": d.running, "host": d.host, "completed": d.completed, "total": d.total, "results": rows, "scope": scope, "next_scan": next, "persistence_error": d.persistenceError, "read_only": true}
 	if history {
 		items := append([]securityResult{}, d.disk.History...)
 		for i := range items {

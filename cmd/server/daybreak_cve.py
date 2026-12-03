@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shlex
 import subprocess
 import tempfile
 
@@ -28,10 +29,12 @@ def normalize_cves(report, version, now=None):
         compatible = re.sub(r'(\.\d{6})\d+(?=Z|[+-]\d\d:\d\d$)', r'\1', updated)
         stamp = datetime.datetime.fromisoformat(compatible.replace('Z', '+00:00'))
         age = (now - stamp).total_seconds()
-        if age < -300 or age > 72 * 3600:
-            raise ValueError('stale')
     except (ValueError, TypeError):
-        return cve_unavailable('stale', '취약점 DB 시각이 없거나 72시간을 초과했습니다. DB 갱신 후 재검사하세요.')
+        return cve_unavailable('stale', 'DB 기준 시각 확인 불가 · 캐시 메타데이터를 확인하세요.')
+    if age < -300 or age > 72 * 3600:
+        reason = ('DB 시각이 미래입니다. 노드 시계를 확인하세요.' if age < 0
+                  else 'DB 기준 시각이 72시간을 초과했습니다. DB를 갱신하고 재검사하세요.')
+        return dict(cve_unavailable('stale', reason), db_updated_at=updated)
     if report.get('SchemaVersion') != 2:
         raise ValueError('unsupported report schema')
     operating = (report.get('Metadata') or {}).get('OS') or {}
@@ -65,7 +68,7 @@ def normalize_cves(report, version, now=None):
                 raise ValueError('conflicting vulnerability records')
             rows[key] = row
     if not operating.get('Family') or not packages:
-        return cve_unavailable('unsupported', '지원 OS 또는 설치 패키지 목록을 확인할 수 없습니다. 미검사를 정상으로 간주하지 않습니다.')
+        return dict(cve_unavailable('unsupported', '지원 OS 또는 설치 패키지 목록을 확인할 수 없습니다.'), db_updated_at=updated)
     ordered = sorted(rows.values(), key=lambda v: (SEVERITIES.index(v['severity']), v['cve'], v['package'], v['installed_version']))
     counts = {s: sum(v['severity'] == s for v in ordered) for s in SEVERITIES}
     state = 'unsupported' if operating.get('EOSL') else 'complete'
@@ -74,6 +77,43 @@ def normalize_cves(report, version, now=None):
                 os_family=str(operating['Family'])[:80], os_version=str(operating.get('Name', ''))[:80],
                 package_count=len(packages), total=len(ordered), by_severity=counts,
                 truncated=len(ordered) > MAX_ROWS, vulnerabilities=ordered[:MAX_ROWS])
+
+
+def db_update_status():
+    """유닛에서 확인한 저장소와 실행 결과만 보고한다."""
+    props = ('LoadState', 'Environment', 'EnvironmentFiles', 'PassEnvironment', 'UnsetEnvironment',
+             'NeedDaemonReload', 'ActiveState', 'Result', 'ExecMainExitTimestamp')
+    try:
+        proc = subprocess.run(['/usr/bin/systemctl', 'show', '--property=' + ','.join(props),
+                               'kiki-daybreak-cve-db.service'], capture_output=True, check=True,
+                              timeout=4, env={'LC_ALL': 'C', 'TZ': 'UTC', 'PATH': '/usr/bin:/bin'})
+        values = dict(line.split('=', 1) for line in proc.stdout.decode().splitlines() if '=' in line)
+        if values.get('LoadState') != 'loaded':
+            return {'state': 'unknown'}
+        repository = 'default'
+        if 'TRIVY_DB_REPOSITORY' not in shlex.split(values.get('UnsetEnvironment', '')):
+            refs = [v.partition('=')[2] for v in shlex.split(values.get('Environment', ''))
+                    if v.startswith('TRIVY_DB_REPOSITORY=')]
+            if values.get('EnvironmentFiles') or 'TRIVY_DB_REPOSITORY' in values.get('PassEnvironment', '').split():
+                repository = 'unknown'
+            elif refs:
+                ref = refs[-1]
+                repository = ref if len(ref) <= 512 and re.fullmatch(
+                    r'[a-z0-9.-]+(?::[0-9]+)?/[a-z0-9._/-]+(?::[A-Za-z0-9_.-]+)?', ref) else 'unknown'
+        ended = values.get('ExecMainExitTimestamp', '')
+        if ended in ('n/a', '0'):
+            ended = ''
+        state = 'unknown'
+        if values.get('ActiveState') == 'activating':
+            state = 'running'
+        elif values.get('ActiveState') == 'failed' or values.get('Result') not in ('success', '', None):
+            state = 'failed'
+        elif ended and values.get('Result') == 'success':
+            state = 'success'
+        return dict(repository=repository, state=state, finished_at=ended,
+                    reload_pending=values.get('NeedDaemonReload') == 'yes')
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {'state': 'unknown'}
 
 
 def collect_cves(scanner_path=None, cache_dir='/var/cache/kiki-daybreak/trivy'):
@@ -87,6 +127,8 @@ def collect_cves(scanner_path=None, cache_dir='/var/cache/kiki-daybreak/trivy'):
     if not PurePosixPath(cache_dir).is_absolute():
         return cve_unavailable('error', '검사 캐시는 절대 경로가 필요합니다.')
     prefix = ([] if os.geteuid() == 0 else ['/usr/bin/sudo', '-n']) + [scanner, '--cache-dir', cache_dir]
+    db_updated_at = ''
+    phase = 'DB 메타데이터 조회'
     try:
         meta = subprocess.run(prefix + ['version', '--format', 'json'], env=env, cwd='/', capture_output=True, timeout=10, check=True)
         if len(meta.stdout) > 65536:
@@ -96,6 +138,8 @@ def collect_cves(scanner_path=None, cache_dir='/var/cache/kiki-daybreak/trivy'):
         check = normalize_cves({'SchemaVersion': 2}, version)
         if check['state'] == 'stale':
             return check
+        db_updated_at = check.get('db_updated_at', '')
+        phase = '설치 패키지 검사'
         with tempfile.TemporaryDirectory(prefix='kiki-daybreak-cve-') as tmp:
             output = Path(tmp) / 'report.json'
             output.touch(mode=0o600)
@@ -110,6 +154,16 @@ def collect_cves(scanner_path=None, cache_dir='/var/cache/kiki-daybreak/trivy'):
                 raise ValueError('report size')
             return normalize_cves(json.loads(output.read_text(encoding='utf-8')), version)
     except subprocess.TimeoutExpired:
-        return cve_unavailable('error', 'CVE 검사 시간이 초과되었습니다. 이전 결과를 현재 정상으로 표시하지 않습니다.')
+        reason = phase + ' 시간이 초과되었습니다.'
     except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.CalledProcessError):
-        return cve_unavailable('error', 'CVE 검사 실패: 실행 권한·DB·지원 버전·패키지 DB를 확인하세요.')
+        reason = phase + ' 실패 · 실행 권한과 캐시를 확인하세요.'
+    if not db_updated_at:
+        # Trivy 자체가 응답하지 않아도 현재 권한으로 읽을 수 있는 DB 기준 시각은 보존한다.
+        try:
+            with (Path(cache_dir) / 'db' / 'metadata.json').open('rb') as stream:
+                metadata = json.loads(stream.read(65536))
+            check = normalize_cves({'SchemaVersion': 2}, {'VulnerabilityDB': metadata})
+            db_updated_at = check.get('db_updated_at', '')
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    return dict(cve_unavailable('error', reason), db_updated_at=db_updated_at)
