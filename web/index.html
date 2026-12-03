@@ -34,7 +34,7 @@
 
 <link rel="stylesheet" href="/ssh-console.css?v=ssh-20261004b">
 
-<link rel="stylesheet" href="/terminal-lab.css?v=archive-discussion-20261201">
+<link rel="stylesheet" href="/terminal-lab.css?v=crew-live-20261203">
 
 <script defer src="/terminal-lab.js?v=museum-production-20261116"></script>
 
@@ -129,7 +129,7 @@
 
 <div class="workspace">
 
-<header><div><span class="eyebrow">INCIDENT INTELLIGENCE</span><h1 id="page-title">노드 목록</h1><p id="page-subtitle">수집된 journal과 미해결 Incident를 확인합니다.</p><div id="header-discussion" class="header-discussion" role="list" aria-label="대화 참여 에이전트" hidden></div></div><div class="header-actions"><button id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="app-navigation">메뉴</button><button id="conversation-toggle" type="button" class="secondary" aria-expanded="true" aria-controls="conversation-panel">협업 접기</button></div></header>
+<header><div><span class="eyebrow">INCIDENT INTELLIGENCE</span><h1 id="page-title">노드 목록</h1><p id="page-subtitle">수집된 journal과 미해결 Incident를 확인합니다.</p><div id="header-discussion" class="header-discussion" role="list" aria-label="대화 참여 에이전트" hidden></div><small id="discussion-freshness" class="discussion-freshness" role="status" hidden></small></div><div class="header-actions"><button id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="app-navigation">메뉴</button><button id="conversation-toggle" type="button" class="secondary" aria-expanded="true" aria-controls="conversation-panel">협업 접기</button></div></header>
 
 <main>
 
@@ -520,7 +520,7 @@
 
 <aside id="live-demo-toolbar" class="live-demo-toolbar" aria-label="실제 화면 시연 제어" hidden><div><strong id="live-demo-screen"></strong><p id="live-demo-state" role="status"></p><small id="live-demo-notice"></small></div><div class="form-actions"><button id="live-demo-pause" type="button">일시정지</button><button id="live-demo-next" type="button">다음 화면</button><button id="live-demo-incident" type="button">시연 장애 보기</button><button id="live-demo-fullscreen" type="button">전체 화면</button><button id="live-demo-controls" type="button">시연 설정</button><button id="live-demo-end" class="secondary" type="button">화면 보기 종료</button></div></aside>
 
-<script src="/operational-state.js?v=museum-recovery-20261130"></script><script src="/node-work.js?v=work-20261004"></script><script src="/watch-panel.js?v=museum-recovery-20261130"></script><script src="/loading.js?v=museum-production-20261116"></script><script src="/partial-refresh.js?v=partial-20261003b"></script><script src="/users.js?v=universal-accounts-final-20261111"></script><script src="/knowledge.js?v=rag-20261101"></script><script src="/list-filters.js?v=operations-final-20261026"></script><script src="/agents.js?v=archive-discussion-20261201"></script><script src="/workflow.js?v=operations-final-20261026"></script><script src="/ux.js?v=history-20261026"></script><link rel="stylesheet" href="/conversation-chat.css?v=qa-20261115"><script src="/conversation-chat.js?v=qa-20261115"></script><script>
+<script src="/operational-state.js?v=museum-recovery-20261130"></script><script src="/node-work.js?v=work-20261004"></script><script src="/watch-panel.js?v=museum-recovery-20261130"></script><script src="/loading.js?v=museum-production-20261116"></script><script src="/partial-refresh.js?v=partial-20261003b"></script><script src="/users.js?v=universal-accounts-final-20261111"></script><script src="/knowledge.js?v=crew-live-20261203"></script><script src="/list-filters.js?v=operations-final-20261026"></script><script src="/agents.js?v=crew-live-20261203"></script><script src="/workflow.js?v=operations-final-20261026"></script><script src="/ux.js?v=history-20261026"></script><link rel="stylesheet" href="/conversation-chat.css?v=qa-20261115"><script src="/conversation-chat.js?v=crew-live-20261203"></script><script>
 
 const $=id=>document.getElementById(id);const message=(s,err=false)=>{$('message').textContent=s;$('message').className=err?'error':''};
 
@@ -857,6 +857,26 @@ $('token').addEventListener('input',loadDemoNodes);loadDemoNodes();
 
 const conversationRoles={daybreak:['Daybreak','🌅'],observer:['검사','🔎'],proposer:['조치','⚙'],auditor:['감사','✓'],executor:['실행','▶'],autopilot:['오토파일럿','🤖']};
 
+function conversationAvatar(role){
+
+  const key=role==='assistant'?'auditor':role;
+  const cast=['observer','proposer','auditor','executor','autopilot','daybreak','chaos','user'];
+  const kind=cast.includes(key)?key:'custom';
+  const avatar=document.createElement('span');
+  avatar.className='agent-avatar crew-character '+kind;avatar.setAttribute('aria-hidden','true');
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 80 80');svg.setAttribute('focusable','false');
+  const layers=kind==='custom'||kind==='user'?['']:['back','gesture','front'];
+  for(const layer of layers){
+   const use=document.createElementNS(ns,'use');
+   use.setAttribute('href','/agent-characters.svg?v=crew-2#'+kind+(layer?'-'+layer:''));
+      if(layer==='gesture')use.classList.add('crew-gesture');
+   svg.append(use)
+  }
+  avatar.append(svg);return avatar
+
+}
+
 function agentAvatar(role){
 
   let kind=role==='assistant'?'auditor':Object.hasOwn(conversationRoles,role)?role:'user';
@@ -877,7 +897,7 @@ let conversationLoaded=false,conversationTurnTimer,conversationFetching=false,co
 
 function showConversationTurn(role){if(role==='assistant')role='auditor';for(let speaker of $('conversation-speakers').children)speaker.classList.toggle('active',speaker.dataset.role===role);clearTimeout(conversationTurnTimer);conversationTurnTimer=setTimeout(()=>{for(let speaker of $('conversation-speakers').children)speaker.classList.remove('active')},3000)}
 
-for(let [role,[name]] of Object.entries(conversationRoles)){let speaker=document.createElement('span');speaker.className='conversation-speaker';speaker.dataset.role=role;speaker.append(agentAvatar(role));let label=document.createElement('span');label.textContent=name;speaker.append(label);$('conversation-speakers').append(speaker)}
+for(let [role,[name]] of Object.entries(conversationRoles)){let speaker=document.createElement('span');speaker.className='conversation-speaker';speaker.dataset.role=role;speaker.append(conversationAvatar(role));let label=document.createElement('span');label.textContent=name;speaker.append(label);$('conversation-speakers').append(speaker)}
 
 function loadConversation(force=false){return conversationChatLoad(force)}
 
@@ -959,4 +979,4 @@ $('observability-execute').onclick=async()=>{if(!observabilityPlan)return;let bu
 
 if(isAuthenticated())loadObservabilityNodes();
 
-</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/tasks.js?v=flow-fix-20261004-consistency-20261003"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=daybreak-inventory-20261202"></script><script src="/autopilot-dashboard.js?v=museum-recovery-20261130"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=qa-20261115"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=security-coverage-1"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=codegen-project-20261116"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=daybreak-inventory-20261202"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>
+</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/tasks.js?v=flow-fix-20261004-consistency-20261003"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=daybreak-inventory-20261202"></script><script src="/autopilot-dashboard.js?v=museum-recovery-20261130"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-live-20261203"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=security-coverage-1"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=codegen-project-20261116"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=daybreak-inventory-20261202"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>

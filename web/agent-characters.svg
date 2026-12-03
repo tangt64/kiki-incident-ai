@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <defs>
+    <g id="eyes" fill="#252b42">
+      <ellipse cx="30" cy="40" rx="2.3" ry="3.2" />
+      <ellipse cx="50" cy="40" rx="2.3" ry="3.2" />
+    </g>
+    <g id="cheeks" fill="#fa9684" opacity=".7">
+      <ellipse cx="23" cy="46" rx="4" ry="2" />
+      <ellipse cx="57" cy="46" rx="4" ry="2" />
+    </g>
+    <path id="smile" d="M35 47q5 6 10 0" fill="none" stroke="#343449" stroke-width="2.4" stroke-linecap="round" />
+    <g id="feet" fill="#384660">
+      <ellipse cx="29" cy="72" rx="7" ry="3.3" />
+      <ellipse cx="51" cy="72" rx="7" ry="3.3" />
+    </g>
+    <g id="observer-back">
+      <use href="#feet" />
+      <path d="M19 64q0-19 20-21 21 0 23 23 0 7-21 7t-22-9" fill="#348d92" stroke="#225263" stroke-width="2" />
+      <g fill="#c78e62" stroke="#533e37" stroke-width="2.4">
+        <circle cx="18" cy="24" r="8" />
+        <circle cx="59" cy="24" r="8" />
+        <path d="M13 38q0-22 27-22 25 0 26 22 2 21-25 22-27 0-28-22Z" />
+      </g>
+      <ellipse cx="39" cy="45" rx="16" ry="10" fill="#ffe6bf" />
+      <use href="#eyes" />
+      <path d="M35 42q4-3 8 0-3 7-8 0" fill="#51372f" />
+      <path d="m43 59-5 7-8-9" fill="#99ebe0" />
+    </g>
+    <g id="observer-gesture">
+      <path d="m58 48 10 14" stroke="#244454" stroke-width="6" stroke-linecap="round" />
+      <circle cx="54" cy="40" r="10" fill="#b7f4fc" fill-opacity=".6" stroke="#174f60" stroke-width="3" />
+      <path d="m48 37 4-3" stroke="white" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+    <g id="observer-front" />
+    <g id="proposer-back">
+      <use href="#feet" />
+      <rect x="19" y="47" width="42" height="25" rx="11" fill="#4383be" stroke="#343e59" stroke-width="2" />
+      <g fill="#dc965d" stroke="#674433" stroke-width="2.4">
+        <circle cx="19" cy="24" r="7" />
+        <circle cx="61" cy="24" r="7" />
+        <rect x="13" y="19" width="54" height="38" rx="17" />
+      </g>
+      <path d="M16 29q6-19 25-17 12 1 18 11l-29 5-10 5Z" fill="#529fdd" stroke="#29486f" stroke-width="2" />
+      <path d="m32 27 22-7 12 3q-9 6-34 4" fill="#285589" />
+      <use href="#eyes" />
+      <ellipse cx="40" cy="46" rx="13" ry="8" fill="#ffe0a5" />
+      <rect x="37" y="48" width="6" height="7" rx="1.5" fill="#fffaf1" />
+      <ellipse cx="40" cy="43" rx="4.5" ry="2.8" fill="#513b37" />
+      <path d="m22 54 7 10h16l6-10" fill="none" stroke="#a3d6ef" stroke-width="3" />
+    </g>
+    <g id="proposer-gesture">
+      <path d="m48 66 10-14q-3-8 6-10l-2 6 4 2 5-4q2 10-8 11L53 69Z" fill="#d8ebf3" stroke="#3e566e" stroke-width="2" />
+    </g>
+    <g id="proposer-front" />
+    <g id="auditor-back">
+      <use href="#feet" />
+      <path d="m14 17 13 7q13-6 26 0l13-7-2 18q8 36-23 37-29 0-26-31Z" fill="#b892ce" stroke="#493959" stroke-width="2.6" />
+      <path d="M19 41q0-15 12-14l9 6 9-6q15-1 13 15-2 15-22 18-20-4-21-19" fill="#fff1d6" />
+      <g fill="none" stroke="#443858" stroke-width="2.7">
+        <circle cx="29" cy="40" r="10" />
+        <circle cx="51" cy="40" r="10" />
+        <path d="M38 39q2-2 4 0" />
+      </g>
+      <use href="#eyes" />
+      <path d="m36 46 8 0-4 6Z" fill="#e99638" />
+    </g>
+    <g id="auditor-gesture">
+      <path d="m22 59 16 4 16-6-2 11-14 4-15-4Z" fill="#f7d884" stroke="#725b50" stroke-width="1.8" />
+      <path d="m38 63 0 8" stroke="#94765c" stroke-width="2" />
+    </g>
+    <g id="auditor-front" />
+    <g id="executor-back">
+      <use href="#feet" />
+      <rect x="19" y="48" width="42" height="24" rx="10" fill="#e69949" stroke="#634b45" stroke-width="2" />
+    </g>
+    <g id="executor-gesture">
+      <g fill="#fff2dd" stroke="#5b5051" stroke-width="2.4">
+        <rect x="23" y="3" width="12" height="31" rx="6" transform="rotate(-12 28 24)" />
+        <rect x="44" y="4" width="12" height="29" rx="6" transform="rotate(13 50 24)" />
+      </g>
+    </g>
+    <g id="executor-front">
+      <g fill="#fff2dd" stroke="#5b5051" stroke-width="2.4">
+        <rect x="14" y="24" width="52" height="33" rx="15" />
+      </g>
+      <path d="M17 30q4-16 23-16 20 0 23 16l4 3H13Z" fill="#ffca60" stroke="#795737" stroke-width="2" />
+      <path d="m38 18 0 9" stroke="#fff3b0" stroke-width="4" />
+      <use href="#eyes" />
+      <use href="#cheeks" />
+      <path d="m37 45 6 0-3 4Z" fill="#ac7775" />
+      <path d="m25 54 7 15m22-15-7 15" stroke="#ffdb6c" stroke-width="6" />
+    </g>
+    <g id="autopilot-back">
+      <use href="#feet" />
+      <path d="M17 66q2-20 23-20t23 20q-8 8-23 7-17 1-23-7" fill="#547db6" stroke="#384967" stroke-width="2" />
+      <g fill="#d7a372" stroke="#684b3c" stroke-width="2.4">
+        <circle cx="19" cy="19" r="8" />
+        <circle cx="61" cy="19" r="8" />
+        <rect x="13" y="18" width="54" height="40" rx="17" />
+      </g>
+      <path d="M13 27q25-12 54 0" fill="none" stroke="#75503e" stroke-width="6" />
+      <g fill="#9cdded" stroke="#39465a" stroke-width="2.4">
+        <rect x="19" y="17" width="19" height="13" rx="6" transform="rotate(-8 29 24)" />
+        <rect x="42" y="17" width="19" height="13" rx="6" transform="rotate(8 52 24)" />
+      </g>
+      <ellipse cx="40" cy="46" rx="12" ry="8" fill="#ffe3b6" />
+      <use href="#eyes" />
+      <path d="M36 43h8q-3 7-8 0" fill="#564239" />
+    </g>
+    <g id="autopilot-gesture">
+      <path d="m21 55 18 4 19-5-4 8-13 2-12 7-2-8Z" fill="#f78761" stroke="#965040" stroke-width="1.8" />
+    </g>
+    <g id="autopilot-front" />
+    <g id="daybreak-back" />
+    <g id="daybreak-gesture">
+      <g stroke="#de9a33" stroke-width="3.5" stroke-linecap="round">
+        <path d="M40 5v5m-18-1 3 5m32-5-3 5M10 18l5 4m54-4-5 4" />
+      </g>
+    </g>
+    <g id="daybreak-front">
+      <use href="#feet" />
+      <path d="M15 43q0-21 20-23-5-5-2-10 9 1 11 9l7-5 1 8q15 5 14 25-1 23-26 23-24 0-25-18L7 42Z" fill="#ffd46b" stroke="#83613b" stroke-width="2.6" />
+      <use href="#eyes" />
+      <use href="#cheeks" />
+      <path d="m34 45 6-4 7 4-7 5Z" fill="#f18c42" />
+      <path d="m19 56 19 5 24-7-6 11-17 4-15-5Z" fill="#e88164" />
+      <path d="m32 64-3 8 9-3 3-5" fill="#c75e50" />
+    </g>
+    <g id="chaos-back">
+      <use href="#feet" />
+      <path d="m14 15 18 9q8-4 17 0l17-9-1 26q8 28-23 31Q9 72 14 46Z" fill="#a792d7" stroke="#463955" stroke-width="2.6" />
+      <path d="m18 21 10 6-9 5m43-11-10 6 9 5" fill="#edb6d4" />
+      <path d="m25 36 10 3m11 0 9-5" fill="none" stroke="#453455" stroke-width="3" stroke-linecap="round" />
+      <use href="#eyes" />
+      <use href="#smile" />
+    </g>
+    <g id="chaos-gesture">
+      <path d="m43 55-8 9h6l-2 6 11-12h-7Z" fill="#ffe48a" />
+    </g>
+    <g id="chaos-front" />
+  </defs>
+  <symbol id="observer" viewBox="0 0 80 80">
+    <use href="#observer-back" />
+    <use href="#observer-gesture" />
+    <use href="#observer-front" />
+  </symbol>
+  <symbol id="proposer" viewBox="0 0 80 80">
+    <use href="#proposer-back" />
+    <use href="#proposer-gesture" />
+    <use href="#proposer-front" />
+  </symbol>
+  <symbol id="auditor" viewBox="0 0 80 80">
+    <use href="#auditor-back" />
+    <use href="#auditor-gesture" />
+    <use href="#auditor-front" />
+  </symbol>
+  <symbol id="executor" viewBox="0 0 80 80">
+    <use href="#executor-back" />
+    <use href="#executor-gesture" />
+    <use href="#executor-front" />
+  </symbol>
+  <symbol id="autopilot" viewBox="0 0 80 80">
+    <use href="#autopilot-back" />
+    <use href="#autopilot-gesture" />
+    <use href="#autopilot-front" />
+  </symbol>
+  <symbol id="daybreak" viewBox="0 0 80 80">
+    <use href="#daybreak-back" />
+    <use href="#daybreak-gesture" />
+    <use href="#daybreak-front" />
+  </symbol>
+  <symbol id="chaos" viewBox="0 0 80 80">
+    <use href="#chaos-back" />
+    <use href="#chaos-gesture" />
+    <use href="#chaos-front" />
+  </symbol>
+  <symbol id="custom" viewBox="0 0 80 80">
+    <use href="#feet" />
+    <path d="M40 20V11" stroke="#34566d" stroke-width="3" />
+    <circle cx="40" cy="9" r="4" fill="#f2a868" />
+    <rect x="15" y="21" width="50" height="47" rx="18" fill="#8dc5cd" stroke="#3b566a" stroke-width="2.5" />
+    <rect x="20" y="29" width="40" height="25" rx="10" fill="#eff9ee" />
+    <use href="#eyes" />
+    <use href="#smile" />
+    <circle cx="41" cy="61" r="3" fill="#ffe69f" />
+  </symbol>
+  <symbol id="user" viewBox="0 0 80 80">
+    <circle cx="40" cy="40" r="30" fill="#e5edfb" />
+    <circle cx="40" cy="32" r="10" fill="#6885af" />
+    <path d="M20 59q3-15 20-15t20 15q-18 14-40 0" fill="#6885af" />
+  </symbol>
+</svg>

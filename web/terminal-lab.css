@@ -199,3 +199,38 @@ fieldset {min-width:0;border-color:var(--border);border-radius:10px}
 /* 브랜드 심벌은 실제 서버 상태 표시와 분리한다. */
 .sidebar .brand-mark{background:transparent}
 .sidebar .brand-mark img{display:block;width:100%;height:100%;object-fit:contain}
+
+/* 역할 이름과 캐릭터를 함께 유지한다. */
+#conversation-panel #conversation-speakers{display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:5px;padding:8px;margin:10px 0 14px;border:1px solid #d8e5f4;border-radius:14px;background:linear-gradient(155deg,#f1f7ff,#faf9ff)}
+#conversation-speakers .conversation-speaker{min-width:0;width:auto;margin:0;padding:5px 1px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:9px;color:#263b58;font-size:11px;line-height:1.3;text-align:center;overflow-wrap:anywhere}
+#conversation-speakers .crew-character{width:46px;height:46px;flex-shrink:0}
+.crew-character{background:transparent!important;border:0!important;box-shadow:none!important}
+.crew-character svg{display:block;width:100%;height:100%}
+#conversation-panel .conversation-speaker[data-state=running]{background:#e0edff}
+.crew-character{--gesture-origin:50% 65%;--gesture-angle:-8deg;--gesture-y:-2px}
+.crew-character.observer{--gesture-origin:80% 78%;--gesture-angle:12deg}
+.crew-character.proposer{--gesture-origin:63% 82%;--gesture-angle:-18deg}
+.crew-character.executor{--gesture-origin:50% 34%;--gesture-angle:9deg;--gesture-y:-3px}
+.crew-character.daybreak{--gesture-origin:50% 48%;--gesture-angle:7deg;--gesture-y:-3px}
+.crew-character.autopilot{--gesture-origin:56% 73%;--gesture-angle:-12deg}
+.crew-character.chaos{--gesture-angle:15deg}
+@media(prefers-reduced-motion:no-preference){
+ :is(.discussion-indicator[data-speaking=true],.conversation-speaker[data-discussing=true]) .crew-character svg{
+  animation:crew-nod .7s ease-in-out 2;transform-origin:50% 82%}
+ :is(.discussion-indicator[data-speaking=true],.conversation-speaker[data-discussing=true]) .crew-gesture{
+  transform-box:view-box;transform-origin:var(--gesture-origin);animation:crew-gesture .7s ease-in-out 2}
+ @keyframes crew-nod{0%,100%{transform:none}38%{transform:translateY(-1px) rotate(-3deg)}72%{transform:rotate(1.5deg)}}
+ @keyframes crew-gesture{0%,100%{transform:none}45%{transform:translateY(var(--gesture-y)) rotate(var(--gesture-angle))}}
+}
+#header-discussion .discussion-indicator{display:inline-flex;width:auto;height:auto;min-height:32px;gap:5px;padding:2px 8px;max-width:100%;box-sizing:border-box}
+#header-discussion .crew-character{flex:none;width:32px;height:32px;margin:0}
+.discussion-role-name{overflow-wrap:anywhere;font-weight:600;font-size:12px}
+.discussion-freshness{color:#73500b;font-size:12px}
+#header-discussion .discussion-bubble i{animation-iteration-count:2}
+#conversation-speakers .crew-speaking-label{color:#174c85;font-weight:650;font-size:10px}
+#conversation-panel .crew-character,#conversation-speakers .crew-character{animation:none!important}
+#conversation-speakers .conversation-speaker.active{transform:none;box-shadow:none}
+#conversation-panel .conversation-role-icon .crew-character{width:33px;height:33px}
+#sidebar-autopilot-status[data-mode=paused] .sidebar-autopilot-indicator{border-radius:1px;background:linear-gradient(to right,#9b6816 0 35%,white 35% 65%,#9b6816 65% 100%)}
+#sidebar-autopilot-status[data-mode=recovering] .sidebar-autopilot-indicator{border-radius:1px;background:#175cd3;transform:rotate(45deg)}
+@media(prefers-reduced-motion:reduce){#conversation-speakers .conversation-speaker{transition:none}}

@@ -2,6 +2,23 @@ let agentDefinitions=[],lastExecutionMessages=new Set(),agentMetadataBusy=false,
 let agentActivities=[];
 const discussionIndicators=document.getElementById('header-discussion');
 let discussionRequest, discussionSignature='';
+let speakingRoles=new Set(),discussionLastChecked=null;
+const discussionFreshness=document.getElementById('discussion-freshness');
+function showDiscussionDelay(delayed){
+ discussionFreshness.hidden=!delayed;
+ const text=delayed?'발언 상태 확인 지연 · '+(discussionLastChecked?'마지막 확인 '+discussionLastChecked.toLocaleString('ko-KR'):'아직 확인된 기록 없음'):'';
+ if(discussionFreshness.textContent!==text)discussionFreshness.textContent=text;
+}
+function syncCrewSpeakers(){
+ for(const member of document.querySelectorAll('#conversation-speakers [data-role]')){
+  const speaking=speakingRoles.has(member.dataset.role);
+  member.dataset.discussing=String(speaking);
+  const badge=member.querySelector('.crew-speaking-label');
+  if(speaking&&!badge){
+   const label=document.createElement('small');label.className='crew-speaking-label';label.textContent='발언 중';member.append(label)
+  }else if(!speaking&&badge)badge.remove()
+ }
+}
 function renderDiscussionIndicators(rounds){
  const participants=new Map();
  for(const {participants:roles,speaker} of rounds){
@@ -11,25 +28,28 @@ function renderDiscussionIndicators(rounds){
  const signature=JSON.stringify(indicators);
  if(signature===discussionSignature)return;
  discussionSignature=signature;
+ speakingRoles=new Set(indicators.filter(item=>item.speaking).map(item=>item.role));syncCrewSpeakers();
  discussionIndicators.hidden=!indicators.length;
  discussionIndicators.replaceChildren();
  for(const {role,speaking,name} of indicators){
   const indicator=document.createElement('span');indicator.setAttribute('role','listitem');
   indicator.className='discussion-indicator';indicator.dataset.speaking=String(speaking);
-  indicator.title=name+(speaking?' · 분석 중':' · 대화 참여');
+  indicator.title=name+(speaking?' · 발언 중':' · 대화 참여');
   indicator.setAttribute('aria-label',indicator.title);
-  const avatar=agentAvatar(role);
+  const avatar=conversationAvatar(role);
   avatar.setAttribute('aria-hidden','true');
   const bubble=document.createElement('span');bubble.className='discussion-bubble';
   bubble.setAttribute('aria-hidden','true');
   bubble.append(document.createElement('i'),document.createElement('i'),document.createElement('i'));
-  indicator.append(avatar,bubble);discussionIndicators.append(indicator);
+  const label=document.createElement('span');label.className='discussion-role-name';label.textContent=name;
+  indicator.append(avatar,label,bubble);discussionIndicators.append(indicator);
  }
 }
 async function loadDiscussionIndicators(){
  if(document.hidden||!isAuthenticated()){
   discussionRequest?.abort();
-  renderDiscussionIndicators([]);
+  if(!isAuthenticated())discussionLastChecked=null;
+  showDiscussionDelay(false);renderDiscussionIndicators([]);
   return;
  }
  if(discussionRequest)return;
@@ -38,9 +58,13 @@ async function loadDiscussionIndicators(){
  const timer=setTimeout(()=>request.abort(),5000);
  try{
   const response=await fetch('/api/agents/discussion-status',{headers:authHeaders(),signal:request.signal,cache:'no-store'});
-  const rounds=response.ok?await response.json():[];
-  renderDiscussionIndicators(isAuthenticated()&&!document.hidden?rounds:[]);
- }catch{renderDiscussionIndicators([])}
+  if(!response.ok)throw Error('discussion status unavailable');
+  const rounds=await response.json();
+  if(!isAuthenticated()||document.hidden){renderDiscussionIndicators([]);return}
+  renderDiscussionIndicators(rounds);discussionLastChecked=new Date();showDiscussionDelay(false);
+ }catch{
+  renderDiscussionIndicators([]);showDiscussionDelay(isAuthenticated()&&!document.hidden)
+ }
  finally{clearTimeout(timer);discussionRequest=null}
 }
 function renderAgentActivities(activities){
@@ -65,9 +89,10 @@ function renderAgentActivities(activities){
 }
 function renderAgentRoster(){if(!changedRender('agent-roster',[agentDefinitions,[...customAgentLatest]]))return;renderVersions.delete('agent-activities');const speakers=$('conversation-speakers');speakers.replaceChildren();const customFlow=$('flow-custom-agents');customFlow.replaceChildren();for(const spec of agentDefinitions.filter(item=>item.enabled)){
  conversationRoles[spec.id]=[spec.name.replace(/ 에이전트$/,''),spec.id==='chaos'?'😈':spec.id==='executor'?'▶':spec.builtin?(conversationRoles[spec.id]?.[1]||'●'):'✦'];
- const speaker=document.createElement('span');speaker.className='conversation-speaker';speaker.dataset.role=spec.id;speaker.append(agentAvatar(spec.id));const name=document.createElement('span');name.textContent=conversationRoles[spec.id][0];speaker.append(name);speakers.append(speaker);
+ const speaker=document.createElement('span');speaker.className='conversation-speaker';speaker.dataset.role=spec.id;speaker.append(conversationAvatar(spec.id));const name=document.createElement('span');name.textContent=conversationRoles[spec.id][0];speaker.append(name);speakers.append(speaker);
  if(!spec.builtin||spec.id==='chaos'||spec.id==='daybreak'){const card=document.createElement('div');card.className='flow-card role';card.append(agentAvatar(spec.id));const title=document.createElement('strong');title.textContent=spec.name;const detail=document.createElement('small');const recent=customAgentLatest.get(spec.id);detail.textContent=recent?`LLM 의견 · ${new Date(recent.at).toLocaleTimeString('ko-KR')}`:spec.id==='daybreak'?'읽기 전용 보안 검사 · 설정에서 활성화':spec.id==='chaos'?'시험 장애 생성 · 사용자 시작 필요':'추가 LLM 토론 · 의견 대기';card.id=spec.id==='chaos'?'flow-chaos':spec.id==='daybreak'?'flow-daybreak':'flow-custom-'+spec.id;card.append(title,detail);card.dataset.customAgent=spec.id;customFlow.append(card)}
  }
+ syncCrewSpeakers();
 }
 function renderExecutionFlow(runs){if(!changedRender("execution-flow",runs))return;const running=runs.filter(run=>run.state==='running'||run.state==='queued');const latest=running.at(-1)||runs.at(-1);const box=$('active-executions');box.replaceChildren();if(!latest)return;
  $('flow-executor-detail').textContent=`${latest.engine} · ${latest.mode==='inspect'?'읽기 전용 검사':latest.mode==='check'?'사전 점검':'실행'} · ${{queued:'노드 실행 대기',running:'진행 중',completed:'명령 완료',failed:'실패',interrupted:'중단 · 결과 확인 필요'}[latest.state]||latest.state}`;
