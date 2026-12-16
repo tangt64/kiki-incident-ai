@@ -8,19 +8,73 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
 	"kiki-incident-ai/internal/agent"
 )
 
+// Agent inference attempts since process start. Health probes, user chat,
+// RAG embeddings and retries inside the model server are not model attempts here.
+type agentInferenceAttempts struct {
+	Node       uint64 `json:"node"`
+	Discussion uint64 `json:"discussion"`
+	Universal  uint64 `json:"universal"`
+}
+
+func (s *llmSettings) countAttempt(kind string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch kind {
+	case "node":
+		s.attempts.Node++
+	case "discussion":
+		s.attempts.Discussion++
+	case "universal":
+		s.attempts.Universal++
+	}
+}
+
+type gpuSample struct {
+	Percent int       `json:"percent"`
+	Used    int       `json:"used_mib"`
+	Total   int       `json:"total_mib"`
+	Watts   float64   `json:"watts"`
+	At      time.Time `json:"at"`
+}
+
+func readGPU(ctx context.Context) *gpuSample {
+	if os.Getenv("INCIDENT_GPU_MONITOR") != "1" {
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:18186/gpu", nil)
+	if err != nil {
+		return nil
+	}
+	c := http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	r, err := c.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer r.Body.Close()
+	var v gpuSample
+	if r.StatusCode != 200 || json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&v) != nil || v.Total <= 0 || v.Used < 0 || v.Used > v.Total || v.Percent < 0 || v.Percent > 100 || v.Watts < 0 {
+		return nil
+	}
+	v.At = time.Now().UTC()
+	return &v
+}
+
 type localModelHealth struct {
-	Connection  string     `json:"connection"`
-	Inference   string     `json:"inference"`
-	Queue       string     `json:"queue"`
-	Model       string     `json:"model,omitempty"`
-	CheckedAt   *time.Time `json:"checked_at,omitempty"`
-	LastSuccess *time.Time `json:"last_success,omitempty"`
+	GPU         *gpuSample             `json:"gpu,omitempty"`
+	Attempts    agentInferenceAttempts `json:"agent_attempts"`
+	Connection  string                 `json:"connection"`
+	Inference   string                 `json:"inference"`
+	Queue       string                 `json:"queue"`
+	Model       string                 `json:"model,omitempty"`
+	CheckedAt   *time.Time             `json:"checked_at,omitempty"`
+	LastSuccess *time.Time             `json:"last_success,omitempty"`
 }
 
 type agentModelStatus struct {
@@ -37,11 +91,12 @@ func (s *llmSettings) probe(ctx context.Context) {
 	if validLLMConfig(config) == nil {
 		state = probeModelEndpoint(ctx, config.URL, s.key())
 	}
+	gpu := readGPU(ctx)
 	now := time.Now().UTC()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.value == config {
-		s.health = localModelHealth{Connection: state, CheckedAt: &now, Model: config.Model}
+		s.health = localModelHealth{GPU: gpu, Connection: state, CheckedAt: &now, Model: config.Model}
 	}
 }
 
@@ -126,6 +181,7 @@ func (s *llmSettings) modelHealth(status agent.Status) localModelHealth {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	result := s.health
+	result.Attempts = s.attempts
 	result.Model = s.value.Model
 	if s.value.URL == "" {
 		result.Connection = "disabled"

@@ -45,6 +45,7 @@
   cleanupStatus.textContent='보관 파일 정리 중…';
   try{
    const result=await call('/api/history/archives/cleanup','POST',{revision:plan.revision,confirm:true});
+   if(policy.open)loadPolicy();
    const text=`보관 파일 ${result.removed}개 삭제 · ${mib(result.reclaimed_bytes)} 확보.`;
    if(result.incomplete)cleanupStatus.textContent=text+' 정리를 중단했습니다. 남은 대상을 다시 확인하세요.';
    else{dialog.close();message('정리 완료 · '+text)}
@@ -94,6 +95,14 @@
  let generation=0;
  async function loadSession(){const current=++generation;try{const actor=await call('/api/session');if(current!==generation)return;canClean=actor.role==='admin';session.textContent=`${actor.label} · ${{admin:'관리자',operator:'운영자',viewer:'조회자'}[actor.role]}${actor.expires_at?' · 만료 '+new Date(actor.expires_at).toLocaleDateString('ko-KR'):''}`;}catch(error){if(current===generation){canClean=false;session.textContent='인증 정보 확인 필요'}}finally{if(current===generation)cleanup.hidden=!canClean}}
  async function loadPolicy(){try{const info=await call('/api/history/policy');body.replaceChildren();const text=document.createElement('p');text.textContent=`원본 로그: ${info.events.days}일 / 최대 ${info.events.max_events.toLocaleString()}건. 초과분은 압축 보관하며 보관 파일 사용량은 ${(info.archive_bytes/1048576).toFixed(1)} / ${(info.events.archive_limit_bytes/1048576).toFixed(1)} MiB입니다. ${info.incidents} 점검 기록 ${info.inspection_limit}건, 모니터링 실행 기록 ${info.observability_run_limit}건 유지.`;body.append(text);for(const archive of info.archives){const button=document.createElement('button');button.type='button';button.textContent=archive.name+' 다운로드';button.onclick=async()=>{button.disabled=true;try{const response=await fetch('/api/history/archives/'+encodeURIComponent(archive.name),{headers:authHeaders()});if(!response.ok)throw new Error('관리자 토큰 또는 보관 파일을 확인하세요');const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download=archive.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(error){message(error.message,true)}finally{button.disabled=false}};body.append(button)}}catch(error){body.textContent='보관 정책 조회 실패: '+error.message}}
+ window.addEventListener('history-pruned',()=>{
+  if(policy.open)loadPolicy();
+  loadOperationsHealth();
+  if(location.hash==='#history')loadHistory();
+  if(typeof refreshInFlight!=='undefined')Promise.resolve(refreshInFlight).then(()=>window.refresh());
+  conversationChatReceipts.clear();
+  conversationChatScopeChanged();
+ });
  policy.addEventListener('toggle',()=>{if(policy.open)loadPolicy()});
  const refresh=()=>{loadSession();loadOperationsHealth();loadNodeContention()};
  setInterval(loadOperationsHealth,30000);window.addEventListener('hashchange',refresh);document.getElementById('token').addEventListener('input',refresh);refresh();

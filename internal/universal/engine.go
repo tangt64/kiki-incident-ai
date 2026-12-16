@@ -454,15 +454,17 @@ func (e *Engine) investigate(ctx context.Context, p Provider, r Resource) (recor
 		if evidence.Tool != "diagnostics" && step < 2 {
 			actions = append(actions, "inspect")
 		}
-		if evidence.State == "healthy" {
-			actions = append(actions, "satisfied")
-		}
 		if evidence.State == "failed" && e.allowed(r) {
 			for _, action := range p.Actions(r) {
 				if gate, ok := p.(EvidenceGate); !ok || gate.Permitted(r, evidence, action) {
 					actions = append(actions, action)
 				}
 			}
+		}
+		if evidence.State == "healthy" {
+			record.State = "observed_healthy"
+			record.Reason = "current observation healthy; no repair executed"
+			return
 		}
 		if e.Planner == nil {
 			record.Reason = "local model unavailable"
@@ -481,10 +483,6 @@ func (e *Engine) investigate(ctx context.Context, p Provider, r Resource) (recor
 		switch choice.Action {
 		case "hold":
 			record.Reason = "model requested further review"
-			return
-		case "satisfied":
-			record.State = "observed_healthy"
-			record.Reason = "current observation healthy; no repair executed"
 			return
 		case "inspect":
 			if step == 2 {

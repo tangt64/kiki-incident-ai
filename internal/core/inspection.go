@@ -21,6 +21,7 @@ type NodeInspection struct {
 	At                    time.Time          `json:"at"`
 	Status                string             `json:"status"`
 	Metrics               map[string]float64 `json:"metrics,omitempty"`
+	EvidenceCount         int                `json:"evidence_count,omitempty"`
 	Evidence              []Evidence         `json:"evidence,omitempty"`
 	Summary               string             `json:"summary"`
 	Analysis              string             `json:"analysis"`
@@ -29,6 +30,35 @@ type NodeInspection struct {
 	Model                 string             `json:"model,omitempty"`
 	Trigger               string             `json:"trigger"`
 	Uncertainty           string             `json:"uncertainty,omitempty"`
+}
+
+// AnalysisSignal separates changes in operational conditions from measurement
+// jitter. It is only a scheduling hint, never an authorization or evidence ID.
+func (v NodeInspection) AnalysisSignal() string {
+	signals := []string{v.Host, v.NodeID, v.Status, v.ServiceState}
+	if v.SystemdKnown {
+		signals = append(signals, "systemd-known")
+	}
+	if up, ok := v.Metrics["up"]; ok && up == 0 {
+		signals = append(signals, "down")
+	}
+	for _, key := range []string{"cpu_percent", "memory_percent", "disk_percent"} {
+		if v.Metrics[key] >= 90 {
+			signals = append(signals, key)
+		}
+	}
+	units := map[string]bool{}
+	for _, e := range v.Evidence {
+		if e.Source == "systemd" {
+			units[e.Message] = true
+		}
+	}
+	names := make([]string, 0, len(units))
+	for unit := range units {
+		names = append(names, unit)
+	}
+	sort.Strings(names)
+	return digestJSON(append(signals, names...))
 }
 
 func (s *Store) RecentNodeEvidence(host string, limit int) []Evidence {
@@ -103,6 +133,7 @@ func (s *Store) WatchSummaries() []NodeInspection {
 		if _, ok := latest[v.Host]; ok {
 			continue
 		}
+		v.EvidenceCount = len(v.Evidence)
 		v.Evidence = nil
 		short := func(text string) string {
 			r := []rune(text)

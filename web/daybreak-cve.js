@@ -8,6 +8,8 @@
   const records=s.results||[];
   const rows=s.scope?records.filter(r=>Object.hasOwn(s.scope,r.host)&&s.scope[r.host]===r.address):records;
   const total=s.scope?Object.keys(s.scope).length:rows.length;
+  if(!total)return (s.policy?.cve_enabled===false?'CVE 검사 꺼짐':'CVE 검사')+' · '+(s.scope?'정책 대상 없음':'검사 기록 없음');
+  if(!rows.length)return (s.policy?.cve_enabled===false?'CVE 검사 꺼짐':'CVE 검사')+' · 정책 대상 '+total+'대 · 검사 기록 없음';
   const complete=rows.filter(r=>!r.error&&r.cve_scan?.state==='complete');
   const limited=rows.filter(r=>!r.error&&r.cve_scan?.state==='unsupported'&&r.cve_scan.package_count>0);
   const risks=[...complete,...limited].reduce((sum,r)=>sum+(r.cve_scan.by_severity?.CRITICAL||0)+(r.cve_scan.by_severity?.HIGH||0),0);

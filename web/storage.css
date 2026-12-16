@@ -1,1 +1,27 @@
 .storage-card{margin-top:1rem;padding:1.2rem;border:1px solid #dce5f2;border-radius:12px;background:#fff}.storage-card progress{width:100%;height:12px;accent-color:#2563eb}.storage-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}.storage-actions button,.storage-card form button{padding:.55rem .85rem;font-size:.9rem}.storage-record{padding:.7rem 0;border-bottom:1px solid #e8edf5}.storage-record:last-child{border-bottom:0}.storage-card .form-grid{margin:1rem 0}.storage-card small{display:block;margin-top:.3rem}.storage-status{font-weight:600}.storage-card .automation-toggle input{width:auto;margin-right:.5rem}
+
+#history-prune {scroll-margin-top:16px;overflow-wrap:anywhere}
+#history-prune :is(.prune-options,.prune-select){display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:12px 0}
+#history-prune .prune-select {justify-content:space-between;align-items:center;background:#eff5ff;border-radius:8px;padding:6px 12px}
+#history-prune button {margin:0;min-height:40px}
+#history-prune label:has(input[type=checkbox]) {display:flex;align-items:center;gap:10px;cursor:pointer;min-height:38px;line-height:1.5;font-weight:500;margin:0}
+#history-prune input[type=checkbox] {flex:none;width:16px;height:16px;accent-color:#205ad9;margin:0}
+#history-prune .prune-options label {display:grid;gap:4px;margin:0;font-size:12px}
+#history-prune #history-prune-days {width:110px;height:40px;margin:0}
+#history-prune #prune-apply {margin-left:auto}
+#history-prune #prune-nodes label {padding:5px 8px}
+#history-prune #prune-nodes small {display:inline;margin:0 0 0 6px;color:#894008}
+#history-prune #prune-nodes {padding:0}
+#history-prune #prune-items p {margin:6px 0}
+#history-prune .prune-options {align-items:end}
+#prune-nodes,#prune-items {overflow-y:auto;max-height:36vh;padding:0 10px}
+#prune-nodes label+label {border-top:1px solid #e1e8f2}
+#prune-nodes label:has(:checked) {color:#1849a9;background:#f7faff}
+#prune-report {background:#f7faff;border:1px solid #dbe5f4;border-radius:10px;padding:12px}
+#prune-report .storage-actions {margin-bottom:0}
+#prune-status {font-size:13px;line-height:1.6}
+#history-prune #prune-apply:not(:disabled) {background:#b42318;border-color:#b42318;color:white}
+@media(max-width:560px){
+ #history-prune .storage-actions button {flex:1 1 100%}
+ #history-prune {padding:12px}
+}

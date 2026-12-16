@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"time"
 
@@ -42,7 +43,7 @@ func incidentAnalysisVersion(v core.Incident) string {
 	return discussionVersion(v.Status, v.LastSeen, len(v.RunbookRuns), v.AutopilotPolicyVersion, v.AutoApprovedFingerprint)
 }
 
-func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round string, inspections []core.NodeInspection, incident core.Incident, plan remediationPlan, auditErr error) bool {
+func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round string, inspections []core.NodeInspection, incident core.Incident, plan remediationPlan, auditErr error, interval time.Duration) bool {
 	if c.analysisQueue == nil || ctx.Err() != nil || c.respond == nil && (c.llm == nil || c.llm.get().URL == "") {
 		return false
 	}
@@ -83,19 +84,37 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 	if incident.Host != "" {
 		key = "discussion:" + incident.Host
 	}
-	job := core.AnalysisJob{Key: key, Kind: "discussion", Host: incident.Host, IncidentID: incident.ID, Observations: refs, InputVersion: contextHash, ConfigVersion: version, Model: model}
-	_, err := c.analysisQueue.Submit(analysis.Task{Job: job, Timeout: 100 * time.Second,
-		Current: func() bool {
-			current, _ := c.discussionSettings()
-			if current != version {
-				return false
-			}
-			if incident.ID != "" {
-				v, ok := c.store.Get(incident.ID)
-				return ok && incidentAnalysisVersion(v) == incidentVersion
-			}
-			return true
-		},
+	signals := make([]string, 0, len(inspections))
+	for _, v := range inspections {
+		signals = append(signals, v.AnalysisSignal())
+	}
+	sort.Strings(signals)
+	signal := discussionVersion(discussionPromptVersion, incident.ID, incident.Status, incident.Unit, plan.Kind, auditErr == nil, signals)
+	job := core.AnalysisJob{SignalVersion: signal, Key: key, Kind: "discussion", Host: incident.Host, IncidentID: incident.ID, Observations: refs, InputVersion: contextHash, ConfigVersion: version, Model: model}
+	currentInputs := func() bool {
+		current, _ := c.discussionSettings()
+		if current != version {
+			return false
+		}
+		if incident.ID != "" {
+			v, ok := c.store.Get(incident.ID)
+			return ok && incidentAnalysisVersion(v) == incidentVersion
+		}
+		return true
+	}
+	beforeRole := func(ctx context.Context) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !currentInputs() || !c.store.AnalysisInputsCurrent(job) {
+			return errors.New("discussion inputs changed")
+		}
+		if !useCustomResponder {
+			c.llm.countAttempt("discussion")
+		}
+		return nil
+	}
+	_, err := c.analysisQueue.Submit(analysis.Task{Job: job, MinInterval: interval, Timeout: 100 * time.Second, Current: currentInputs,
 		Run: func(ctx context.Context) (core.AnalysisResult, error) {
 			builtins := []string{"observer", "proposer", "auditor"}
 			roles := append([]string(nil), builtins...)
@@ -107,6 +126,9 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 			opinions := map[string]string{}
 			messages := []core.AgentMessage{}
 			for _, role := range builtins {
+				if err := beforeRole(ctx); err != nil {
+					return core.AnalysisResult{}, err
+				}
 				prior := ""
 				if role == "proposer" {
 					prior = "\n앞서 검사 에이전트가 말한 의견: " + opinions["observer"]
@@ -135,6 +157,9 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 				messages = append(messages, core.AgentMessage{RoundID: round, Role: role, Host: incident.Host, IncidentID: incident.ID, Text: answer, ContextHash: contextHash})
 			}
 			for _, spec := range custom {
+				if err := beforeRole(ctx); err != nil {
+					return core.AnalysisResult{}, err
+				}
 				prior := "\n검사 의견: " + opinions["observer"] + "\n조치 의견: " + opinions["proposer"] + "\n감사 의견: " + opinions["auditor"]
 				child, stop := context.WithTimeout(ctx, 30*time.Second)
 				speak(spec.ID)

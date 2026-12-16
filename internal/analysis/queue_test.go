@@ -185,3 +185,46 @@ func TestStartupInterruptsOldRequestsAndDoesNotReplayHandlers(t *testing.T) {
 		t.Fatal(q.Status())
 	}
 }
+
+func TestObsoleteQueuedObservationSkipsInference(t *testing.T) {
+	q, s := testQueue(t, 2)
+	started, release := make(chan struct{}), make(chan struct{})
+	if _, err := q.Submit(task("busy", "1", func(ctx context.Context) (core.AnalysisResult, error) {
+		close(started)
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return core.AnalysisResult{}, ctx.Err()
+	})); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("worker not started")
+	}
+	observation := core.NodeInspection{Host: "test", At: time.Now(), Status: "warning"}
+	old, err := s.SaveInspection(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := task("node:test", "1", func(context.Context) (core.AnalysisResult, error) {
+		t.Error("obsolete model request")
+		return core.AnalysisResult{}, nil
+	})
+	work.Job.Kind = "node"
+	work.Job.Host = old.Host
+	work.Job.ObservationID = old.ID
+	if _, err = q.Submit(work); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SaveInspection(observation); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	idle(t, q)
+	if job, _ := s.LatestAnalysis("node:test"); job.State != "stale" {
+		t.Fatal(job.State)
+	}
+}

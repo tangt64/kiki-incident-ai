@@ -17,10 +17,11 @@ var ErrClosed = errors.New("analysis queue is closed")
 
 type Options struct{ Capacity, Workers int }
 type Task struct {
-	Job     core.AnalysisJob
-	Timeout time.Duration
-	Run     func(context.Context) (core.AnalysisResult, error)
-	Current func() bool
+	Job         core.AnalysisJob
+	Timeout     time.Duration
+	MinInterval time.Duration
+	Run         func(context.Context) (core.AnalysisResult, error)
+	Current     func() bool
 }
 type Status struct {
 	Queued    int    `json:"queued"`
@@ -83,7 +84,15 @@ func (q *Queue) Submit(task Task) (core.AnalysisJob, error) {
 	if task.Run == nil {
 		return core.AnalysisJob{}, errors.New("analysis handler required")
 	}
-	if previous, ok := q.store.LatestAnalysis(task.Job.Key); ok && previous.InputVersion == task.Job.InputVersion {
+	previous, ok := q.store.LatestAnalysis(task.Job.Key)
+	// Scheduled work shares a per-key budget even when each poll has a new ID.
+	// Manual requests, config changes and different signals bypass the interval.
+	if ok && task.MinInterval > 0 && task.Job.SignalVersion != "" && previous.SignalVersion == task.Job.SignalVersion && previous.ConfigVersion == task.Job.ConfigVersion && previous.State != "interrupted" && previous.State != "cancelled" {
+		if previous.State == "queued" || previous.State == "running" || time.Since(previous.QueuedAt) < task.MinInterval {
+			return previous, nil
+		}
+	}
+	if ok && previous.InputVersion == task.Job.InputVersion {
 		if previous.State == "succeeded" || (previous.State == "queued" || previous.State == "running") && previous.ObservationID == task.Job.ObservationID && reflect.DeepEqual(previous.Observations, task.Job.Observations) {
 			return previous, nil
 		}
@@ -167,8 +176,8 @@ func (q *Queue) execute(task Task) {
 		q.recordError(err)
 		return
 	}
-	if task.Current != nil && !task.Current() {
-		if err := q.store.FinishAnalysis(task.Job.ID, "cancelled", core.AnalysisResult{}, "analysis settings changed before execution", false); err != nil {
+	if !q.store.AnalysisInputsCurrent(task.Job) || task.Current != nil && !task.Current() {
+		if err := q.store.FinishAnalysis(task.Job.ID, "cancelled", core.AnalysisResult{}, "analysis inputs or settings changed before execution", false); err != nil {
 			q.recordError(err)
 		}
 		return

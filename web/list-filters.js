@@ -38,10 +38,11 @@ function appendResponseDecision(card,item){
 function filterIncidentItems(items,nodes){
  const select=document.getElementById('incident-node-filter');
  const addresses=new Map(nodes.map(node=>[node.host,node.address||'']));
- const hosts=[...new Set([...nodes.map(node=>node.host),...items.map(item=>item.host)])].sort((a,b)=>a.localeCompare(b));
+ const includePast=incidentView==='history'||incidentView==='done';
+ const hosts=[...new Set([...nodes.map(node=>node.host),...items.filter(item=>includePast||item.cluster_provider).map(item=>item.host)])].sort((a,b)=>a.localeCompare(b));
  select.replaceChildren(new Option('전체 노드',''));
  for(const host of hosts)select.append(new Option(host+(addresses.get(host)?' · '+addresses.get(host):''),host));
- if(incidentNodeFilter&&!hosts.includes(incidentNodeFilter))select.append(new Option(incidentNodeFilter,incidentNodeFilter));
+ if(incidentNodeFilter&&!hosts.includes(incidentNodeFilter))incidentNodeFilter='';
  select.value=incidentNodeFilter;
  const query=incidentSearchQuery.trim().toLocaleLowerCase();
  const filtered=items.filter(item=>(!incidentNodeFilter||item.host===incidentNodeFilter)&&(!query||[item.host,addresses.get(item.host),item.unit,item.title,item.id].join(' ').toLocaleLowerCase().includes(query)));
@@ -66,7 +67,7 @@ function compactNodeRow(row,node){
  const cancel=document.createElement('button');cancel.type='button';cancel.textContent='취소';cancel.onclick=()=>{confirm.hidden=true;check.checked=false;accept.disabled=true;remove.hidden=false};
  const result=document.createElement('p');result.className='meta';result.setAttribute('role','status');
  accept.onclick=async()=>{accept.disabled=true;cancel.disabled=true;try{const response=await call(`/api/nodes/${encodeURIComponent(node.host)}`,'DELETE');expandedNodes.delete(node.host);await refresh();message(`${node.host}: 노드를 제거했습니다.${response.warnings?.length?' '+response.warnings.join(' / '):''}`,!!response.warnings?.length)}catch(error){result.textContent='노드 제거 실패: '+error.message;accept.disabled=!check.checked}finally{cancel.disabled=false}};
- confirm.append(note,confirmLabel,accept,cancel,result);remove.onclick=()=>{confirm.hidden=false;remove.hidden=true};body.append(remove,confirm);
+ confirm.append(note,confirmLabel,accept,cancel,result);remove.onclick=()=>{confirm.hidden=false;remove.hidden=true};if(incidentActor?.role==='admin')body.append(remove,confirm);
  details.append(summary,body);details.addEventListener('toggle',()=>{if(details.open)expandedNodes.add(node.host);else expandedNodes.delete(node.host)});row.append(details);
  const state=row.querySelector('.node-state');state.textContent='';
  const count=document.createElement('a');count.href='#incidents';count.className='node-incident-count';count.textContent=node.current_incidents==null?`미해결 기록 ${node.active_incidents||0}건`:`현재 조치 ${node.current_incidents}건`;count.title=`미해결 기록 전체 ${node.active_incidents||0}건 · 종결 검토 ${node.review_incidents||0}건`;count.setAttribute('aria-label',`${node.host} 미해결 Incident ${node.active_incidents||0}건`);count.onclick=event=>{event.preventDefault();showNodeIncidents(node.host)};state.append(count);

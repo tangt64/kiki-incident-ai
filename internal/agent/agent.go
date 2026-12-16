@@ -58,9 +58,6 @@ type Manager struct {
 	lastRun           time.Time
 	lastError         string
 	lastCount         int
-	lastAI            map[string]time.Time
-	lastStatus        map[string]string
-	lastAISuccess     time.Time
 	lastAIError       string
 	roundOffset       int
 	fleetCount        int
@@ -124,10 +121,6 @@ func (m *Manager) Status() Status {
 	status.InspectionFreshnessSeconds = int(m.inspectionFreshnessLocked().Seconds())
 	status.FleetCount = m.fleetCount
 	status.BatchLimit = 25
-	if !m.lastAISuccess.IsZero() && (status.LastAISuccess == nil || m.lastAISuccess.After(*status.LastAISuccess)) {
-		at := m.lastAISuccess
-		status.LastAISuccess = &at
-	}
 	return status
 }
 
@@ -168,10 +161,6 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 		return ErrBusy
 	}
 	m.running = true
-	if m.lastAI == nil {
-		m.lastAI = map[string]time.Time{}
-		m.lastStatus = map[string]string{}
-	}
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
@@ -400,12 +389,25 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 	v := core.NodeInspection{NodeID: node.NodeID, ServiceState: observation.ServiceState, SystemdKnown: observation.SystemdKnown, Host: node.Host, At: now, Status: status, Metrics: values, Evidence: evidence, Summary: summary, Analysis: summary, Trigger: trigger, Uncertainty: uncertainty}
 	// Observation is persisted before any inference is submitted.
 	previous := m.Store.Inspections(node.Host, 1)
-	if len(previous) > 0 && previous[0].Status == v.Status && previous[0].AIUsed && previous[0].AnalysisConfigVersion == m.analyzer().Version && time.Since(previous[0].AIAt) < m.aiInterval() {
+	if trigger == "manual" || len(v.Evidence) == 0 || m.AnalysisQueue == nil || m.AnalyzeConfigured != nil && !m.AnalyzeConfigured() {
+		return v
+	}
+	analyzer := m.analyzer()
+	if analyzer.Analyze == nil {
+		return v
+	}
+	if len(previous) > 0 && previous[0].AnalysisSignal() == v.AnalysisSignal() && previous[0].AIUsed && previous[0].AnalysisConfigVersion == analyzer.Version && time.Since(previous[0].AIAt) < m.aiInterval() {
 		p := previous[0]
 		v.Analysis, v.AIUsed, v.AIAt, v.Model = p.Analysis, true, p.AIAt, p.Model
 		v.AnalysisObservationID = p.AnalysisObservationID
 		v.AnalysisConfigVersion = p.AnalysisConfigVersion
 		v.AnalysisState = "reused"
+	} else if job, ok := m.Store.LatestAnalysis("node:" + v.Host); ok && job.ConfigVersion == analyzer.Version && job.SignalVersion == v.AnalysisSignal() {
+		if job.State == "running" || job.State == "queued" {
+			v.AnalysisState = "previous_pending"
+		} else if job.State != "interrupted" && job.State != "cancelled" && time.Since(job.QueuedAt) < m.aiInterval() {
+			v.AnalysisState = "cooldown"
+		}
 	}
 
 	return v

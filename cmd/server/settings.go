@@ -30,6 +30,7 @@ type llmSettings struct {
 	lastTest    llmTestStatus
 	lastRequest llmTestStatus
 	health      localModelHealth
+	attempts    agentInferenceAttempts
 	changedAt   time.Time
 	lastSuccess time.Time
 }

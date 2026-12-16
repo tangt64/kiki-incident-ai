@@ -10,19 +10,69 @@ function autoOutput(parent,label,text,loader){const d=document.createElement('de
 async function autoRunOutput(id,run){const full=await call('/api/incidents/'+encodeURIComponent(id)),record=full.runbook_runs?.find(r=>r.at===run.at&&r.mode===run.mode&&r.runbook===run.runbook);return record?repairText(record)+'\n'+record.output:'이 기록은 더 이상 보관되지 않습니다.'}
 function autoBadge(state,label){return autoElement('span',label||autoStateNames[state]||state,'auto-badge '+state)}
 function autoIncidentLink(id){const link=autoElement('a','장애 상세 확인');link.href='#incidents';link.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:id}));return link}
+function clearAutopilotOverview(){
+ autopilotData=null;
+ for(const id of ['autopilot-result-count','autopilot-monitor-status','autopilot-goal'])$(id).textContent='';
+ $('autopilot-risk-summary')?.remove();
+}
 function autoSummary(data){
- const status=operationalState.snapshot(data,data.nodes||[]),current=(data.decisions||[]).filter(v=>v.scope==='current'),ready=current.filter(v=>v.state==='ready').length;
- return {state:status.state,title:status.text,reason:status.execution.text+' · 현재 조치 '+current.length+'건 · 실행 조건 충족 '+ready+'건. '+(ready?'지원 런북의 실행 전 점검을 기다립니다.':'현재 조치의 분석·지원 절차와 종결 검토 항목을 확인하세요.'),status};
+ const status=operationalState.snapshot(data,data.nodes||[]);
+ const current=(data.decisions||[]).filter(v=>v.scope==='current');
+ const ready=current.filter(v=>v.state==='ready').length;
+ const review=(data.decisions||[]).filter(v=>v.scope==='review').length;
+ let reason='현재 조치할 장애가 없습니다.';
+ if(current.length){
+  if(status.policy.state!=='ready')reason='현재 장애 '+current.length+'건의 실행 조건을 확인하세요. 정책상 새 자동 복구를 시작할 수 없습니다.';
+  else if(ready)reason='실행 대기 '+ready+'건의 다음 단계는 런북 사전 점검입니다.';
+  else reason='현재 장애 '+current.length+'건의 실행 조건과 다음 조치를 확인하세요.';
+ }
+ else if(review)reason='조치 대상은 없으며 '+review+'건의 종결 검토가 필요합니다.';
+ else if(data.active_tasks?.length)reason='진행 중인 작업의 단계와 결과를 확인하세요.';
+ return {status,reason};
+}
+function autoStat(name,num,kind,scope,filter='all'){
+ const card=autoElement('button','','auto-stat '+kind);
+ if(num>0)card.classList.add('has-records');
+ card.type='button';
+ card.append(autoElement('span',name),autoElement('strong',String(num)));
+ card.setAttribute('aria-label',name+' '+num+'건 보기');
+ card.onclick=()=>{
+  const target=scope?$('autopilot-decision-scope'):$('autopilot-live-heading');
+  if(scope){
+   target.value=scope;
+   $('autopilot-decision-filter').value=filter;
+   renderAutopilotDecisions();
+  }
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'center'});
+ };
+ return card;
 }
 function renderAutopilot(data){
- autopilotData=data;renderBurstGoal(data);const p=data.policy,active=data.active_tasks||[],summary=autoSummary(data),counts=data.counts||{};
- const state=$('autopilot-state');if(changedRender('autopilot-state',[summary.state,summary.title,summary.reason])||state.className!=='auto-overview '+summary.state)state.replaceChildren(autoBadge(summary.state,summary.title),autoElement('p',summary.reason));state.className='auto-overview '+summary.state;
- const statusKey=JSON.stringify(summary.status);if(!state.querySelector('.operational-statuses')||state.dataset.statusKey!==statusKey){state.querySelector('.operational-statuses')?.remove();const chips=autoElement('div','','operational-statuses');for(const [label,value] of [['감시',summary.status.health],['정책',summary.status.policy],['실행',summary.status.execution]])chips.append(autoBadge(value.state,label+': '+value.text));state.append(chips);state.dataset.statusKey=statusKey}
- $('autopilot-current-hosts').textContent='상태 조회 '+autoTime(data.checked_at)+' · '+autoPolicyText(p)+' · '+(active.length?'5초':'15초')+'마다 갱신';
+ autopilotData=data;renderBurstGoal(data);const p=data.policy,active=data.active_tasks||[],summary=autoSummary(data);
+ const state=$('autopilot-state');
+ if(changedRender('autopilot-state',summary)||!state.querySelector('.operational-statuses')){
+  const chips=autoElement('div','','operational-statuses');
+  for(const [label,value] of [['감시',summary.status.health],['정책',summary.status.policy],['실행',summary.status.execution]]){
+   const line=autoElement('div','','auto-status-line');
+   line.append(autoElement('span',label),autoBadge(value.state,value.text));
+   chips.append(line);
+  }
+  state.className='auto-overview '+summary.status.state;
+  state.replaceChildren(chips,autoElement('p',summary.reason));
+ }
+ $('autopilot-current-hosts').textContent='최근 조회 '+autoTime(data.checked_at)+' · '+(active.length?'5초':'15초')+'마다 갱신';
  const statBox=partialRegion('autopilot-stats');
- const current=(data.decisions||[]).filter(v=>v.scope==='current');
- for(const [name,num,kind] of [['현재 조치',current.length,'idle'],['실행 중',active.length,'running'],['실행 대기',current.filter(v=>v.state==='ready').length,'ready'],['종결 검토',(data.decisions||[]).filter(v=>v.scope==='review').length,'blocked'],['과거 이력',(data.decisions||[]).filter(v=>v.scope==='history').length,'unsupported'],['현재 분석 필요',current.filter(v=>v.state==='needs_analysis').length,'needs_analysis']]){const card=autoElement('div','','auto-stat '+kind);card.append(autoElement('span',name),autoElement('strong',String(num)));statBox.append(card)}
- const monitor=data.monitor;const health=$('autopilot-monitor-status');health.textContent=monitor?`${summary.status.health.text} · 마지막 노드 점검 ${autoTime(monitor.last_run)} · 노드 ${monitor.interval_seconds}초 / LLM ${monitor.ai_interval_seconds||300}초 기본 간격 · ${monitor.last_count}대${monitor.last_error?' · 감시 오류: '+monitor.last_error:''}${!monitor.model_health&&monitor.last_ai_error?' · LLM 오류: '+monitor.last_ai_error:''}`:'감시기 상태 조회 실패 · 마지막 점검 시각을 확인할 수 없습니다.';
+ const decisions=data.decisions||[],current=decisions.filter(v=>v.scope==='current');
+ statBox.append(
+  autoStat('현재 조치',current.length,'idle','current'),
+  autoStat('분석 필요',current.filter(v=>v.state==='needs_analysis').length,'needs_analysis','current','needs_analysis'),
+  autoStat('실행 대기',current.filter(v=>v.state==='ready').length,'ready','current','ready'),
+  autoStat('실행 중',active.length,'running'),
+  autoStat('종결 검토',decisions.filter(v=>v.scope==='review').length,'blocked','review'),
+  autoStat('과거 이력',decisions.filter(v=>v.scope==='history').length,'unsupported','history')
+ );
+ const monitor=data.monitor;const health=$('autopilot-monitor-status');health.textContent=monitor?`마지막 노드 점검 ${autoTime(monitor.last_run)} · 노드 ${monitor.interval_seconds}초 / LLM ${monitor.ai_interval_seconds||300}초 기본 간격 · ${monitor.last_count}대${monitor.last_error?' · 감시 오류: '+monitor.last_error:''}${!monitor.model_health&&monitor.last_ai_error?' · LLM 오류: '+monitor.last_ai_error:''}`:'감시기 상태 조회 실패 · 마지막 점검 시각을 확인할 수 없습니다.';
  health.className=summary.status.health.state==='failed'?'auto-health error':'auto-health';
  let risks=$('autopilot-risk-summary');if(!risks){risks=autoElement('p','','auto-health');risks.id='autopilot-risk-summary';health.after(risks)}
  const latest=new Map();for(const check of data.inspections||[])if(!latest.has(check.host))latest.set(check.host,check);
@@ -41,7 +91,13 @@ function renderAutopilot(data){
 function renderAutopilotDecisions(){
  if(!autopilotData)return;const list=partialRegion('autopilot-decisions'),filter=$('autopilot-decision-filter').value,scope=$('autopilot-decision-scope').value;
  for(const v of autopilotData.decisions||[]){if(filter!=='all'&&v.state!==filter||scope!=='all'&&v.scope!==scope)continue;const row=autoElement('article','','auto-decision');row.dataset.key=v.id;row.append(autoBadge(v.state),autoElement('strong',v.host+' · '+(v.unit||'운영 근거')),autoElement('p',v.reason),autoElement('p',v.scope_reason||({current:'현재 조치',review:'현재 영향 확인 및 종결 검토',history:'과거 이력 · 현재 장애로 집계하지 않음'})[v.scope],'meta'),autoElement('p','다음 조치: '+v.next,'meta'),autoElement('small','마지막 근거 '+autoTime(v.last_seen)+' · '+v.id),autoIncidentLink(v.id));if(v.action_url){const a=autoElement('a',v.action_label||'다음 조치 확인');a.href=v.action_url;if(v.action_url==='#incidents')a.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:v.id}));row.append(a)}list.append(row)}
- if(!list.children.length)list.append(autoElement('p',filter==='all'?'검토할 열린 장애가 없습니다.':'선택한 상태의 장애가 없습니다.','meta'));commitPartial(list);
+ const scopeName=$('autopilot-decision-scope').selectedOptions[0].textContent;
+ const stateName=$('autopilot-decision-filter').selectedOptions[0].textContent;
+ const total=(autopilotData.decisions||[]).filter(v=>scope==='all'||v.scope===scope).length;
+ const text=scopeName+' '+total+'건 중 '+list.children.length+'건 표시';
+ if($('autopilot-result-count').textContent!==text)$('autopilot-result-count').textContent=text;
+ if(!list.children.length)list.append(autoElement('p',total?'‘'+stateName+'’ 상태의 기록이 없습니다. 다른 상태를 선택하세요.':'‘'+scopeName+'’ 범위에 기록이 없습니다.','meta'));
+ commitPartial(list);
 }
 function renderAutopilotJobs(){
  if(!autopilotData)return;const list=partialRegion('autopilot-jobs'),q=$('autopilot-search').value.toLowerCase(),filter=$('autopilot-kind').value;let count=0;
@@ -59,7 +115,7 @@ function renderAutopilotJobs(){
 }
 async function loadAutopilot(){
  await authReady;if(autopilotBusy)return;
- if(!isAuthenticated()){autopilotData=null;$('autopilot-state').className='auto-overview';$('autopilot-state').replaceChildren(autoBadge('blocked','로그인 필요'),autoElement('p','로그인 또는 API 토큰 인증 후 동작 상태와 실행 기록을 확인할 수 있습니다.'));const login=autoElement('a','로그인으로 이동');login.href='#login';$('autopilot-state').append(login);$('autopilot-current-hosts').textContent='인증되지 않아 서버 상태를 조회하지 않았습니다.';for(const id of ['autopilot-activities','autopilot-decisions','autopilot-jobs','autopilot-stats','autopilot-live-tasks'])$(id).replaceChildren();$('autopilot-history-status').textContent='로그인 후 자동 작업 기록을 조회합니다.';$('autopilot-stop').disabled=true;return}
+ if(!isAuthenticated()){clearAutopilotOverview();$('autopilot-state').className='auto-overview';$('autopilot-state').replaceChildren(autoBadge('blocked','로그인 필요'),autoElement('p','로그인 또는 API 토큰 인증 후 동작 상태와 실행 기록을 확인할 수 있습니다.'));const login=autoElement('a','로그인으로 이동');login.href='#login';$('autopilot-state').append(login);$('autopilot-current-hosts').textContent='인증되지 않아 서버 상태를 조회하지 않았습니다.';for(const id of ['autopilot-activities','autopilot-decisions','autopilot-jobs','autopilot-stats','autopilot-live-tasks'])$(id).replaceChildren();$('autopilot-history-status').textContent='로그인 후 자동 작업 기록을 조회합니다.';$('autopilot-stop').disabled=true;return}
  autopilotBusy=true;
  try{
   const [data,nodes,checks]=await Promise.all([call(location.hash==='#autopilot-history'?'/api/autopilot':'/api/autopilot?view=overview'),call('/api/nodes'),call('/api/inspections').catch(e=>({error:e.message}))]);data.nodes=nodes;data.inspections=Array.isArray(checks)?checks:[];data.inspection_error=checks.error;data.invalid_hosts=autoMissingHosts(data.policy,nodes);for(const v of data.decisions||[])v.scope=v.scope||operationalState.incident(v,nodes);autopilotPolledAt=Date.now();data.corrections=autopilotData?.corrections||[];
@@ -70,7 +126,7 @@ async function loadAutopilot(){
    data.corrections.sort((a,b)=>new Date(b.run.at)-new Date(a.run.at));data.partialHistory=results.some(r=>r.status==='rejected');
   }
   renderAutopilot(data);if(data.partialHistory)$('autopilot-history-status').textContent+=' · 일부 기록 조회 실패';
- }catch(e){autopilotData=null;$('autopilot-state').className='auto-overview failed';$('autopilot-state').replaceChildren(autoBadge('failed','상태 조회 실패'),autoElement('p',e.message));$('autopilot-current-hosts').textContent='현재 화면의 마지막 정보는 실시간 상태로 확인되지 않았습니다.';$('autopilot-history-status').textContent='조회 실패: '+e.message;$('autopilot-stats').replaceChildren();$('autopilot-decisions').replaceChildren();$('autopilot-risk-summary')?.remove();$('autopilot-live-tasks').replaceChildren(autoElement('p','조회 실패로 현재 실행 상태를 확인할 수 없습니다.'));$('autopilot-activities').replaceChildren(autoElement('p','연결을 복구한 뒤 에이전트 활동을 다시 확인하세요.'))}finally{autopilotBusy=false}
+ }catch(e){clearAutopilotOverview();$('autopilot-state').className='auto-overview failed';$('autopilot-state').replaceChildren(autoBadge('failed','상태 조회 실패'),autoElement('p',e.message));$('autopilot-current-hosts').textContent='현재 화면의 마지막 정보는 실시간 상태로 확인되지 않았습니다.';$('autopilot-history-status').textContent='조회 실패: '+e.message;$('autopilot-stats').replaceChildren();$('autopilot-decisions').replaceChildren();$('autopilot-live-tasks').replaceChildren(autoElement('p','조회 실패로 현재 실행 상태를 확인할 수 없습니다.'));$('autopilot-activities').replaceChildren(autoElement('p','연결을 복구한 뒤 에이전트 활동을 다시 확인하세요.'))}finally{autopilotBusy=false}
 }
 let autopilotRegisteredHosts=[];
 async function loadAutopilotPolicy(keepResult=false){

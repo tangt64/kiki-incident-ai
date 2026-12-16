@@ -6,12 +6,31 @@ import (
 	"fmt"
 	"kiki-incident-ai/internal/core"
 	"strings"
+	"time"
 )
 
 const discussionPromptVersion = "v5-async"
 
 func (c *conversationCoordinator) discuss(ctx context.Context, round string, inspections []core.NodeInspection, incident core.Incident, plan remediationPlan, auditErr error) bool {
-	return c.queueDiscussion(ctx, round, inspections, incident, plan, auditErr)
+	var interval time.Duration
+	if len(inspections) > 0 && inspections[0].Trigger == "scheduled" {
+		interval = c.discussionInterval
+		if interval <= 0 {
+			interval = 5 * time.Minute
+		}
+		// Unrelated healthy nodes must not invalidate or retrigger a discussion.
+		relevant := make([]core.NodeInspection, 0, len(inspections))
+		for _, v := range inspections {
+			if incident.Host != "" && v.Host == incident.Host || incident.Host == "" && (v.Status == "warning" || v.Status == "critical") {
+				relevant = append(relevant, v)
+			}
+		}
+		if len(relevant) == 0 {
+			return false
+		}
+		inspections = relevant
+	}
+	return c.queueDiscussion(ctx, round, inspections, incident, plan, auditErr, interval)
 }
 
 func discussionPrompt(role string) string {

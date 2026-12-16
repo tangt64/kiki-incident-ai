@@ -17,11 +17,7 @@ function compactIncident(card,item){
 }
 
 (()=>{
- const shell=document.querySelector('.app-shell'),toggle=document.getElementById('conversation-toggle'),menu=document.getElementById('mobile-menu-toggle');
- function setConversation(open){shell.classList.toggle('conversation-collapsed',!open);toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'협업 접기':'에이전트 협업';}
- let preferred=true;try{preferred=localStorage.getItem('kiki-conversation-open')!=='false'}catch{}
- setConversation(preferred);
- toggle.onclick=()=>{preferred=toggle.getAttribute('aria-expanded')!=='true';setConversation(preferred);try{localStorage.setItem('kiki-conversation-open',String(preferred))}catch{}};
+ const shell=document.querySelector('.app-shell'),menu=document.getElementById('mobile-menu-toggle');
  menu.onclick=()=>{const open=menu.getAttribute('aria-expanded')!=='true';menu.setAttribute('aria-expanded',String(open));shell.classList.toggle('mobile-menu-open',open);};
  window.addEventListener('hashchange',()=>{shell.classList.remove('mobile-menu-open');menu.setAttribute('aria-expanded','false');});
  const tokenArea=document.querySelector('.sidebar-auth');

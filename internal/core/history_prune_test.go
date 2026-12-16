@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -318,5 +319,95 @@ func TestPruneSnapshotIsIndependentAndArchiveChangesRequireNewPreview(t *testing
 	}
 	if len(s.state.Incidents) != 2 {
 		t.Fatal("changed apply deleted records")
+	}
+}
+
+func TestPruneFleetAndRefreshWithoutRevivingDeletedHosts(t *testing.T) {
+	s, o := pruneFixture(t)
+	old := s.state.Events[0].Time
+	s.state.RemovedNodes["empty"] = true
+	s.state.Inspections = append(s.state.Inspections, NodeInspection{Host: "other", ID: "preserved", At: old})
+	s.state.Events = append(s.state.Events, Event{Host: "current", ID: "keep", Time: old})
+	for n := 0; n < 120; n++ {
+		h := fmt.Sprintf("old-%03d", n)
+		s.state.RemovedNodes[h] = true
+		s.state.RemovedNodeTimes[h] = old
+		s.state.Events = append(s.state.Events, Event{Host: h, ID: h, Time: old})
+	}
+	nodes := s.RemovedNodeHistory()
+	if len(nodes) != 121 || len(s.RemovedNodeArchiveCandidates()) != 123 {
+		t.Fatalf("unexpected candidates %d", len(nodes))
+	}
+	o.Hosts = nil
+	for _, n := range nodes {
+		o.Hosts = append(o.Hosts, n.Host)
+	}
+	plan, err := s.PreviewPrune(o)
+	if err != nil || plan.Events != 121 || plan.Incidents != 1 {
+		t.Fatal(err, plan.Events, plan.Incidents)
+	}
+	id, err := s.ExportPrune(o, plan.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ApplyPrune(o, plan.Token, id, "test"); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reopened.state.Inspections) != 1 || reopened.state.Inspections[0].ID != "preserved" || len(reopened.RemovedNodeHistory()) != 0 || !reopened.IsNodeRemoved("old") || len(reopened.state.Events) != 1 || reopened.state.Events[0].ID != "keep" || len(reopened.state.Incidents) != 1 || reopened.state.Incidents[0].ID != "kb" {
+		t.Fatal("list, active event, knowledge or tombstone mismatch")
+	}
+	empty, err := reopened.PreviewPrune(o)
+	if err != nil || empty.hasTargets() {
+		t.Fatal(err)
+	}
+	if _, err = reopened.ExportPrune(o, empty.Token); err == nil {
+		t.Fatal("empty selection should not generate a backup")
+	}
+}
+
+func TestPruneProtectsRecentMessagesAndReregisteredNodes(t *testing.T) {
+	s, o := pruneFixture(t)
+	s.state.AgentMessages = []AgentMessage{{IncidentID: "delete", Host: "old", At: time.Now()}}
+	plan, err := s.PreviewPrune(o)
+	if err != nil || plan.hasTargets() {
+		t.Fatal(err, plan)
+	}
+	s.state.RegisteredNodes = []RegisteredNode{{Host: "old"}}
+	if len(s.RemovedNodeArchiveCandidates()) != 1 {
+		t.Fatal("registered node listed")
+	}
+	if _, err = s.PreviewPrune(o); err == nil {
+		t.Fatal("registered node accepted")
+	}
+}
+
+func TestPruneRelativeStoreAndLinkedArchive(t *testing.T) {
+	s, o := pruneFixture(t)
+	writePruneArchive(t, s, "events-old.json.gz", s.state.Events)
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, err := filepath.Rel(cwd, s.path)
+	if err == nil {
+		prev := s.path
+		s.path = rel
+		p, err := s.PreviewPrune(o)
+		if err != nil || len(p.Files) != 1 {
+			t.Fatal(err, p.Files)
+		}
+		s.path = prev
+	}
+	target := s.path + ".event-archives"
+	s.path = filepath.Join(filepath.Dir(s.path), "link")
+	if err := os.Symlink(target, s.path+".event-archives"); err != nil {
+		t.Skip(err)
+	}
+	if _, err = s.pruneFilePath("events/events-old.json.gz"); err == nil {
+		t.Fatal("linked archive accepted")
 	}
 }

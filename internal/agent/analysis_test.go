@@ -56,6 +56,9 @@ func TestBlockedModelDoesNotDelayObservationOrAfterRun(t *testing.T) {
 	if err = q.WaitIdle(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if calls.Load() != 1 {
+		t.Errorf("same pending node analyzed %d times", calls.Load())
+	}
 	if jobs := s.AnalysisJobs(10); len(jobs) < 1 || jobs[len(jobs)-1].State != "stale" {
 		t.Fatal(jobs)
 	}
@@ -127,4 +130,46 @@ func TestNodeAnalysisCapturesModelAndRejectsSettingsChange(t *testing.T) {
 	if !m.Status().AIConfigured {
 		t.Fatal("snapshot analyzer reported unconfigured")
 	}
+}
+
+func TestPeriodicAnalysisReactsToChangedSignalAndManualReview(t *testing.T) {
+	s, err := core.Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.RegisterNode("node", "192.0.2.4"); err != nil {
+		t.Fatal(err)
+	}
+	q, err := analysis.New(context.Background(), s, analysis.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	var calls atomic.Int32
+	cpu, disk := 91., 43.
+	m := &Manager{Store: s, AnalysisQueue: q, Model: "local", AIInterval: time.Hour,
+		ObserveNode: func(context.Context, core.NodeStatus) NodeObservation {
+			return NodeObservation{Metrics: map[string]float64{"cpu_percent": cpu, "disk_percent": disk}, Evidence: []core.Evidence{{Source: "prometheus", Message: "metric", Time: time.Now()}}}
+		}, Analyze: func(context.Context, core.Incident) (string, error) { calls.Add(1); return "model result", nil }}
+	run := func(trigger string, want int32) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := m.RunOnce(ctx, trigger); err != nil {
+			t.Fatal(err)
+		}
+		if err := q.WaitIdle(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if calls.Load() != want {
+			t.Fatalf("calls=%d want %d", calls.Load(), want)
+		}
+	}
+	run("scheduled", 1)
+	cpu = 92
+	run("scheduled", 1)
+	cpu, disk = 25, 94
+	run("scheduled", 2)
+	run("manual", 3)
+	m.AIInterval = time.Nanosecond
+	run("scheduled", 4)
 }

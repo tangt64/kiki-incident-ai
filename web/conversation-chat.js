@@ -12,7 +12,10 @@ function conversationChatRender(){
  for(const m of [...conversationCache,...conversationChatReceipts.values()])if(conversationChatVisible(m,scope))items.set(m.id,m);
  const messages=[...items.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)).slice(-limit);
  const oldTop=list.scrollTop,atBottom=list.scrollTop+list.clientHeight>=list.scrollHeight-32,existing=new Map([...list.children].map(n=>[n.dataset.id,n]));
+ const anchor=atBottom?null:[...list.children].find(el=>!el.hidden&&el.getBoundingClientRect().bottom>list.getBoundingClientRect().top);
+ const offset=anchor?.offsetTop;
  const wanted=new Set(messages.map(m=>m.id));for(const node of [...list.children])if(!wanted.has(node.dataset.id))node.remove();
+ let position=0;
  for(const item of messages){
   let row=existing.get(item.id);
   if(!row){
@@ -22,10 +25,13 @@ function conversationChatRender(){
    if(typeof renderAnswerGrounding==='function')renderAnswerGrounding(row,item);
    if(item.incident_id){const link=document.createElement('a');link.href='#incidents';link.className='conversation-incident-link';link.textContent='참조 장애 · '+item.incident_id;link.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:item.incident_id}));row.append(link)}
   }
-  list.append(row);
+  if(list.children[position]!==row)list.insertBefore(row,list.children[position]||null);
+  position+=1;
  }
  if(typeof applyWatchConversationFilter==='function')applyWatchConversationFilter();
- if(atBottom)list.scrollTop=list.scrollHeight;else list.scrollTop=oldTop;
+ if(atBottom)list.scrollTop=list.scrollHeight;
+ else if(anchor&&list.contains(anchor))list.scrollTop=oldTop+anchor.offsetTop-offset;
+ else list.scrollTop=0;
  conversationLoaded=true;
  if(typeof updateTeamMessages==='function')updateTeamMessages(messages);
  if(typeof updateExecutionFromMessages==='function')updateExecutionFromMessages(messages);
@@ -55,8 +61,12 @@ function conversationChatLoad(force=false){
   // Responses received during an older poll remain overlaid until the feed acknowledges them.
   for(const m of feed.messages)conversationChatReceipts.delete(m.id);
   conversationServerBusy=!!feed.status.running;conversationPollAt=Date.now();
-  const messages=conversationChatRender();status.textContent=scope.questions?'질문·답변 '+messages.length+'개 · 자동 점검 메시지와 분리하여 표시':`${feed.status.running?'점검 중':'대기 중'} · ${feed.status.interval_seconds}초 주기 · ${messages.length}개 메시지`;
-  if(typeof updateFlowConversation==='function'&&(feed.reset||feed.messages.length))updateFlowConversation(messages,conversationLoaded);
+  const incremental=!!cursor&&!feed.reset;
+  const messages=conversationChatRender();
+  const visible=document.querySelectorAll('#conversation-list .conversation-message:not([hidden])').length;
+  const count=visible===messages.length?visible+'개 메시지':messages.length+'개 중 '+visible+'개 표시';
+  status.textContent=scope.questions?'질문·답변 '+visible+'개 · 자동 점검 제외':`${feed.status.running?'점검 중':'대기 중'} · ${feed.status.interval_seconds}초 주기 · ${count}`;
+  if(typeof updateFlowConversation==='function'&&(feed.reset||feed.messages.length))updateFlowConversation(messages,incremental);
  })().catch(e=>{document.getElementById('conversation-status').textContent='에이전트 기록 조회 실패: '+e.message}).finally(()=>{
   conversationFetching=false;conversationChatRequest=null;
   if(conversationChatQueued){conversationChatQueued=false;setTimeout(()=>loadConversation(),0)}

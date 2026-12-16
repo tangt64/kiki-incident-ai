@@ -85,14 +85,66 @@ func digestJSON(v any) string {
 	d := sha256.Sum256(b)
 	return hex.EncodeToString(d[:])
 }
-func (s *Store) RemovedNodeHistory() []PruneNode {
+
+// HistoryNode counts live records only. Archive files can contain multiple hosts
+// and must be inspected by the prune planner before they can be removed.
+type HistoryNode struct {
+	PruneNode
+	Records  int `json:"records"`
+	Verified int `json:"verified"`
+}
+
+func (s *Store) RemovedNodeHistory() []HistoryNode {
+	return s.removedNodeHistory(false)
+}
+
+func (s *Store) RemovedNodeArchiveCandidates() []HistoryNode {
+	return s.removedNodeHistory(true)
+}
+
+func (s *Store) removedNodeHistory(includeEmpty bool) []HistoryNode {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := []PruneNode{}
-	for h, removed := range s.state.RemovedNodes {
-		if removed {
-			out = append(out, PruneNode{Host: h, RemovedAt: s.state.RemovedNodeTimes[h]})
+	// Never remove the tombstone: late journal events must remain blocked.
+	counts, verified, incidents := map[string]int{}, map[string]int{}, map[string]int{}
+	for _, i := range s.state.Incidents {
+		counts[i.Host]++
+		incidents[i.Host]++
+		for _, f := range i.Feedback {
+			if f.Verified {
+				verified[i.Host]++
+				break
+			}
 		}
+	}
+	for _, e := range s.state.Events {
+		counts[e.Host]++
+	}
+	for _, c := range s.state.Inspections {
+		counts[c.Host]++
+	}
+	for _, m := range s.state.AgentMessages {
+		counts[m.Host]++
+	}
+	for _, j := range s.state.AnalysisJobs {
+		counts[j.Host]++
+	}
+	for _, t := range s.state.GeneratedTasks {
+		counts[t.Host]++
+	}
+	registered := map[string]bool{}
+	for _, n := range s.state.RegisteredNodes {
+		registered[n.Host] = true
+	}
+	out := []HistoryNode{}
+	for h, removed := range s.state.RemovedNodes {
+		// One verified incident protects the host-level logs. If all incidents
+		// are verified, no remaining record can be pruned for this host.
+		protectedOnly := verified[h] > 0 && verified[h] == incidents[h]
+		if !removed || registered[h] || (!includeEmpty && (counts[h] == 0 || protectedOnly)) {
+			continue
+		}
+		out = append(out, HistoryNode{PruneNode: PruneNode{Host: h, RemovedAt: s.state.RemovedNodeTimes[h]}, Records: counts[h], Verified: verified[h]})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Host < out[j].Host })
 	return out
@@ -132,7 +184,7 @@ func (s *Store) pruneLocked(o PruneOptions, cachedOnly bool) (pruneSelection, er
 	v := pruneSelection{incidents: map[string]bool{}, tasks: map[string]bool{}, hosts: map[string]bool{}, jobs: map[string]bool{}}
 	v.plan = PrunePlan{Options: o, Nodes: []PruneNode{}, Items: []PruneItem{}, Files: []PruneFile{}}
 	v.plan.ArchiveNotice = "보존 기록과 공유한 근거·혼합 노드·검사 한도 초과 원본 압축 파일·서비스 감사 기록·삭제 차단 표시는 유지됩니다. 내보내기 백업은 별도로 보관됩니다."
-	if len(o.Hosts) == 0 || len(o.Hosts) > 100 || o.Before.IsZero() || o.Before.After(time.Now().Add(-24*time.Hour)) || o.Before.Before(time.Now().AddDate(-10, 0, -1)) {
+	if len(o.Hosts) == 0 || len(o.Hosts) > len(s.state.RemovedNodes) || o.Before.IsZero() || o.Before.After(time.Now().Add(-24*time.Hour)) || o.Before.Before(time.Now().AddDate(-10, 0, -1)) {
 		return v, errors.New("삭제된 노드를 선택하고 1일~3650일 이전 기준을 지정하세요")
 	}
 	selected := map[string]bool{}
@@ -155,38 +207,34 @@ func (s *Store) pruneLocked(o PruneOptions, cachedOnly bool) (pruneSelection, er
 			return v, errors.New("현재 삭제된 노드만 중복 없이 선택하세요")
 		}
 		selected[h] = true
-		reason := ""
 		at := s.state.RemovedNodeTimes[h]
 		if at.IsZero() && !o.IncludeUnknown {
-			reason = "삭제 시점 미상 · 명시적 포함 필요"
+			reasons[h] = "삭제 시점 미상 · 명시적 포함 필요"
 		} else if !at.IsZero() && !at.Before(o.Before) {
-			reason = "삭제 후 보관 기간 미경과"
+			reasons[h] = "삭제 후 보관 기간 미경과"
 		}
 		if busy[h] {
-			reason = "원격 작업 진행 중"
+			reasons[h] = "원격 작업 진행 중"
 		}
-		for _, n := range s.state.RegisteredNodes {
-			if n.Host == h {
-				reason = "현재 등록된 노드"
-			}
+		v.plan.Nodes = append(v.plan.Nodes, PruneNode{Host: h, RemovedAt: at})
+	}
+	for _, n := range s.state.RegisteredNodes {
+		if selected[n.Host] {
+			return v, errors.New("현재 등록된 노드는 정리할 수 없습니다")
 		}
-		for _, p := range s.state.ServiceProfiles {
-			if p.Resource.Host == h {
-				reason = "서비스 프로필·감사 기록 연결 노드"
-			}
+	}
+	for _, p := range s.state.ServiceProfiles {
+		reasons[p.Resource.Host] = "서비스 프로필·감사 기록 연결 노드"
+	}
+	for _, j := range s.state.AnalysisJobs {
+		if j.State == "queued" || j.State == "running" {
+			reasons[j.Host] = "분석 작업 진행 중"
+		} else if !j.FinishedAt.IsZero() && !j.FinishedAt.Before(o.Before) {
+			reasons[j.Host] = "최근 분석 기록"
 		}
-		for _, j := range s.state.AnalysisJobs {
-			if j.Host == h && (j.State == "queued" || j.State == "running") {
-				reason = "분석 작업 진행 중"
-			}
-			for _, r := range j.Observations {
-				if r.Host == h {
-					reason = "분석의 관측 참조 연결"
-				}
-			}
+		for _, r := range j.Observations {
+			reasons[r.Host] = "분석의 관측 참조 연결"
 		}
-		reasons[h] = reason
-		v.plan.Nodes = append(v.plan.Nodes, PruneNode{h, at, reason})
 	}
 	sort.Strings(v.plan.Options.Hosts)
 	sort.Slice(v.plan.Nodes, func(i, j int) bool { return v.plan.Nodes[i].Host < v.plan.Nodes[j].Host })
@@ -228,7 +276,7 @@ func (s *Store) pruneLocked(o PruneOptions, cachedOnly bool) (pruneSelection, er
 	}
 	for _, t := range s.state.GeneratedTasks {
 		taskOwner[t.ID] = t.IncidentID
-		if v.incidents[t.IncidentID] && (t.CreatedAt.IsZero() || t.Activity == "checking" || t.Activity == "executing" || t.Activity == "verifying" || t.Activity == "interrupted" || !t.CreatedAt.Before(o.Before) || !t.ActivityAt.IsZero() && !t.ActivityAt.Before(o.Before)) {
+		if v.incidents[t.IncidentID] && (t.Host != "" && t.Host != byID[t.IncidentID].Host || t.CreatedAt.IsZero() || t.Activity == "checking" || t.Activity == "executing" || t.Activity == "verifying" || t.Activity == "interrupted" || !t.CreatedAt.Before(o.Before) || !t.ActivityAt.IsZero() && !t.ActivityAt.Before(o.Before)) {
 			protected[t.IncidentID] = "진행·중단·최근 작업 보존"
 		}
 		if v.incidents[t.IncidentID] {
@@ -240,7 +288,7 @@ func (s *Store) pruneLocked(o PruneOptions, cachedOnly bool) (pruneSelection, er
 		}
 	}
 	for _, j := range s.state.AnalysisJobs {
-		if v.incidents[j.IncidentID] && (j.State == "queued" || j.State == "running" || !j.FinishedAt.IsZero() && !j.FinishedAt.Before(o.Before)) {
+		if v.incidents[j.IncidentID] && (j.Host != "" && j.Host != byID[j.IncidentID].Host || j.State == "queued" || j.State == "running" || !j.FinishedAt.IsZero() && !j.FinishedAt.Before(o.Before)) {
 			protected[j.IncidentID] = "진행 또는 최근 분석 보존"
 		}
 	}
@@ -323,7 +371,7 @@ func (s *Store) pruneLocked(o PruneOptions, cachedOnly bool) (pruneSelection, er
 			}
 		}
 		for _, m := range s.state.AgentMessages {
-			if !v.incidents[m.IncidentID] || protected[m.IncidentID] != "" || !selected[m.Host] {
+			if !v.incidents[m.IncidentID] || protected[m.IncidentID] != "" || !selected[m.Host] || m.Host != byID[m.IncidentID].Host || m.At.IsZero() || !m.At.Before(o.Before) {
 				protectMessage(m)
 			}
 		}
@@ -343,33 +391,35 @@ func (s *Store) pruneLocked(o PruneOptions, cachedOnly bool) (pruneSelection, er
 			v.plan.Nodes[i].Reason = reasons[v.plan.Nodes[i].Host]
 		}
 	}
+	// Build the full-host set in linear time, even for an entire fleet.
 	for h := range selected {
-		if reasons[h] != "" {
-			continue
-		}
-		full := true
-		for _, i := range s.state.Incidents {
-			if i.Host == h && !v.incidents[i.ID] {
-				full = false
-			}
-		}
-		for _, e := range s.state.Events {
-			if e.Host == h && !e.Time.Before(o.Before) {
-				full = false
-			}
-		}
-		for _, c := range s.state.Inspections {
-			if c.Host == h && !c.At.Before(o.Before) {
-				full = false
-			}
-		}
-		for _, m := range s.state.AgentMessages {
-			if m.Host == h && !m.At.Before(o.Before) {
-				full = false
-			}
-		}
-		if full {
+		if reasons[h] == "" {
 			v.hosts[h] = true
+		}
+	}
+	for _, i := range s.state.Incidents {
+		if !v.incidents[i.ID] {
+			delete(v.hosts, i.Host)
+		}
+	}
+	keepRecent := func(host string, at time.Time) {
+		if at.IsZero() || !at.Before(o.Before) {
+			delete(v.hosts, host)
+		}
+	}
+	for _, e := range s.state.Events {
+		keepRecent(e.Host, e.Time)
+	}
+	for _, c := range s.state.Inspections {
+		keepRecent(c.Host, c.At)
+	}
+	for _, m := range s.state.AgentMessages {
+		keepRecent(m.Host, m.At)
+	}
+	for i := range v.plan.Nodes {
+		n := &v.plan.Nodes[i]
+		if !v.hosts[n.Host] && n.Reason == "" {
+			n.Reason = "최근 활동·시점 미상 또는 보호 대상이 있어 노드 단위 로그를 보존합니다"
 		}
 	}
 	v.state = s.state
@@ -504,12 +554,25 @@ func (s *Store) pruneFilePath(name string) (string, error) {
 		return "", errors.New("invalid prune file")
 	}
 	dir := s.path + suffix
-	real, e := filepath.EvalSymlinks(dir)
-	abs, _ := filepath.Abs(dir)
-	if e != nil || real != abs {
-		return "", errors.New("보관 경로 링크는 정리하지 않습니다")
+	// Compare path components, not spelling: Windows can expand short names
+	// and change path casing, and the default store path may be relative.
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
 	}
-	return filepath.Join(dir, parts[1]), nil
+	for current := abs; ; current = filepath.Dir(current) {
+		info, err := os.Lstat(current)
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return "", errors.New("보관 경로 링크는 정리하지 않습니다")
+		}
+		if filepath.Dir(current) == current {
+			break
+		}
+	}
+	return filepath.Join(abs, parts[1]), nil
 }
 
 type pruneArchiveIndex struct {
@@ -631,6 +694,10 @@ func (s *Store) prunableArchive(path string, hosts map[string]bool, before time.
 	return true, nil
 }
 
+func (p PrunePlan) hasTargets() bool {
+	return p.Incidents+p.Tasks+p.Events+p.Inspections+p.Messages+p.Jobs+len(p.Files) > 0
+}
+
 func (s *Store) ExportPrune(o PruneOptions, token string) (string, error) {
 	copy, e := s.pruneSnapshot()
 	if e != nil {
@@ -645,7 +712,7 @@ func (s *Store) exportPrune(o PruneOptions, token string) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	if token == "" || token != v.plan.Token {
+	if !v.plan.hasTargets() || token == "" || token != v.plan.Token {
 		return "", errors.New("정리 대상 변경 · 예상 조회를 다시 수행하세요")
 	}
 	dir := s.path + ".prune-exports"
@@ -742,7 +809,7 @@ func (s *Store) ApplyPrune(o PruneOptions, token, exportID, actor string) (Prune
 	if e != nil {
 		return a, e
 	}
-	if token == "" || token != v.plan.Token || !validPruneID(exportID) {
+	if !v.plan.hasTargets() || token == "" || token != v.plan.Token || !validPruneID(exportID) {
 		return a, errors.New("정리 대상 변경 또는 유효하지 않은 백업")
 	}
 	b, e := os.ReadFile(filepath.Join(s.path+".prune-exports", exportID+".json"))

@@ -247,6 +247,7 @@ func main() {
 					}
 				}
 			}
+			llm.countAttempt("node")
 			answer, err := client.Diagnose(ctx, incident, related)
 			finish(err)
 			return answer, err
@@ -260,7 +261,7 @@ func main() {
 	}
 	registerUniversal(mux, universalRuntime, appCtx)
 	universalRuntime.knowledge = vectorKnowledge
-	conversation := &conversationCoordinator{analysisQueue: analysisQueue, activities: activities, agents: agentDefinitions, store: s, runbooks: runbooks, automation: automation, llm: llm}
+	conversation := &conversationCoordinator{discussionInterval: monitor.AIInterval, analysisQueue: analysisQueue, activities: activities, agents: agentDefinitions, store: s, runbooks: runbooks, automation: automation, llm: llm}
 	conversation.monitorStatus = func() any {
 		status := monitor.Status()
 		return agentModelStatus{status, llm.modelHealth(status)}

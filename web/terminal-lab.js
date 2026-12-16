@@ -9,8 +9,19 @@
   if(!links.has('tokens')){const a=document.createElement('a');a.href='#tokens';a.className='nav-link';a.dataset.view='tokens';const label=document.createElement('span');label.textContent='API 토큰 관리';a.append(label);links.set('tokens',a)}
   for(const [key,a]of links){if(!a.querySelector('svg')&&icons[key])a.prepend(svg(icons[key]));a.title=a.textContent.trim()}
   const searchBox=document.createElement('label');searchBox.className='tl-nav-search';searchBox.htmlFor='tl-nav-query';const search=document.createElement('input');search.id='tl-nav-query';search.type='search';search.placeholder='메뉴 검색';search.setAttribute('aria-label','메뉴 검색');search.autocomplete='off';searchBox.append(svg(['m21 21-5-5','M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14']),search);nav.before(searchBox);
-  const definitions=[['관제',['agent','ask','incidents','tasks','history']],['자원 관리',['nodes','registrations','clusters','clusters','observability']],['자동화',['inventories','museum','job-templates','automation-jobs','codegen','autopilot','autopilot-history','autopilot-policy','services']],['운영 관리',['security','knowledge','rag','settings','tokens','users']],['로그 수집',['collect','gateway']]],groups=[];
-  nav.replaceChildren();
+  const definitions=[
+   ['관제·장애',['agent','ask','incidents','history']],
+   ['노드·수집',['nodes','registrations','clusters','observability','collect','gateway']],
+   ['감시·복구',['services','universal','autopilot','autopilot-policy','autopilot-history']],
+   ['자동화 작업',['inventories','museum','job-templates','automation-jobs','codegen','tasks']],
+   ['보안·지식',['security','knowledge','rag']],
+   ['관리',['settings','tokens','users']]
+  ],groups=[];
+  const labels={tasks:'저장된 런북·스크립트',history:'운영 기록 조회',registrations:'노드 등록 정보',collect:'로그 가져오기',gateway:'원격 저널 수집','autopilot-history':'자동 복구 이력','autopilot-policy':'자동 복구 정책','automation-jobs':'Museum 실행 이력'};
+  for(const [key,label] of Object.entries(labels)){
+   const link=links.get(key),span=link?.querySelector('span');
+   if(span){link.dataset.alias=span.textContent;span.textContent=label;link.title=label}
+  }
   for(const [label,keys]of definitions){const group=document.createElement('details');group.className='tl-nav-group';const summary=document.createElement('summary'),name=document.createElement('span'),count=document.createElement('span'),chevron=svg(['m9 5 7 7-7 7']);name.textContent=label;count.className='tl-nav-count';count.textContent=String(keys.filter(k=>links.has(k)).length);count.setAttribute('aria-hidden','true');chevron.classList.add('tl-nav-chevron');summary.append(name,count,chevron);const body=document.createElement('div');body.className='tl-nav-links';for(const k of keys)if(links.has(k))body.append(links.get(k));group.append(summary,body);nav.append(group);groups.push({group,keys,count})}
   // Preserve plugin-provided routes that are absent from this version's groups.
   const grouped=new Set(definitions.flatMap(([,keys])=>keys));for(const [key,a]of links)if(!grouped.has(key))nav.append(a);
@@ -19,7 +30,7 @@
   const backdrop=document.createElement('button');backdrop.type='button';backdrop.className='tl-nav-backdrop';backdrop.hidden=true;backdrop.tabIndex=-1;backdrop.setAttribute('aria-label','메뉴 닫기');shell.append(backdrop);
   const media=window.matchMedia('(max-width:900px)');let open=false,returnFocus=null;
   function setMenu(value,restore=false){open=media.matches&&value;shell.classList.toggle('mobile-menu-open',open);document.body.classList.toggle('tl-menu-open',open);menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-controls','app-navigation');backdrop.hidden=!open;sidebar.inert=media.matches&&!open;workspace.inert=open;if(media.matches)sidebar.setAttribute('aria-hidden',String(!open));else sidebar.removeAttribute('aria-hidden');if(open){returnFocus=document.activeElement;close.focus()}else if(restore&&media.matches)(returnFocus?.isConnected?returnFocus:menu).focus()}
-  function filter(){const q=search.value.trim().toLocaleLowerCase();let visible=0;for(const [key,a]of links){a.hidden=(a.dataset.adminOnly==='true'&&a.dataset.authorized!=='true')||(!!q&&!a.textContent.toLocaleLowerCase().includes(q));if(!a.hidden)visible++}for(const {group,keys,count}of groups){const n=keys.filter(k=>links.has(k)&&!links.get(k).hidden).length;group.hidden=!n;count.textContent=String(n);if(q&&n)group.open=true}empty.hidden=visible>0}
+  function filter(){const q=search.value.trim().toLocaleLowerCase();let visible=0;for(const [key,a]of links){a.hidden=(a.dataset.adminOnly==='true'&&a.dataset.authorized!=='true')||(!!q&&!(a.textContent+' '+(a.dataset.alias||'')).toLocaleLowerCase().includes(q));if(!a.hidden)visible++}for(const {group,keys,count}of groups){const n=keys.filter(k=>links.has(k)&&!links.get(k).hidden).length;group.hidden=!n;count.textContent=String(n);if(q&&n)group.open=true}empty.hidden=visible>0}
   function active(){const route=location.hash.slice(1)||'nodes';for(const [key,a]of links){const selected=key===route;a.classList.toggle('active',selected);if(selected)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}for(const {group,keys}of groups){const selected=keys.includes(route);group.dataset.active=String(selected);if(!search.value.trim())group.open=selected}if(route==='login'&&!search.value.trim())groups.find(g=>g.keys.includes('users')).group.open=true;filter()}
   window.addEventListener('rag:permission',filter);search.addEventListener('input',filter);search.addEventListener('keydown',e=>{if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation();search.value='';filter()}});
   menu.onclick=()=>setMenu(!open,true);close.onclick=()=>setMenu(false,true);backdrop.onclick=()=>setMenu(false,true);

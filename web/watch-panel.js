@@ -3,8 +3,13 @@ let watchSnapshot={status:{},items:[]};
 let watchPage=0,watchSelectedHost='';
 function watchState(item,status,now=Date.now()){
  if(item.status==='unknown'&&new Date(item.at).getFullYear()<2000)return 'unknown';
- const at=new Date(item.at).getTime(),limit=Math.max((status.interval_seconds||60)*3000,180000);
+ const at=new Date(item.at).getTime(),limit=status.inspection_freshness_seconds>0?status.inspection_freshness_seconds*1000:Math.max((status.interval_seconds||60)*3000,180000);
  return !Number.isFinite(at)||now-at>limit?'stale':(['normal','warning','critical'].includes(item.status)?item.status:'unknown');
+}
+function watchInterval(seconds){
+ if(!Number.isFinite(seconds)||seconds<=0)return '—';
+ if(seconds%3600===0)return seconds/3600+'시간';
+ return seconds%60===0?seconds/60+'분':seconds+'초';
 }
 function watchMetric(value){return typeof value==='number'&&Number.isFinite(value)&&value>=0?Math.min(100,value):null;}
 function watchSummary(text){return String(text||'').split('\n').map(line=>line.replace(/^\s*(?:[-*]|\d+\.)\s+/,'').replace(/\*\*|`|^#+\s*/g,'').trim()).filter(line=>line&&!/^(관측 사실|원인 추정|권장 조치)[:：]?$/.test(line)).slice(0,2).join(' ');}
@@ -20,11 +25,13 @@ function initWatchPanel(){
  const view=document.getElementById('view-agent');if(!view||document.getElementById('watch-overview'))return;
  const heading=view.querySelector('.section-heading h2');if(heading?.firstChild?.nodeType===3)heading.firstChild.textContent='감시 현황 ';
  const overview=watchElement('div','watch-overview');overview.id='watch-overview';overview.setAttribute('aria-label','현재 감시 요약');
- for(const [id,label] of [['state','감시 상태'],['nodes','최근 노드 상태'],['llm','AI 분석'],['cycle','점검 주기']]){
+ for(const [id,label] of [['state','감시 상태'],['nodes','최근 노드 상태'],['llm','모델 연결'],['cycle','점검 주기']]){
   const stat=watchElement('div','watch-stat');stat.append(watchElement('span','watch-stat-label',label));const value=watchElement('strong','watch-stat-value','확인 중');value.id='watch-'+id;stat.append(value);overview.append(stat);
  }
  document.getElementById('agent-status').before(overview);
  const model=watchElement('p','meta');model.id='watch-model-health';model.setAttribute('role','status');overview.after(model);
+ const load=watchElement('p','meta');load.id='watch-model-attempts';load.hidden=true;model.after(load);
+ const gpu=watchElement('p','meta');gpu.id='watch-gpu';load.after(gpu);
  const toolbar=watchElement('div','watch-toolbar');const input=watchElement('input','watch-search');input.id='watch-search';input.type='search';input.placeholder='노드 이름 검색';input.setAttribute('aria-label','최근 점검 노드 검색');
  const label=watchElement('label','watch-filter-label','상태');label.htmlFor='watch-filter';const filter=watchElement('select','watch-filter');filter.id='watch-filter';
  for(const [value,name] of [['all','전체'],['critical','장애'],['warning','주의'],['normal','정상'],['unknown','근거 부족'],['stale','수집 지연']]){const opt=document.createElement('option');opt.value=value;opt.textContent=name;filter.append(opt);}
@@ -37,7 +44,7 @@ function initWatchPanel(){
  if(access&&title){const details=watchElement('details','watch-access-details'),summary=watchElement('summary','','에이전트별 접근 기록');details.append(summary);title.before(details);const intro=title.nextElementSibling;details.append(title);if(intro)details.append(intro);details.append(access);}
 }
 function watchAnalysisText(item,configured){
- const states={queued:'AI 분석 대기',running:'AI 분석 중',failed:'AI 분석 실패',cancelled:'AI 분석 취소',interrupted:'AI 분석 중단 · 새 근거 대기',stale:'과거 근거 분석',superseded:'최신 근거 분석 대기',reused:'이전 관측의 AI 분석'};
+ const states={previous_pending:'이전 점검 분석 대기·진행 중',cooldown:'중복 분석 생략 · 다음 주기 대기',queued:'AI 분석 대기',running:'AI 분석 중',failed:'AI 분석 실패',cancelled:'AI 분석 취소',interrupted:'AI 분석 중단 · 새 근거 대기',stale:'과거 근거 분석',superseded:'최신 근거 분석 대기',reused:'이전 관측의 AI 분석'};
  if(states[item.analysis_state])return states[item.analysis_state]+(item.analysis_error?' · '+item.analysis_error:'');
  return inspectionAIText(item,configured);
 }
@@ -46,7 +53,7 @@ function renderWatchStatus(status,inspections){
  const counts={normal:0,warning:0,critical:0,unknown:0,stale:0};for(const item of latest.values())counts[watchState(item,status)]++;
  const hasRun=new Date(status.last_run).getFullYear()>2000;const at=hasRun?new Date(status.last_run).getTime():NaN,stale=Number.isFinite(at)&&Date.now()-at>Math.max((status.interval_seconds||60)*3000,180000);
  const state=document.getElementById('watch-state');state.textContent=status.last_error?'점검 오류':status.running?'노드 점검 중':stale?'점검 지연':hasRun?'다음 점검 대기':'첫 점검 대기';state.dataset.state=status.last_error?'error':status.running?'running':stale?'stale':'idle';
- document.getElementById('watch-nodes').textContent=latest.size?`정상 ${counts.normal} · 주의 ${counts.warning} · 장애 ${counts.critical}`:'수집 기록 없음';
+ document.getElementById('watch-nodes').textContent=latest.size?`정상 ${counts.normal} · 주의 ${counts.warning} · 장애 ${counts.critical}`:'수집 기록 없음';
  document.getElementById('watch-nodes').title=`근거 부족 ${counts.unknown} · 수집 지연 ${counts.stale}`;
  const queue=status.analysis_queue||{};
  const model=status.model_health;
@@ -57,7 +64,23 @@ function renderWatchStatus(status,inspections){
  ai.dataset.state=model?(['unreachable','connection_error','probe_timeout','misconfigured','unavailable','probe_forbidden'].includes(model.connection)?'error':'idle'):status.last_ai_error?'error':'idle';
  const modelLine=document.getElementById('watch-model-health');
  if(modelLine){modelLine.hidden=!model||model.connection==='disabled';modelLine.textContent=model?[model.model,inference,model.queue==='saturated'?'분석 대기열 포화':model.queue==='active'?'분석 중':'',`실행 ${queue.running||0} · 대기 ${queue.queued||0}`,model.last_success?'마지막 정상 응답 '+new Date(model.last_success).toLocaleString('ko-KR'):'정상 응답 기록 없음'].filter(Boolean).join(' · '):'';}
- document.getElementById('watch-cycle').textContent=`${status.interval_seconds||'—'}초마다`;
+ const gpu=model?.gpu, gpuLine=document.getElementById('watch-gpu');
+ gpuLine.replaceChildren(watchElement('strong','','모델 PC · GPU 0　'));
+ if(gpu&&Date.now()-Date.parse(gpu.at)<60000){
+  const meter=document.createElement('meter');meter.max=100;meter.value=gpu.percent;meter.setAttribute('aria-label','GPU 사용률');
+  const usage=watchElement('span','', ' '+gpu.percent+'%');usage.prepend(meter);
+  gpuLine.append(usage,watchElement('span','','VRAM '+gpu.used_mib.toLocaleString()+' / '+gpu.total_mib.toLocaleString()+' MiB'),watchElement('span','',gpu.watts+' W'),watchElement('time','',new Date(gpu.at).toLocaleTimeString('ko-KR')));
+ }else gpuLine.append(gpu?'측정 지연':'측정값 없음');
+ gpuLine.title='모델 PC의 첫 번째 GPU 전체 사용량입니다. 다른 앱도 포함됩니다.';
+ const attempts=model?.agent_attempts,load=document.getElementById('watch-model-attempts');
+ load.hidden=!attempts||model.connection==='disabled';
+ if(!load.hidden){
+  const counts=[['노드 진단',attempts.node],['협업 토론',attempts.discussion],['자율 탐색',attempts.universal]];
+  const label=watchElement('strong','','서버 시작 후 모델 호출 시도');
+  load.replaceChildren(label,...counts.map(([name,count])=>watchElement('span','',name+' '+count+'회')));
+  load.title='세 기능의 누적 호출 시도입니다. 사용자 질문, 연결 점검, 임베딩, 모델 서버 내부 재시도는 제외합니다.';
+ }
+ document.getElementById('watch-cycle').textContent=`관측 ${watchInterval(status.interval_seconds)} · AI ${watchInterval(status.ai_interval_seconds)}`;
  const line=document.getElementById('agent-status');line.textContent=(hasRun?'마지막 점검 '+new Date(status.last_run).toLocaleString('ko-KR'):'아직 완료한 점검 없음')+` · 근거 부족 ${counts.unknown}대 · 수집 지연 ${counts.stale}대`;
  if(status.last_error||!model&&status.last_ai_error){line.textContent+=' · '+(status.last_error||status.last_ai_error);line.dataset.state='error';}else line.dataset.state='normal';
 }
@@ -82,9 +105,11 @@ function renderWatchInspections(latest,status){
    const bar=watchElement('span','watch-meter');bar.setAttribute('aria-hidden','true');bar.style.setProperty('--level',(value||0)+'%');if(value!==null&&value>=85)bar.classList.add('high');metric.append(bar);metrics.append(metric);
   }card.append(metrics);if(typeof nodeWorkBlock==='function')card.append(nodeWorkBlock(item.host));
   const summary=watchElement('p','analysis watch-analysis',watchSummary(item.analysis)||'수집된 서비스 상태와 지표를 기준으로 점검했습니다.');card.append(summary);
-  const details=watchElement('details','watch-evidence'),caption=watchElement('summary','','분석 · 근거 '+(item.evidence||[]).length+'건');details.append(caption);
-  details.append(watchElement('p','',item.analysis||'AI 분석 결과가 없습니다. 아래 수집 근거를 확인하세요.'));
-  details.addEventListener('toggle',async()=>{if(!details.open||details.dataset.loaded)return;details.dataset.loaded='loading';const body=watchElement('div','meta','상세 근거 조회 중…');details.append(body);try{const rows=await call('/api/inspections?host='+encodeURIComponent(item.host));const last=rows[0];body.textContent=last?[last.analysis,...(last.evidence||[]).slice(-8).map(e=>e.source+' · '+e.message)].filter(Boolean).join('\n'):'아직 상세 점검 기록이 없습니다.';details.dataset.loaded='yes'}catch(e){body.textContent=e.message;delete details.dataset.loaded}});
+  const details=watchElement('details','watch-evidence'),caption=watchElement('summary','','분석 · 근거 '+inspectionEvidenceCount(item)+'건');details.dataset.inspection=item.id||'';details.append(caption);
+  const analysis=watchElement('p','',item.analysis||'아직 분석 기록이 없습니다.');details.append(analysis);
+  details.addEventListener('toggle',async()=>{if(!details.open||details.dataset.loaded)return;details.dataset.loaded='loading';const body=watchElement('div','meta','상세 근거 조회 중…');details.append(body);try{const rows=await call('/api/inspections?host='+encodeURIComponent(item.host));const last=rows.find(row=>row.id===item.id);
+  if(last?.analysis)analysis.textContent=last.analysis;
+  body.textContent=last?(last.evidence||[]).slice(-8).map(e=>e.source+' · '+e.message).join('\n')||'상세 근거가 없습니다.':'해당 점검 기록이 없습니다. 새로고침 후 확인하세요.';details.dataset.loaded='yes'}catch(e){body.textContent=e.message;delete details.dataset.loaded}});
   const uncertainty=inspectionUncertainty(item);if(uncertainty)details.append(watchElement('small','',uncertainty));
   for(const ev of (item.evidence||[]).slice(-8)){details.append(watchElement('p','',`${ev.source} · ${ev.message}`));}card.append(details);list.append(card);
  }

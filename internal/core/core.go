@@ -466,6 +466,8 @@ func (s *Store) IsNodeRemoved(host string) bool {
 }
 
 type Store struct {
+	slot                 string
+	previous             os.FileInfo
 	pruneArchiveCache    *pruneArchiveCache
 	observationFreshness time.Duration
 	workMu               sync.Mutex
@@ -507,7 +509,15 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
+var deltaSave func(*Store) error
+
 func (s *Store) save() error {
+	if deltaSave != nil && os.Getenv("KIKI_DELTA_SAVE") == "1" {
+		return deltaSave(s)
+	}
+	return s.saveFull()
+}
+func (s *Store) saveFull() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0700); err != nil {
 		return err
 	}

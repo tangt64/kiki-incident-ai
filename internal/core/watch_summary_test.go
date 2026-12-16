@@ -16,7 +16,7 @@ func TestWatchSummaryCoversFleetWithoutEvidencePayload(t *testing.T) {
 		s.SaveInspection(NodeInspection{Host: "node-2", At: time.Now(), Status: "normal"})
 	}
 	rows := s.WatchSummaries()
-	if len(rows) != 2 || rows[0].Status != "critical" || len(rows[0].Evidence) != 0 || len([]rune(rows[0].Analysis)) > 241 {
+	if len(rows) != 2 || rows[0].Status != "critical" || rows[0].EvidenceCount != 1 || len(rows[0].Evidence) != 0 || len([]rune(rows[0].Analysis)) > 241 {
 		t.Fatalf("bad summaries: %+v", rows)
 	}
 	s.RegisterNode("node-3", "10.0.0.3")

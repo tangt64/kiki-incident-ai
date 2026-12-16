@@ -152,6 +152,11 @@ func streamJSON(w io.Writer, v reflect.Value) error {
 			if err := streamJSON(w, fv); err != nil {
 				return err
 			}
+			if a, ok := w.(interface{ align() error }); ok && v.Type() == reflect.TypeOf(State{}) {
+				if err := a.align(); err != nil {
+					return err
+				}
+			}
 		}
 		return write("}")
 	case reflect.Slice, reflect.Array:

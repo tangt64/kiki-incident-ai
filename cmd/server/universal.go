@@ -218,6 +218,7 @@ func (p universalPlanner) Plan(ctx context.Context, r universal.Resource, e univ
 			}
 		}
 	}
+	p.u.llm.countAttempt("universal")
 	return (universal.LocalPlanner{Endpoint: v.URL, Model: v.Model, APIKey: p.u.llm.key(), Knowledge: refs}).Plan(ctx, r, e, a)
 }
 func (u *universalRuntime) run(ctx context.Context) bool {

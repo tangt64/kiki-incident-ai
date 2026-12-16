@@ -151,6 +151,11 @@ func TestUniversalFailureBoundaries(t *testing.T) {
 func TestUniversalMoreThanSixTargets(t *testing.T) {
 	p := &testProvider{state: "healthy"}
 	e, policy := fixture(p)
+	calls := 0
+	e.Planner = planFunc(func(_ context.Context, _ Resource, v Evidence, _ []string) (Choice, error) {
+		calls++
+		return Choice{Action: "satisfied", EvidenceID: v.ID}, nil
+	})
 	policy.Targets = nil
 	e.Targets = func() []Target {
 		out := []Target{}
@@ -161,6 +166,15 @@ func TestUniversalMoreThanSixTargets(t *testing.T) {
 	}
 	_ = e.Run(testContext(t))
 	l, _ := e.Snapshot()
+	if calls != 0 {
+		t.Errorf("20 healthy resources: %d planner calls", calls)
+	}
+	for _, record := range l.Records {
+		if record.State != "observed_healthy" || len(record.Choices) > 0 {
+			t.Errorf("unexpected healthy state %s", record.State)
+			break
+		}
+	}
 	if len(l.Records) != 20 || p.executed != 0 {
 		t.Fatal(len(l.Records), p.executed)
 	}

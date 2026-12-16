@@ -234,3 +234,147 @@ fieldset {min-width:0;border-color:var(--border);border-radius:10px}
 #sidebar-autopilot-status[data-mode=paused] .sidebar-autopilot-indicator{border-radius:1px;background:linear-gradient(to right,#9b6816 0 35%,white 35% 65%,#9b6816 65% 100%)}
 #sidebar-autopilot-status[data-mode=recovering] .sidebar-autopilot-indicator{border-radius:1px;background:#175cd3;transform:rotate(45deg)}
 @media(prefers-reduced-motion:reduce){#conversation-speakers .conversation-speaker{transition:none}}
+
+/* 감시와 실행 상태는 서로 독립적으로 표시한다. */
+#view-autopilot .section-heading h2 {margin:0}
+#autopilot-state {padding:14px 16px}
+#autopilot-state .operational-statuses {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}
+.auto-status-line {display:flex;flex-direction:column;align-items:start;gap:5px}
+.auto-status-line>span:first-child {font-size:12px;font-weight:650;color:#465e79}
+.auto-status-line .auto-badge {white-space:normal;line-height:1.5;word-break:keep-all}
+#autopilot-state p {margin:12px 0 0;padding-top:10px;border-top:1px solid #7891a83b;font-size:13px;line-height:1.6}
+#autopilot-current-hosts {margin:8px 0 16px;font-size:12px}
+#autopilot-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border:0}
+#autopilot-stats .auto-stat {display:flex;flex-direction:column;gap:4px;align-items:start;margin:0;padding:10px 14px;border:1px solid #dbe5f3;border-radius:10px;background:white;color:#304762;position:relative;text-align:left;font-weight:600}
+#autopilot-stats .auto-stat::after {content:"";position:absolute;right:14px;top:16px;width:6px;height:6px;border-right:1.5px solid #6882a4;border-top:1.5px solid #6882a4;transform:rotate(45deg)}
+#autopilot-stats .auto-stat:is(:hover,:focus-visible) {border-color:#5988f8;background:#f4f8ff}
+#autopilot-stats .auto-stat span {font-size:12px;color:inherit}
+#autopilot-stats .auto-stat strong {font-size:23px;margin:0}
+#view-autopilot .auto-filters {display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+#view-autopilot .auto-filters h3 {margin:0 auto 0 0;align-self:center}
+#view-autopilot .auto-filters label {margin:0;min-width:0}
+#view-autopilot .auto-filters select {margin:5px 0 0;width:100%}
+#view-autopilot .auto-health:empty {display:none}
+@media(max-width:760px){
+ #autopilot-state .operational-statuses {grid-template-columns:1fr;gap:6px}
+ .auto-status-line {display:grid;grid-template-columns:32px 1fr;align-items:center;justify-items:start}
+ #autopilot-stats .auto-stat {padding:10px}
+ #autopilot-stats .auto-stat::after {right:10px}
+ #view-autopilot .auto-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #view-autopilot .auto-filters h3 {grid-column:1/-1}
+}
+@media(max-width:370px){#autopilot-stats {grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 같은 대화창을 데스크톱 사이드바와 작은 화면의 모달에서 사용한다. */
+#conversation-drawer {margin:0 0 0 auto;width:min(100%,460px);height:100dvh;max-height:100dvh;max-width:100%;padding:0;border:0;border-radius:0;background:#f7faff;color:inherit}
+#conversation-drawer::backdrop {background:#10243b70}
+html:has(#conversation-drawer[open]) {overflow:hidden}
+#conversation-close {display:none}
+#conversation-drawer #conversation-close {display:block;min-height:36px;padding:6px 14px}
+#conversation-drawer #conversation-panel {height:100%;margin:0;border-radius:0;padding:12px 16px max(12px,env(safe-area-inset-bottom));border:0}
+.workspace>#conversation-panel {height:calc(100dvh - var(--header-height,100px));position:sticky;top:0;padding:12px}
+:is(.workspace,#conversation-drawer)>#conversation-panel {overflow-y:auto;overscroll-behavior:contain}
+#conversation-panel .conversation-head {align-items:center}
+#conversation-panel .conversation-head h2 {margin:0;font-size:16px}
+#conversation-panel .watch-conversation-controls {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0 5px}
+#conversation-panel .watch-conversation-field {gap:3px}
+#conversation-panel .watch-conversation-field select {font-size:13px;padding:6px 8px;min-height:36px}
+#conversation-panel #conversation-status {font-size:12px;line-height:1.5;margin:2px 0 7px}
+#conversation-panel #conversation-speakers {margin:0 0 6px;gap:4px;padding:5px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#conversation-speakers .conversation-speaker {padding:2px 0;gap:0;word-break:keep-all}
+#conversation-speakers .crew-character {width:34px;height:34px}
+#conversation-speakers .conversation-speaker[data-discussing=true] {background:#e0edff}
+#conversation-panel .conversation-activity-details {margin:0 0 5px}
+#conversation-panel .conversation-activity-details>summary {padding:7px 10px}
+#conversation-panel .conversation-activity-body {max-height:28dvh;overflow-y:auto}
+#conversation-panel button {margin:0}
+#conversation-panel .conversation-scroll-tools {margin:0 0 6px;align-items:start;gap:6px}
+#conversation-panel .conversation-scroll-tools details {flex:1;min-width:0;margin:0}
+#conversation-panel .conversation-scroll-tools:has(details[open]) {flex-wrap:wrap}
+#conversation-panel .conversation-scroll-tools details[open] {flex-basis:100%}
+#conversation-panel #conversation-scroll-state {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#conversation-panel #conversation-latest {min-height:35px;padding:4px 8px}
+:is(.workspace,#conversation-drawer)>#conversation-panel #conversation-list {flex:1 1 0;height:auto;min-height:136px;padding:8px;background:#edf3fb;overflow-anchor:none}
+#conversation-panel .conversation-question-form {margin-top:8px;padding-top:0;border:0}
+#conversation-panel .conversation-question-form textarea {display:block;min-height:48px;padding:6px 10px;margin:0}
+#conversation-panel .conversation-question-actions {flex-wrap:wrap}
+#conversation-panel .conversation-question-actions button {min-height:36px;padding:6px 10px}
+#conversation-panel .conversation-foot {margin:6px 0 0;padding:0;border:0}
+#conversation-panel .conversation-reference {max-height:16dvh;overflow:auto}
+#conversation-panel .incident-mention-hint {margin:3px 0}
+#conversation-panel .conversation-question-form:not(:has(textarea[aria-expanded=true])) .incident-mention-hint {display:none}
+#conversation-drawer .conversation-question-form textarea {font-size:16px}
+@media(min-width:1060px){
+ .workspace>header>div:first-child {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;flex:1;min-width:0}
+ .workspace>header :is(#page-title,#page-subtitle) {grid-column:1}
+ .workspace>header #header-discussion:not([hidden]) {grid-column:2;grid-row:1/3;justify-content:end;max-width:360px;margin:0 8px}
+ .workspace>header #discussion-freshness {grid-column:1/-1}
+}
+@media(max-height:820px){
+ :is(.workspace,#conversation-drawer)>#conversation-panel #conversation-speakers {grid-template-columns:repeat(7,minmax(0,1fr))}
+ :is(.workspace,#conversation-drawer)>#conversation-panel .conversation-speaker>span:not(.crew-character) {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media(max-height:690px){
+ #conversation-panel .watch-conversation-field label {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #conversation-panel .conversation-foot {font-size:10px}
+}
+
+#conversation-list[data-empty=true]::before {content:"선택한 범위에 대화가 없습니다.";margin:auto;color:#506680;font-size:12px;text-align:center}
+
+#autopilot-stats .has-records:is(.idle,.ready,.running) strong {color:#194ecc}
+#autopilot-stats .has-records:is(.needs_analysis,.blocked) strong {color:#a34b08}
+#conversation-panel #conversation-speakers {max-height:158px;overflow-y:auto}
+#conversation-panel .conversation-message {padding:9px 10px}
+#conversation-panel .conversation-message p {margin:5px 0}
+#conversation-panel .conversation-message small {margin-top:3px}
+#conversation-panel .conversation-question-actions>span:empty {display:none}
+#conversation-panel #conversation-question-send {margin-left:auto}
+#conversation-panel #conversation-question-status:not(:empty) {flex-basis:100%}
+#conversation-panel #conversation-latest:disabled {color:#486482;opacity:1}
+@media(max-width:700px){
+ .workspace>header:has(#conversation-toggle:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+ .workspace>header:has(#conversation-toggle:not([hidden]))>div:first-child {display:contents}
+ .workspace>header:has(#conversation-toggle:not([hidden])) .header-actions {grid-column:2;grid-row:1;justify-content:end}
+ .workspace>header :is(#page-subtitle,#header-discussion,#discussion-freshness) {grid-column:1/-1;margin-top:0}
+ .workspace>header #page-title {min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+}
+@media(max-width:360px){
+ .workspace>header .header-actions button {padding:6px 8px}
+ .workspace>header #page-title {font-size:18px}
+}
+
+#view-agent #watch-model-attempts:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;background:#f3f7ff;border:1px solid #dbe5fa;border-radius:9px;padding:10px 12px;margin:10px 0;color:#294669;font-size:12px}
+#watch-model-attempts strong {color:#193861;margin-right:auto}
+#watch-model-attempts span {white-space:nowrap;font-variant-numeric:tabular-nums}
+#view-agent .watch-stat-value {word-break:keep-all}
+#view-agent #watch-model-health {line-height:1.6;margin:10px 0;font-size:12px;overflow-wrap:anywhere}
+#view-agent #watch-command-center {margin:12px 0}
+#view-agent #watch-command-center h3 {margin-top:0}
+@media(max-width:700px){
+ #view-agent #watch-model-attempts strong {flex-basis:100%}
+ #view-agent #watch-model-attempts {column-gap:10px}
+ #view-agent .watch-stat {padding:12px}
+}
+
+#watch-fleet-summary {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:10px 0 12px;line-height:1.6}
+#watch-fleet-summary strong {color:#203756;overflow-wrap:anywhere}
+#watch-fleet-summary span {display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:#354c69;font-variant-numeric:tabular-nums}
+#watch-fleet-summary span::before {content:'';width:7px;height:7px;border-radius:50%;background:#8092ac}
+#watch-fleet-summary [data-level=empty]::before {background:transparent;box-shadow:inset 0 0 0 1px #9daec5}
+#watch-fleet-summary [data-level=critical] {color:#b12134;font-weight:700}
+#watch-fleet-summary [data-level=critical]::before {background:#d42b40}
+#watch-fleet-summary [data-level=normal]::before {background:#15845c}
+#watch-fleet-summary :is([data-level=warning],[data-level=stale])::before {background:#c0710b}
+#conversation-speakers .conversation-speaker {position:relative}
+#conversation-speakers .conversation-speaker:is([data-state=running],[data-state=queued],[data-state=failed])::after {
+ content:'';position:absolute;top:6px;right:5px;border-radius:50%;width:8px;height:8px;background:#1760d2;box-shadow:0 0 0 2px #fff
+}
+#conversation-speakers .conversation-speaker[data-state=queued]::after {background:#be6c00}
+#conversation-speakers .conversation-speaker[data-state=failed]::after {background:#cd3347}
+#conversation-panel #conversation-speakers .conversation-speaker[data-discussing=true] {background:#e3edff;box-shadow:inset 0 0 0 1px #92b7f6}
+#conversation-speakers .conversation-speaker[data-discussing=true]::after {display:none}
+
+#watch-gpu {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:12px;font-variant-numeric:tabular-nums;color:#354c69}
+#watch-gpu > * {white-space:nowrap}
+#watch-gpu meter {vertical-align:middle}
+#watch-gpu time {color:#526783}

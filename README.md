@@ -55,6 +55,8 @@ LLM은 설정 화면에서 OpenAI 호환 채팅 API 주소와 모델명을 지�
 - [비공식 배포 범위·검토 결과](docs/unofficial-release.md)
 - [Museum 복구와 Qdrant 운영 검증](docs/museum-recovery-production-20261130.md)
 - [운영 배포·검증 기록](docs/deployment-history.md)
+- [상시 감시·에이전트 기능과 모델 호출 관리](docs/agent-inference.md)
+- [삭제된 노드 로그 일괄 정리와 백업](docs/history-prune.md)
 - [저장소 첫 화면 최종 확인·캡처](docs/repository-final-verification.md)
 - [PC·모바일·RAG 화면 캡처](docs/screenshots/README.md)
 - [main 통합·기본 브랜치 변경](docs/main-integration-20261101.md)

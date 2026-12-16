@@ -15,17 +15,18 @@ import (
 const autoRepairRunbookID = "generated-service-restart"
 
 type conversationCoordinator struct {
-	monitorStatus     func() any
-	autopilot         *autopilotRuntime
-	activities        *agentActivityRegistry
-	agents            *agentRegistry
-	store             *core.Store
-	runbooks          *runbookService
-	automation        *automationSettings
-	llm               *llmSettings
-	respond           func(context.Context, string, string, string) (string, error)
-	analysisQueue     *analysis.Queue
-	preparationCursor int
+	monitorStatus      func() any
+	autopilot          *autopilotRuntime
+	activities         *agentActivityRegistry
+	agents             *agentRegistry
+	store              *core.Store
+	runbooks           *runbookService
+	automation         *automationSettings
+	llm                *llmSettings
+	respond            func(context.Context, string, string, string) (string, error)
+	analysisQueue      *analysis.Queue
+	discussionInterval time.Duration
+	preparationCursor  int
 }
 
 func (c *conversationCoordinator) say(round, role, host, incidentID, message string) {
@@ -169,7 +170,7 @@ func (c *conversationCoordinator) round(ctx context.Context, trigger string, ins
 	mode := "규칙 기반"
 	for _, item := range inspections {
 		if item.AIUsed {
-			mode = "Local LLM 분석 포함"
+			mode = "이전 Local LLM 분석 참고"
 			break
 		}
 	}
@@ -181,7 +182,9 @@ func (c *conversationCoordinator) round(ctx context.Context, trigger string, ins
 		finish(nil)
 	}
 	if candidate.ID == "" {
-		c.discuss(ctx, roundID, inspections, candidate, plan, fmt.Errorf("복구 대상 Incident 없음"))
+		if trigger != "scheduled" || len(inspections) > 0 {
+			c.discuss(ctx, roundID, inspections, candidate, plan, fmt.Errorf("복구 대상 Incident 없음"))
+		}
 		say("observer", "", "", observerText)
 		say("proposer", "", "", "검사 에이전트의 상태 요약을 확인했습니다. 현재 근거로 제안할 수 있는 서비스 복구안은 없습니다.")
 		say("auditor", "", "", "조치 에이전트의 판단에 동의합니다. 승인할 복구안이 없어 서버 변경은 진행하지 않습니다.")

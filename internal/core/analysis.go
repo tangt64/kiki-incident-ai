@@ -24,6 +24,7 @@ type AnalysisJob struct {
 	IncidentID            string           `json:"incident_id,omitempty"`
 	ObservationID         string           `json:"observation_id,omitempty"`
 	Observations          []ObservationRef `json:"observations,omitempty"`
+	SignalVersion         string           `json:"signal_version,omitempty"`
 	InputVersion          string           `json:"input_version"`
 	ConfigVersion         string           `json:"config_version,omitempty"`
 	Model                 string           `json:"model,omitempty"`
@@ -206,6 +207,14 @@ func boundedAnalysisText(v string) string {
 		runes = runes[:6000]
 	}
 	return string(runes)
+}
+
+// AnalysisInputsCurrent allows workers to stop before spending more inference
+// on superseded observations. FinishAnalysis still rechecks under the write lock.
+func (s *Store) AnalysisInputsCurrent(job AnalysisJob) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.analysisObservationsCurrentLocked(job)
 }
 
 func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {

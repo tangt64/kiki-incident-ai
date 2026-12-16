@@ -19,6 +19,10 @@ func registerHistoryPrune(mux *http.ServeMux, s *core.Store, root string) {
 		if !admin(w, r) {
 			return
 		}
+		if r.URL.Query().Get("include_empty") == "true" {
+			respond(w, 200, s.RemovedNodeArchiveCandidates())
+			return
+		}
 		respond(w, 200, s.RemovedNodeHistory())
 	})
 	type input struct {
@@ -32,7 +36,7 @@ func registerHistoryPrune(mux *http.ServeMux, s *core.Store, root string) {
 				return
 			}
 			var in input
-			d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768))
+			d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 			d.DisallowUnknownFields()
 			if d.Decode(&in) != nil {
 				http.Error(w, "invalid prune request", 400)
