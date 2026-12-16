@@ -132,7 +132,7 @@ fieldset {min-width:0;border-color:var(--border);border-radius:10px}
  .app-shell {grid-template-columns:minmax(0,1fr)}
  .app-shell>.sidebar {position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 42px));height:100dvh;max-height:100dvh;overflow-y:auto;transform:translateX(-110%);transition:transform .18s ease;z-index:110;box-shadow:12px 0 36px #10233f20}
  .mobile-menu-open>.sidebar {transform:translateX(0)}
- .sidebar #app-navigation {display:flex;flex-direction:column;overflow:visible}
+ .sidebar #app-navigation {display:flex;flex-direction:column;align-items:stretch;width:100%;overflow:visible}
  .sidebar .sidebar-heading {padding-top:40px}
  .tl-nav-close {display:grid;place-items:center;position:absolute;top:12px;right:12px;width:32px;height:32px;min-height:32px;padding:5px;border-radius:8px}
  .tl-nav-close svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2}

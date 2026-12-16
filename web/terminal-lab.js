@@ -22,9 +22,11 @@
    const link=links.get(key),span=link?.querySelector('span');
    if(span){link.dataset.alias=span.textContent;span.textContent=label;link.title=label}
   }
-  for(const [label,keys]of definitions){const group=document.createElement('details');group.className='tl-nav-group';const summary=document.createElement('summary'),name=document.createElement('span'),count=document.createElement('span'),chevron=svg(['m9 5 7 7-7 7']);name.textContent=label;count.className='tl-nav-count';count.textContent=String(keys.filter(k=>links.has(k)).length);count.setAttribute('aria-hidden','true');chevron.classList.add('tl-nav-chevron');summary.append(name,count,chevron);const body=document.createElement('div');body.className='tl-nav-links';for(const k of keys)if(links.has(k))body.append(links.get(k));group.append(summary,body);nav.append(group);groups.push({group,keys,count})}
+  const groupedNav=document.createDocumentFragment();
+  for(const [label,keys]of definitions){const group=document.createElement('details');group.className='tl-nav-group';const summary=document.createElement('summary'),name=document.createElement('span'),count=document.createElement('span'),chevron=svg(['m9 5 7 7-7 7']);name.textContent=label;count.className='tl-nav-count';count.textContent=String(keys.filter(k=>links.has(k)).length);count.setAttribute('aria-hidden','true');chevron.classList.add('tl-nav-chevron');summary.append(name,count,chevron);const body=document.createElement('div');body.className='tl-nav-links';for(const k of keys)if(links.has(k))body.append(links.get(k));group.append(summary,body);groupedNav.append(group);groups.push({group,keys,count})}
   // Preserve plugin-provided routes that are absent from this version's groups.
-  const grouped=new Set(definitions.flatMap(([,keys])=>keys));for(const [key,a]of links)if(!grouped.has(key))nav.append(a);
+  const grouped=new Set(definitions.flatMap(([,keys])=>keys));for(const [key,a]of links)if(!grouped.has(key))groupedNav.append(a);
+  nav.replaceChildren(groupedNav);
   const empty=document.createElement('p');empty.className='tl-nav-empty';empty.textContent='일치하는 메뉴가 없습니다. 검색어를 지워 전체 메뉴를 확인하세요.';empty.hidden=true;empty.setAttribute('role','status');nav.append(empty);
   const close=document.createElement('button');close.type='button';close.className='tl-nav-close';close.setAttribute('aria-label','메뉴 닫기');close.append(svg(['m6 6 12 12','M18 6 6 18']));sidebar.prepend(close);
   const backdrop=document.createElement('button');backdrop.type='button';backdrop.className='tl-nav-backdrop';backdrop.hidden=true;backdrop.tabIndex=-1;backdrop.setAttribute('aria-label','메뉴 닫기');shell.append(backdrop);
