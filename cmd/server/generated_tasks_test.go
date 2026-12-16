@@ -35,8 +35,13 @@ func TestGeneratedTaskPersistenceApprovalAndExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newRunbookService(store)
-	s.taskRemote=func(_ context.Context,_ string,_ sshCredential,args ...string)([]byte,error){if args[0]=="systemctl" {return []byte("inactive\n"),nil};return []byte("training journal"),nil}
- executions := 0
+	s.taskRemote = func(_ context.Context, _ string, _ sshCredential, args ...string) ([]byte, error) {
+		if args[0] == "systemctl" {
+			return []byte("inactive\n"), nil
+		}
+		return []byte("training journal"), nil
+	}
+	executions := 0
 	s.engineInvoke = func(_ context.Context, _ incidentEnginePlan, mode string) ([]byte, error) {
 		if mode == "execute" {
 			executions++
@@ -66,6 +71,12 @@ func TestGeneratedTaskPersistenceApprovalAndExecution(t *testing.T) {
 	request("/api/incidents/"+incident.ID+"/tasks", "root", `{"engine":"shell"}`)
 	if len(store.GeneratedTasks()) != 1 {
 		t.Fatal("duplicate artifact persisted")
+	}
+	history := httptest.NewRecorder()
+	mux.ServeHTTP(history, httptest.NewRequest("GET", "/api/incidents/"+incident.ID+"/tasks", nil))
+	var refs []core.IncidentTaskRef
+	if history.Code != 200 || json.Unmarshal(history.Body.Bytes(), &refs) != nil || len(refs) != 1 || refs[0].ID != task.ID || strings.Contains(history.Body.String(), `"code"`) {
+		t.Fatal(history.Body.String())
 	}
 	body := `{"engineer":"operator","fingerprint":"` + task.Fingerprint + `"}`
 	base := "/api/tasks/" + task.ID

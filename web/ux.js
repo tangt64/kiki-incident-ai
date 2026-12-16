@@ -6,7 +6,7 @@ function compactIncident(card,item){
  const state=document.createElement('p');state.className='incident-next-step';
  const status={new:'분석 대기',analyzed:'분석 완료',approved:'승인 기록됨',resolved:'해결 완료'}[item.status]||'분석 대기';
  const need=item.response_decision?.need;
- state.textContent=status+' · 다음 행동: '+(item.status==='resolved'?'해결 기록 확인':need==='unnecessary'?'정상 확인 근거 검토':!['analyzed','approved'].includes(item.status)||need==='pending'?'장애 분석':need==='required'?'대응안 생성 후 생성 작업에서 실행':'추가 근거 확인');
+ state.textContent=status+' · 다음 행동: '+(item.status==='resolved'?'해결 기록 확인':need==='unnecessary'?'정상 확인 근거 검토':!['analyzed','approved'].includes(item.status)||need==='pending'?'장애 분석':need==='required'?'대응안 확인 및 실행':'추가 근거 확인');
  const details=document.createElement('details');details.className='incident-detail';
  const summary=document.createElement('summary');summary.textContent='상세 · 분석 및 대응안';details.append(summary);
  if(item.operational_scope==='current'&&item.scope_reason?.includes('재확인'))state.textContent+=' · '+item.scope_reason;
@@ -14,6 +14,7 @@ function compactIncident(card,item){
  const body=document.createElement('div');body.className='incident-detail-body';
  for(const child of [...card.children])if(child!==title&&child!==meta)body.append(child);
  details.append(body);card.append(state,details);
+ if(!item.demo) attachIncidentWorkspace(card,details,body,item);
 }
 
 (()=>{

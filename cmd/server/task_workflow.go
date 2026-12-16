@@ -42,7 +42,29 @@ func recoveredTaskState(t core.GeneratedTask, state string) bool {
 	if t.Unit == liveDemoUnit {
 		return state == "inactive" || state == "unknown" || state == "active"
 	}
-	return state == "active"
+	return state == "active" || state == "oneshot-success"
+}
+
+// inactive 단독으로는 정상 복귀로 간주하지 않는다.
+func checkedUnitState(ctx context.Context, t core.GeneratedTask, read taskRead, state string) string {
+	if state != "inactive" || t.Unit == liveDemoUnit || !inspectUnitPattern.MatchString(t.Unit) {
+		return state
+	}
+	data, err := read(ctx, t, "systemctl", "show", t.Unit, "--property=LoadState,ActiveState,Type,Result,ExecMainStatus,ExecMainStartTimestampMonotonic", "--no-pager")
+	if err != nil {
+		return state
+	}
+	values := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		k, v, ok := strings.Cut(line, "=")
+		if ok {
+			values[k] = strings.TrimSpace(v)
+		}
+	}
+	if values["LoadState"] == "loaded" && values["Type"] == "oneshot" && values["ActiveState"] == "inactive" && values["Result"] == "success" && values["ExecMainStatus"] == "0" && values["ExecMainStartTimestampMonotonic"] != "" && values["ExecMainStartTimestampMonotonic"] != "0" {
+		return "oneshot-success"
+	}
+	return state
 }
 func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (core.TaskVerification, error) {
 	incident, ok := s.store.Get(t.IncidentID)
@@ -73,7 +95,7 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 		if isLiveDemoTrainingIncident(incident) {
 			err = s.store.VerifyLiveDemo(incident.ID, v.State)
 		} else {
-			err = s.store.VerifyService(incident.ID, v.State, v.Details)
+			err = s.store.VerifyService(incident.ID, v.State, fmt.Sprintf("%s · %s 실행 성공 · SSH 상태 2회 및 journal 조회 확인 · %s", t.Unit, t.Engine, v.State))
 		}
 		if err == nil {
 			err = s.store.ResolveTaskParents(t.ID)
@@ -122,7 +144,7 @@ func (s *runbookService) observeTaskRecovery(ctx context.Context, t core.Generat
 		if state == "" {
 			return state, errors.New("빈 서비스 상태")
 		}
-		return state, nil
+		return checkedUnitState(ctx, t, read, state), nil
 	}
 	state, err := readState()
 	v.State = state

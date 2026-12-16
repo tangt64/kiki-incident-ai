@@ -22,22 +22,23 @@ import (
 )
 
 type automationCodeDraft struct {
-	ID          string                `json:"id"`
-	Mode        string                `json:"mode,omitempty"`
-	Files       []codegen.ProjectFile `json:"files,omitempty"`
-	Engine      string                `json:"engine"`
-	Prompt      string                `json:"prompt"`
-	Environment string                `json:"environment"`
-	IncidentID  string                `json:"incident_id,omitempty"`
-	Code        string                `json:"code"`
-	Notes       string                `json:"notes"`
-	Model       string                `json:"model"`
-	Source      string                `json:"source"`
-	CreatedBy   string                `json:"created_by"`
-	CreatedAt   time.Time             `json:"created_at"`
-	UpdatedAt   time.Time             `json:"updated_at"`
-	Revision    int                   `json:"revision"`
-	Report      codegen.Report        `json:"report"`
+	AutomationKey string                `json:"automation_key,omitempty"`
+	ID            string                `json:"id"`
+	Mode          string                `json:"mode,omitempty"`
+	Files         []codegen.ProjectFile `json:"files,omitempty"`
+	Engine        string                `json:"engine"`
+	Prompt        string                `json:"prompt"`
+	Environment   string                `json:"environment"`
+	IncidentID    string                `json:"incident_id,omitempty"`
+	Code          string                `json:"code"`
+	Notes         string                `json:"notes"`
+	Model         string                `json:"model"`
+	Source        string                `json:"source"`
+	CreatedBy     string                `json:"created_by"`
+	CreatedAt     time.Time             `json:"created_at"`
+	UpdatedAt     time.Time             `json:"updated_at"`
+	Revision      int                   `json:"revision"`
+	Report        codegen.Report        `json:"report"`
 }
 type automationCodeService struct {
 	mu              sync.Mutex

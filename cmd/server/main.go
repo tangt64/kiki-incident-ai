@@ -183,6 +183,7 @@ func main() {
 	runbooks.registerRemediation(mux, token)
 	runbooks.registerExecutionEngines(mux, token)
 	runbooks.registerGeneratedTasks(mux, token)
+	runbooks.registerRecoveryDraft(mux, token, llm)
 	registerLiveDemoVerification(mux, s, sshCredentials, token)
 	registerChaosDemo(mux, runbooks, activities, token)
 	daybreak, err := openDaybreak(path+".daybreak.json", s, sshCredentials, activities)
@@ -247,6 +248,12 @@ func main() {
 					}
 				}
 			}
+			ctx, release, err := llm.acquire(ctx, "investigator", false)
+			if err != nil {
+				finish(err)
+				return "", err
+			}
+			defer release()
 			llm.countAttempt("node")
 			answer, err := client.Diagnose(ctx, incident, related)
 			finish(err)
@@ -266,7 +273,7 @@ func main() {
 		status := monitor.Status()
 		return agentModelStatus{status, llm.modelHealth(status)}
 	}
-	registerAgentFeed(mux, s, conversation.monitorStatus)
+	registerAgentFeed(mux, s, conversation.monitorStatus, conversation)
 	conversation.autopilot = &autopilotRuntime{}
 	agentDefinitions.workStatus = conversation.nodeWork
 	registerAutopilot(mux, token, s, automation, conversation.autopilot, activities, runbooks.execution, conversation)
@@ -282,9 +289,12 @@ func main() {
 		log.Fatal("museum initialization: ", err)
 	}
 	museum.ctx = appCtx
+	museum.automation = automation
 	museum.runbooks, museum.llm = runbooks, llm
 	museum.register(mux)
 	museum.registerIncidentRoutes(mux)
+	conversation.sweep = &recoverySweep{ctx: appCtx, vector: vectorKnowledge, museum: museum, code: automationCode, cache: map[string]cachedAdvice{}}
+	conversation.registerSweep(mux, token)
 	daybreak.registerInventoryRuns(mux, museum, appCtx)
 	clusters.registerDiagnostics(mux, s)
 	go museum.maintainHistory(appCtx)

@@ -26,6 +26,25 @@ type GeneratedTask struct {
 	Runs         []RunbookRun      `json:"runs,omitempty"`
 }
 
+type IncidentTaskRef struct {
+	ID        string    `json:"id"`
+	Engine    string    `json:"engine"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (s *Store) IncidentTaskHistory(id string) []IncidentTaskRef {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	refs := []IncidentTaskRef{}
+	for j := len(s.state.GeneratedTasks) - 1; j >= 0; j-- {
+		t := s.state.GeneratedTasks[j]
+		if t.IncidentID == id {
+			refs = append(refs, IncidentTaskRef{t.ID, t.Engine, t.CreatedAt})
+		}
+	}
+	return refs
+}
+
 func (s *Store) GeneratedTask(id string) (GeneratedTask, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -244,7 +263,7 @@ func (s *Store) LinkTaskParent(id, parent string) error {
 	return errors.New("task not found")
 }
 func (s *Store) VerifyService(id, state, details string) error {
-	if state != "active" {
+	if state != "active" && state != "oneshot-success" {
 		return errors.New("service is not active")
 	}
 	s.mu.Lock()

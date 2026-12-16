@@ -52,6 +52,9 @@ func (s *museumService) museumWaits() map[string][]string {
 }
 
 func (s *museumService) reviewMuseumStage(d museumData, j museumJob, mode, fingerprint string) error {
+	if err := s.checkAutoPolicy(j); err != nil {
+		return err
+	}
 	snap, err := s.snapshot(d, j.TemplateID)
 	if err != nil {
 		return err
@@ -189,8 +192,9 @@ func (s *museumService) registerJobs(mux *http.ServeMux) {
 			return
 		}
 		var in struct {
-			Fingerprint string `json:"fingerprint"`
-			Engineer    string `json:"engineer"`
+			Fingerprint  string `json:"fingerprint"`
+			Engineer     string `json:"engineer"`
+			AutoContinue bool   `json:"auto_continue"`
 		}
 		if !automationCodeDecode(w, r, &in) {
 			return
@@ -209,6 +213,17 @@ func (s *museumService) registerJobs(mux *http.ServeMux) {
 			}
 			if _, err := s.museumIncident(j.IncidentID, j.IncidentUnit, snap); err != nil {
 				return err
+			}
+			if in.AutoContinue {
+				incident, ok := s.store.Get(j.IncidentID)
+				if !ok || j.ProposedPolicy == "" || s.automation == nil || !s.enabled {
+					return errors.New("자율 복구 대안만 연속 실행할 수 있습니다")
+				}
+				j.AutoContinue = true
+				j.ApprovedEvidence = incident.LastSeen
+				if err := s.checkAutoPolicy(*j); err != nil {
+					return err
+				}
 			}
 			j.Status = "approved"
 			j.ApprovedBy = museumActor(r).ID
@@ -270,43 +285,11 @@ func (s *museumService) registerJobs(mux *http.ServeMux) {
 			if !automationCodeDecode(w, r, &in) {
 				return
 			}
-			if !s.enabled || !museumImage.MatchString(s.image) {
-				http.Error(w, "Museum 실행 설정과 digest로 고정한 격리 워커 이미지가 필요합니다", 409)
-				return
-			}
-			var result museumJob
-			e := s.edit(func(d *museumData) error {
-				j := museumFindJob(d, r.PathValue("id"))
-				if j == nil {
-					return errors.New("작업이 없습니다")
-				}
-				if err := s.reviewMuseumStage(*d, *j, mode, in.Fingerprint); err != nil {
-					return err
-				}
-				if mode == "check" {
-					if j.Status != "approved" && j.Status != "check_failed" {
-						return errors.New("점검할 수 있는 상태가 아닙니다")
-					}
-					j.Status = "checking"
-				} else {
-					if j.Status != "checked" {
-						return errors.New("동일 작업의 실제 사전 점검이 필요합니다")
-					}
-					j.Status = "executing"
-				}
-				j.UpdatedAt = time.Now().UTC()
-				result = *j
-				return nil
-			})
+			result, e := s.startStage(r.PathValue("id"), mode, in.Fingerprint)
 			if e != nil {
 				museumError(w, e)
 				return
 			}
-			ctx, cancel := context.WithTimeout(s.ctx, 5*time.Minute)
-			s.mu.Lock()
-			s.running[result.ID] = cancel
-			s.mu.Unlock()
-			go s.perform(ctx, cancel, result, mode)
 			respond(w, 202, result)
 		})
 	}
@@ -348,6 +331,9 @@ func (s *museumService) perform(ctx context.Context, cancel context.CancelFunc, 
 	}
 	if err == nil && mode == "execute" && job.IncidentID != "" {
 		err = s.prepareMuseumRecovery(ctx, &job)
+	}
+	if err == nil {
+		err = s.checkAutoPolicy(job)
 	}
 	if err == nil {
 		started = true
@@ -415,4 +401,43 @@ func (s *museumService) redact(job museumJob, value string) string {
 		}
 	}
 	return value
+}
+
+func (s *museumService) startStage(id, mode, fingerprint string) (museumJob, error) {
+	if !s.enabled || !museumImage.MatchString(s.image) {
+		return museumJob{}, errors.New("Museum 실행 설정과 digest로 고정한 격리 워커 이미지가 필요합니다")
+	}
+	var result museumJob
+	e := s.edit(func(d *museumData) error {
+		j := museumFindJob(d, id)
+		if j == nil {
+			return errors.New("작업이 없습니다")
+		}
+		if err := s.reviewMuseumStage(*d, *j, mode, fingerprint); err != nil {
+			return err
+		}
+		if mode == "check" {
+			if j.Status != "approved" && j.Status != "check_failed" {
+				return errors.New("점검할 수 있는 상태가 아닙니다")
+			}
+			j.Status = "checking"
+		} else {
+			if j.Status != "checked" {
+				return errors.New("동일 작업의 실제 사전 점검이 필요합니다")
+			}
+			j.Status = "executing"
+		}
+		j.UpdatedAt = time.Now().UTC()
+		result = *j
+		return nil
+	})
+	if e != nil {
+		return museumJob{}, e
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Minute)
+	s.mu.Lock()
+	s.running[result.ID] = cancel
+	s.mu.Unlock()
+	go s.perform(ctx, cancel, result, mode)
+	return result, nil
 }

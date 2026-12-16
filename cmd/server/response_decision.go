@@ -37,7 +37,7 @@ func assessServiceResponse(v core.Incident, address string, values map[string]st
 		}
 		return d
 	}
-	if incidentSignal(v) == "service-failed" && result == "success" && (active == "active" || (active == "inactive" && values["Type"] == "oneshot")) {
+	if (incidentSignal(v) == "service-failed" || (runtimeFailureEvidence(v) && incidentSignal(v) == "unknown")) && result == "success" && (active == "active" || (active == "inactive" && values["Type"] == "oneshot")) {
 		d.Need = "unnecessary"
 		d.Runbook = "none"
 		d.Reason = "현재 서비스 상태와 Result=success를 확인했습니다. 이 로그만으로 재시작·복구 스크립트를 실행할 필요는 없습니다."
@@ -74,7 +74,7 @@ func (s *runbookService) assessResponse(ctx context.Context, v core.Incident) co
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	data, err := remote(ctx, address, credential, "systemctl", "show", v.Unit, "--property=LoadState,ActiveState,Result,Type", "--no-pager")
+	data, err := remote(ctx, address, credential, "systemctl", "show", v.Unit, "--property=LoadState,ActiveState,Result,Type,ExecMainStatus,ExecMainStartTimestampMonotonic", "--no-pager")
 	values := map[string]string{}
 	for _, line := range strings.Split(string(data), "\n") {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -82,5 +82,22 @@ func (s *runbookService) assessResponse(ctx context.Context, v core.Incident) co
 			values[key] = value
 		}
 	}
-	return assessServiceResponse(v, address, values, err)
+	d := assessServiceResponse(v, address, values, err)
+	if d.Need == "unnecessary" && d.ServiceState == "inactive" && (values["ExecMainStatus"] != "0" || values["ExecMainStartTimestampMonotonic"] == "" || values["ExecMainStartTimestampMonotonic"] == "0") {
+		d.Need = "investigate"
+		d.Reason = "oneshot 실행 및 종료 코드 근거 부족"
+		d.NextAction = "실제 실행 기록 확인"
+	}
+	if err == nil && d.ServiceState == "failed" && v.Unit == "logrotate.service" {
+		b, e := remote(ctx, address, credential, "sudo", "-n", "journalctl", "-u", v.Unit, "-b", "-n", "80", "--no-pager")
+		if e != nil || strings.Contains(strings.ToLower(string(b)), "duplicate log entry") {
+			d.Need = "investigate"
+			d.Runbook = "inspect"
+			d.Reason = "로그 순환 직전 오류 조회 실패 · 재시작 보류"
+			if e == nil {
+				d.Reason = "로그 순환 설정 중복 · duplicate log entry · 중복 경로 수정 및 설정 검사 필요"
+			}
+		}
+	}
+	return d
 }

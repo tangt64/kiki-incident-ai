@@ -12,7 +12,7 @@ function appendNodeReadiness(row,node) {
  const show=v=>{const stale=!v||!v.at||new Date()-new Date(v.at)>15*60*1000||v.address!==node.address;
  status.textContent=`SSH ${stale?'미확인':v.ssh?'✓':'실패'} · sudo ${stale?'미확인':v.sudo?'✓':'확인 필요'} · journal ${v?.journal?'최근 수집됨':'최근 근거 없음'} · 메트릭 ${v?.metrics?'최근 수집됨':'미수집'}${v?.at&&!v.at.startsWith('0001-')?' · 접속 점검 '+new Date(v.at).toLocaleString('ko-KR'):''}`;
  };
- box.append(status,button);row.append(box);
+ box.append(status,button,componentCheckButton(node));row.append(box);
  button.onclick=async()=>{button.disabled=true;status.textContent='SSH·sudo 실제 연결 확인 중…';try{await call(`/api/nodes/${encodeURIComponent(node.host)}/readiness`,'POST',{});readinessPromise=null;show((await nodeReadinessData())[node.host])}catch(error){status.textContent='접속 준비 점검 실패: '+error.message}finally{button.disabled=false}};
  nodeReadinessData().then(result=>show(result[node.host])).catch(()=>{status.textContent='접속 준비 상태 조회 실패'});
 }
@@ -56,3 +56,67 @@ window.addEventListener('DOMContentLoaded',()=>{
  $('token').addEventListener('input',()=>{if(location.hash==='#registrations')loadNodeRegistrations()});
  $('ssh-dialog').addEventListener('close',()=>{if(location.hash==='#registrations')loadNodeRegistrations()});
 });
+
+function componentCheckButton(node) {
+ const button=document.createElement('button');
+ button.type='button';
+ button.textContent='모니터링·감사 점검';
+ button.onclick=()=>{
+  const dialog=document.createElement('dialog');
+  dialog.className='component-check';
+  dialog.setAttribute('aria-label','모니터링·감사 점검');
+  const add=(parent,tag,text)=>{
+   const el=document.createElement(tag);
+   el.textContent=text;
+   parent.append(el);
+   return el;
+  };
+  const header=add(dialog,'header','');
+  add(header,'strong',node.host+' · 모니터링·감사 점검');
+  const close=add(header,'button','닫기');
+  close.type='button';
+  close.onclick=()=>dialog.close();
+  const status=add(dialog,'p','');
+  status.setAttribute('role','status');
+  const body=add(dialog,'div','');
+  const retry=add(dialog,'button','다시 점검');
+  retry.type='button';
+  dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  const labels={ready:'응답 정상',running:'실행 중',available:'버전 확인 성공',stopped:'중지',missing:'찾지 못함',unknown:'미확인',failed:'실패'};
+  retry.onclick=async()=>{
+   retry.disabled=true;
+   body.replaceChildren();
+   status.textContent='SSH로 실행 상태와 로컬 응답을 확인 중입니다…';
+   try {
+    const report=await call('/api/nodes/'+encodeURIComponent(node.host)+'/components','POST',{});
+    status.textContent='점검 시각 · '+new Date(report.at).toLocaleString('ko-KR');
+    for(const [title,items] of [
+     ['Podman · KIKI 관리 컨테이너',{'node-exporter':'Node Exporter',prometheus:'Prometheus',loki:'Loki',alloy:'Alloy'}],
+     ['시스템 서비스',{journald:'journald',gatewayd:'gatewayd 소켓',auditd:'auditd'}],
+     ['검사 도구',{trivy:'Trivy · 패키지 CVE',oscap:'OpenSCAP · 정책 검사'}]
+    ]){
+     add(body,'h3',title);
+     for(const [key,name] of Object.entries(items)){
+      const row=add(body,'div','');
+      add(row,'span',name);
+      report.components[key].forEach((state,i)=>{
+       const badge=add(row,'b',(i?'HTTP · ':'')+labels[state]);
+       badge.dataset.state=state;
+      });
+     }
+    }
+    add(body,'h3','최근 저장 근거');
+    for(const [key,name] of [['journal','journal 이벤트'],['metrics','메트릭 점검']]){
+     const at=report.evidence[key];
+     add(body,'p',name+' · '+(at?new Date(at).toLocaleString('ko-KR'):'최근 기록에서 확인되지 않음'));
+    }
+    add(body,'p','버전 확인은 검사 성공이나 DB 최신성을 보장하지 않습니다. 선택 구성요소가 없거나 다른 이름으로 설치된 경우에도 찾지 못함으로 표시됩니다.');
+   } catch(e){body.replaceChildren();status.textContent='점검 결과 미확인 · '+e.message}
+   finally{retry.disabled=false}
+  };
+  retry.click();
+ };
+ return button;
+}

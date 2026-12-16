@@ -53,4 +53,12 @@
  $('delete-file').onclick=()=>{if(busy||!canWrite||!project()||!confirm(activePath+' 파일을 초안에서 삭제할까요?'))return;files=files.filter(f=>f.path!==activePath);activePath=files[0]?.path||'';if(activePath)setFile(activePath);else{$('code').value='';$('file-name').textContent='파일 없음';renderTree();controls()}};
  async function download(bundle){if(busy||!selected||dirty())return;busy=true;controls();try{const r=await fetch(base+'/'+selected.id+'/download?sha256='+selected.report.sha256+(bundle?'&format=bundle':project()?'&file='+encodeURIComponent(activePath):''),{headers:authHeaders(),credentials:'same-origin'});if(!r.ok)throw Error(await r.text());const blob=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=bundle?(project()?'automation-project.zip':'automation-draft.zip'):project()?activePath.split('/').at(-1):({ansible:'playbook.yml',terraform:'main.tf',shell:'script.sh'})[selected.engine];document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);$('status').textContent='다운로드 파일을 준비했습니다. 실행 전 별도 검토가 필요합니다.'}catch(e){$('status').textContent='다운로드 실패: '+e.message}finally{busy=false;controls()}}
  $('code').addEventListener('input',()=>{if(project()){const f=files.find(f=>f.path===activePath);if(f)f.content=$('code').value;renderTree()}controls()});$('download').onclick=()=>download(false);$('bundle').onclick=()=>download(true);$('refresh').onclick=refresh;window.addEventListener('hashchange',()=>{if(location.hash==='#codegen')void refresh()});controls();if(location.hash==='#codegen')void refresh();
+window.addEventListener('codegen:open',async e=>{
+ if(busy||dirty()&&!confirm('편집 중인 내용을 버리고 AI 초안을 열까요?'))return;
+ location.hash='#codegen';
+ busy=true;controls();
+ try{await list();show(await call(base+'/'+encodeURIComponent(e.detail)));$('status').textContent='자동 생성 초안 · 대상과 백업, 원복 절차를 검토하세요.'}
+ catch(error){$('status').textContent=error.message}
+ finally{busy=false;controls()}
+});
 })();

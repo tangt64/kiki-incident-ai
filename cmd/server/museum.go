@@ -86,6 +86,9 @@ type museumSnapshot struct {
 	Network         string           `json:"network"`
 }
 type museumJob struct {
+	ProposedPolicy   string                    `json:"proposed_policy,omitempty"`
+	AutoContinue     bool                      `json:"auto_continue,omitempty"`
+	ApprovedEvidence time.Time                 `json:"approved_evidence,omitempty"`
 	ID               string                    `json:"id"`
 	IncidentID       string                    `json:"incident_id,omitempty"`
 	IncidentUnit     string                    `json:"incident_unit,omitempty"`
@@ -122,6 +125,7 @@ type museumData struct {
 	Jobs            []museumJob       `json:"jobs"`
 }
 type museumService struct {
+	automation                             *automationSettings
 	mu                                     sync.Mutex
 	data                                   museumData
 	path, work, image, network, knownHosts string

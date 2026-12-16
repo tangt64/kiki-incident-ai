@@ -54,6 +54,7 @@ func (c Client) GenerateAutomation(ctx context.Context, engine, prompt, environm
 		return AutomationDraft{}, errors.New("Local LLM 응답 크기가 한도를 초과했습니다")
 	}
 	var envelope struct {
+		Usage   usageCount `json:"usage"`
 		Choices []struct {
 			Message struct {
 				Content string `json:"content"`
@@ -64,6 +65,7 @@ func (c Client) GenerateAutomation(ctx context.Context, engine, prompt, environm
 	if json.Unmarshal(raw, &envelope) != nil || len(envelope.Choices) != 1 || envelope.Choices[0].Finish == "length" {
 		return AutomationDraft{}, errors.New("Local LLM 응답이 잘렸거나 형식이 올바르지 않습니다")
 	}
+	envelope.Usage.record(ctx)
 	content := strings.TrimSpace(envelope.Choices[0].Message.Content)
 	if strings.HasPrefix(content, "```json\n") && strings.HasSuffix(content, "```") {
 		content = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(content, "```json\n"), "```"))

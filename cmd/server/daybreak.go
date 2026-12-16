@@ -431,7 +431,7 @@ func (d *daybreakService) evidence(question string) string {
 			}
 			fmt.Fprintf(&b, "  확인 제한 항목=%s (도구·권한·캐시 제한; 다른 미확인 항목을 추측하지 마세요)\n", strings.Join(limited, ", "))
 			if r.CVE != nil {
-				fmt.Fprintf(&b, "  설치 패키지 CVE 상태=%s 패키지=%d건 CVE=%d건 DB=%s 제한=%s\n", r.CVE.State, r.CVE.PackageCount, r.CVE.Total, r.CVE.DBUpdatedAt, r.CVE.Reason)
+				fmt.Fprintf(&b, "  Daybreak의 설치 패키지 CVE 상태는 Trivy 검사 결과입니다. DB 조회 오류는 설치 여부나 취약점 없음의 근거가 아닙니다. OpenSCAP은 별도 정책 검사 도구입니다. 설치 패키지 CVE 상태=%s 패키지=%d건 CVE=%d건 DB=%s 제한=%s\n", r.CVE.State, r.CVE.PackageCount, r.CVE.Total, r.CVE.DBUpdatedAt, r.CVE.Reason)
 				for i, v := range r.CVE.Vulnerabilities {
 					if i >= 4 {
 						break

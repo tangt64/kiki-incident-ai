@@ -1,0 +1,392 @@
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"kiki-incident-ai/internal/core"
+	"kiki-incident-ai/internal/knowledge"
+)
+
+type recoveryReview struct {
+	ID       string    `json:"id"`
+	Owner    string    `json:"owner"`
+	Stage    string    `json:"stage"`
+	Reason   string    `json:"reason"`
+	At       time.Time `json:"at"`
+	Sources  []string  `json:"sources,omitempty"`
+	Template string    `json:"template,omitempty"`
+	Job      string    `json:"job,omitempty"`
+	Draft    string    `json:"draft,omitempty"`
+}
+type sweepState struct {
+	Running  bool                      `json:"running"`
+	Mode     string                    `json:"mode"`
+	Started  time.Time                 `json:"started"`
+	Finished time.Time                 `json:"finished"`
+	Total    int                       `json:"total"`
+	Reviewed int                       `json:"reviewed"`
+	Groups   int                       `json:"groups"`
+	Closed   int                       `json:"closed"`
+	Rows     map[string]recoveryReview `json:"rows"`
+}
+type recoverySweep struct {
+	mu     sync.Mutex
+	state  sweepState
+	ctx    context.Context
+	vector *knowledge.Service
+	museum *museumService
+	code   *automationCodeService
+	cache  map[string]cachedAdvice
+}
+
+func (s *recoverySweep) snapshot() sweepState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.state
+	v.Rows = map[string]recoveryReview{}
+	for k, r := range s.state.Rows {
+		v.Rows[k] = r
+	}
+	return v
+}
+func (s *recoverySweep) record(v recoveryReview) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v.At = time.Now().UTC()
+	s.state.Rows[v.ID] = v
+	s.state.Reviewed++
+	if v.Stage == "closed" {
+		s.state.Closed++
+	}
+}
+func failedExecution(i core.Incident) bool {
+	for _, r := range i.RunbookRuns {
+		if r.Mode == "execute" && r.ExitCode != 0 {
+			return true
+		}
+	}
+	return false
+}
+func executionSeen(i core.Incident) bool {
+	for _, r := range i.RunbookRuns {
+		if r.Mode == "execute" {
+			return true
+		}
+	}
+	return false
+}
+func restartBarrier(i core.Incident) string {
+	if strings.HasPrefix(i.Unit, "systemd-coredump@") {
+		return "일시적인 코어 덤프 처리 단위입니다. 재시작 대신 원본 프로세스와 덤프 처리 결과를 확인하세요."
+	}
+	if !inspectUnitPattern.MatchString(i.Unit) {
+		return ""
+	}
+	for _, e := range i.Evidence {
+		text := strings.ToLower(e.Message)
+		for _, p := range []string{"duplicate log entry", "configuration error", "syntax error", "failed to parse", "bad configuration", "invalid configuration", "address already in use", "no space left on device", "read-only file system", "dependency failed"} {
+			if strings.Contains(text, p) {
+				if p == "duplicate log entry" {
+					return "로그 순환 설정 중복 · 중복 경로와 관리 파일을 대조하고 백업 후 단일 정의로 정리한 뒤 logrotate -d 검사 필요"
+				}
+				return "재시작 보류 · 원인 확인 필요 (" + p + ")"
+			}
+		}
+	}
+	return ""
+}
+func groupKey(i core.Incident) string {
+	if i.Unit == "" || i.SecurityRule != nil || i.ClusterProvider != "" || i.Demo {
+		return i.ID
+	}
+	return i.Host + "\x00" + i.NodeID + "\x00" + i.Unit
+}
+func (s *recoverySweep) guard(i core.Incident) string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.state.Rows[i.ID]
+	if !ok {
+		return "전체 재평가 대기"
+	}
+	if r.At.Before(i.LastSeen) && r.Stage == "assessed" {
+		return "새 근거 재평가 대기"
+	}
+	if r.Owner != "" && r.Owner != i.ID {
+		return "동일 대상의 대표 장애에서 처리 중 · " + r.Owner
+	}
+	switch r.Stage {
+	case "hold", "alternative", "review", "waiting", "excluded", "checking":
+		return r.Reason
+	}
+	return ""
+}
+func (c *conversationCoordinator) startSweep(mode string, checks []core.NodeInspection) error {
+	s := c.sweep
+	p := c.automation.get()
+	if !p.Enabled || p.Paused || !p.policyAuthorized() {
+		return errors.New("승인된 활성 정책이 필요합니다")
+	}
+	s.mu.Lock()
+	if s.state.Running {
+		s.mu.Unlock()
+		return errors.New("이미 재평가 중입니다")
+	}
+	s.state.Running = true
+	s.state.Mode = mode
+	s.mu.Unlock()
+	go c.sweepPass(s.ctx, p, mode, checks)
+	return nil
+}
+func (c *conversationCoordinator) sweepPass(ctx context.Context, p automationConfig, mode string, checks []core.NodeInspection) {
+	s := c.sweep
+	defer func() { s.mu.Lock(); s.state.Running = false; s.state.Finished = time.Now().UTC(); s.mu.Unlock() }()
+	nodes := map[string]core.NodeStatus{}
+	for _, n := range c.store.Nodes() {
+		if n.Registered {
+			nodes[n.Host] = n
+		}
+	}
+	groups := map[string][]core.Incident{}
+	keys := []string{}
+	all := c.store.List()
+	sort.SliceStable(all, func(a, b int) bool { return all[a].LastSeen.After(all[b].LastSeen) })
+	for _, i := range all {
+		if i.Status == "resolved" {
+			continue
+		}
+		key := groupKey(i)
+		if len(groups[key]) == 0 {
+			keys = append(keys, key)
+		}
+		groups[key] = append(groups[key], i)
+	}
+	state := sweepState{Running: true, Started: time.Now().UTC(), Mode: mode, Rows: map[string]recoveryReview{}}
+	chosen := []string{}
+	for _, k := range keys {
+		g := groups[k]
+		pick := mode == "all"
+		for _, i := range g {
+			scope, _ := core.IncidentScopeForNode(i, nodes[i.Host], time.Now())
+			if mode == "failed" && failedExecution(i) || mode == "review" && scope == "review" {
+				pick = true
+			}
+		}
+		if !pick {
+			continue
+		}
+		chosen = append(chosen, k)
+		for _, i := range g {
+			state.Rows[i.ID] = recoveryReview{ID: i.ID, Owner: g[0].ID, Stage: "waiting", Reason: "재평가 대기"}
+			state.Total++
+		}
+	}
+	state.Groups = len(chosen)
+	s.mu.Lock()
+	if mode != "all" {
+		for id, r := range s.state.Rows {
+			if _, ok := state.Rows[id]; !ok {
+				state.Rows[id] = r
+			}
+		}
+	}
+	s.state = state
+	s.mu.Unlock()
+	for _, k := range chosen {
+		if ctx.Err() != nil {
+			return
+		}
+		g := groups[k]
+		current := c.automation.get()
+		if current.PolicyVersion != p.PolicyVersion || current.Paused || !current.Enabled {
+			return
+		}
+		s.mu.Lock()
+		row := s.state.Rows[g[0].ID]
+		row.Stage = "checking"
+		row.Reason = "정책과 현재 상태 확인 중"
+		s.state.Rows[row.ID] = row
+		s.mu.Unlock()
+		c.reviewGroup(ctx, p, g, nodes[g[0].Host], checks, mode)
+	}
+}
+func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationConfig, g []core.Incident, n core.NodeStatus, checks []core.NodeInspection, mode string) {
+	s := c.sweep
+	i := g[0]
+	started := time.Now()
+	c.hand(i.ID, "autopilot", "observer", "start", "대표 장애와 정책 범위 확인", time.Time{})
+	v := recoveryReview{ID: i.ID, Owner: i.ID, Stage: "excluded"}
+	defer func() {
+		defer func() {
+			if current, ok := c.store.Get(i.ID); ok && current.Status != "resolved" {
+				c.hand(i.ID, "autopilot", "", v.Stage, v.Reason, started)
+			}
+		}()
+		for _, entry := range g {
+			row := v
+			row.ID = entry.ID
+			if live, ok := c.store.Get(entry.ID); ok && live.Status == "resolved" {
+				row.Stage = "closed"
+				c.confirmCrew(live.ID)
+				row.Reason = "정상 복귀 재검증 완료"
+			} else if row.ID != row.Owner {
+				row.Stage = "grouped"
+				row.Reason = "동일 대상 · 대표 장애에서 검토"
+			}
+			s.record(row)
+		}
+	}()
+	scope := p
+	scope.Mode = "automatic"
+	if i.Demo || strings.HasPrefix(i.Host, "demo-") || i.SecurityRule != nil || i.ClusterProvider != "" || !n.Registered || !core.IncidentMatchesNode(i, n) {
+		v.Reason = "등록 세대·보안·모의·클러스터 범위 확인 필요"
+		return
+	}
+	if err := scope.allows(i, time.Now()); err != nil {
+		v.Reason = err.Error()
+		return
+	}
+	fresh := false
+	for _, ch := range checks {
+		if ch.Host == i.Host && ch.Status != "unknown" && (ch.NodeID == "" || ch.NodeID == n.NodeID) && time.Since(ch.At) >= 0 && time.Since(ch.At) <= 3*time.Minute {
+			fresh = true
+		}
+	}
+	if !fresh {
+		v.Stage = "hold"
+		v.Reason = "3분 이내 노드 점검 근거 대기"
+		return
+	}
+	if i.Key == i.Host+"|monitoring" {
+		c.prepareResourceReview(i, checks)
+		if mode == "all" {
+			c.prepareManagedDuplicateRecovery(ctx, p, i, checks)
+		}
+		v.Stage = "observed"
+		v.Reason = "자원 지표 및 중복 컨테이너 검토"
+		return
+	}
+	if !inspectUnitPattern.MatchString(i.Unit) && !(c.runbooks.extendedEnabled() && containerID(i.Unit) != "") {
+		v.Stage = "review"
+		v.Reason = "서비스 식별 불가 · 수동 영향 확인 필요"
+		return
+	}
+	finish := c.activities.begin("autopilot", "ssh", "장애 재평가 · "+i.Unit, c.activities.targets([]string{i.Host}))
+	defer finish(nil)
+	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
+	defer cancel()
+	latest, ok := c.store.Get(i.ID)
+	if !ok || latest.Status == "resolved" || !i.LastSeen.Equal(latest.LastSeen) {
+		v.Reason = "장애 근거 변경 · 다시 평가 예정"
+		return
+	}
+	c.hand(i.ID, "observer", "investigator", "start", "최근 노드 근거 확인 · 서비스 상태 조회", time.Time{})
+	inspected := c.activities.begin("investigator", "ssh", "대상 상태 확인", nil)
+	d := c.runbooks.assessResponse(ctx, i)
+	inspected(ctx.Err())
+	if ctx.Err() != nil {
+		v.Stage = "hold"
+		v.Reason = "SSH 검사 시간 초과"
+		return
+	}
+	if d.Address != n.Address || d.Address == "" {
+		v.Reason = "점검 도중 대상 주소 변경"
+		return
+	}
+	if mode == "all" && p.Mode == "autonomous" && s.museum.advanceAlternative(ctx, i, d, &v) {
+		c.hand(i.ID, "auditor", "", v.Stage, v.Reason, time.Time{})
+		return
+	}
+	if d.Need == "unnecessary" {
+		v.Stage = "review"
+		v.Reason = "정상 관측 · 두 번째 확인 또는 장애 원인 확인 필요"
+		for _, item := range g {
+			if item.ID != i.ID {
+				d = c.runbooks.assessResponse(ctx, item)
+			}
+			if d.Need == "unnecessary" {
+				c.revalidatePastIncident(ctx, item, d)
+			}
+		}
+		return
+	}
+	barrier := ""
+	if strings.Contains(d.Reason, "duplicate log entry") {
+		barrier = d.Reason
+	}
+	attempted := false
+	for _, item := range g {
+		if b := restartBarrier(item); b != "" {
+			barrier = b
+		}
+		attempted = attempted || executionSeen(item)
+	}
+	if barrier != "" || attempted || d.Need != "required" || mode == "review" {
+		v.Stage = "hold"
+		v.Reason = d.Reason
+		if attempted {
+			v.Reason = "기존 실행 이력 · 동일 명령 반복 금지, 대안 검토"
+		}
+		if barrier != "" {
+			v.Reason = barrier
+		}
+		d.Reason = v.Reason
+		d.Runbook = "inspect"
+		d.Need = "investigate"
+		if err := c.store.RecordObservedDiagnosis(i.ID, d); err != nil {
+			v.Reason = "근거 변경 · 재점검 대기"
+			return
+		}
+		if mode != "review" && (barrier != "" || attempted) && d.ServiceState == "failed" {
+			c.hand(i.ID, "investigator", "librarian", "hold", "재시작 보류 · 검증 사례와 대안 요청", time.Time{})
+			s.advise(ctx, c, i, &v, mode == "failed")
+		}
+		return
+	}
+	if mode != "all" {
+		v.Stage = "review"
+		v.Reason = "상태 확인 완료 · 다음 정기 정책 평가 대기"
+		return
+	}
+	if live := c.automation.get(); live.PolicyVersion != p.PolicyVersion || live.Paused || !live.Enabled {
+		v.Reason = "정책 변경"
+		return
+	}
+	c.hand(i.ID, "investigator", "proposer", "ready", "현재 상태 확인 · 정책 내 복구안 검토", time.Time{})
+	c.prepareAssessed(ctx, p, i, d)
+	v.Stage = "assessed"
+	v.Reason = "SSH 확인 · 정책 및 실행 조건 재검토"
+}
+func (c *conversationCoordinator) registerSweep(mux *http.ServeMux, root string) {
+	mux.HandleFunc("POST /api/autopilot/reassess", func(w http.ResponseWriter, r *http.Request) {
+		if root == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Incident-Token")), []byte(root)) != 1 {
+			http.Error(w, "관리자 전용", 403)
+			return
+		}
+		mode := r.URL.Query().Get("mode")
+		if mode != "all" && mode != "failed" && mode != "review" {
+			http.Error(w, "대상 범위를 확인하세요", 400)
+			return
+		}
+		checks := []core.NodeInspection{}
+		for _, n := range c.store.Nodes() {
+			if n.Registered {
+				checks = append(checks, c.store.Inspections(n.Host, 1)...)
+			}
+		}
+		if err := c.startSweep(mode, checks); err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		respond(w, 202, map[string]string{"mode": mode})
+	})
+}

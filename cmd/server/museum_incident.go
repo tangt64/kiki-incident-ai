@@ -187,30 +187,36 @@ func (s *museumService) verifyMuseumJob(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "작업에 고정한 대상 또는 설정이 바뀌었습니다. 최신 노드 정보를 확인하세요.", 409)
 		return
 	}
-	incident, err := s.museumIncident(job.IncidentID, job.IncidentUnit, live)
+	report, linked, err := s.confirmRecovery(r.Context(), job, live, museumActor(r).ID)
 	if err != nil {
 		museumError(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 55*time.Second)
+	report.Details = s.redact(job, report.Details)
+	respond(w, 200, map[string]any{"verification": report, "linked": linked})
+}
+
+func (s *museumService) confirmRecovery(parent context.Context, job museumJob, live museumSnapshot, actor string) (core.TaskVerification, bool, error) {
+	incident, err := s.museumIncident(job.IncidentID, job.IncidentUnit, live)
+	if err != nil {
+		return core.TaskVerification{}, false, err
+	}
+	ctx, cancel := context.WithTimeout(parent, 55*time.Second)
 	defer cancel()
 	release, err := s.store.AcquireNodeWorkGroup(ctx, s.museumNodeWork(job, "verify"))
 	if err != nil {
-		http.Error(w, "대상 노드 작업 대기 중단: "+err.Error(), http.StatusConflict)
-		return
+		return core.TaskVerification{}, false, err
 	}
 	defer release()
 	s.mu.Lock()
 	live, err = s.snapshot(s.data, job.TemplateID)
 	s.mu.Unlock()
 	if err != nil || live.Fingerprint != job.Fingerprint {
-		http.Error(w, "대기 중 대상 또는 SSH 설정이 변경됐습니다.", http.StatusConflict)
-		return
+		return core.TaskVerification{}, false, errors.New("대기 중 대상 또는 SSH 설정이 변경됐습니다.")
 	}
 	incident, err = s.museumIncident(job.IncidentID, job.IncidentUnit, live)
 	if err != nil {
-		museumError(w, err)
-		return
+		return core.TaskVerification{}, false, err
 	}
 	report, _, _ := s.runbooks.observeTaskRecovery(ctx, core.GeneratedTask{IncidentID: incident.ID, Host: incident.Host, Unit: incident.Unit}, s.museumTaskReader(job))
 	linked := false
@@ -224,10 +230,9 @@ func (s *museumService) verifyMuseumJob(w http.ResponseWriter, r *http.Request) 
 		current, err := s.snapshot(s.data, job.TemplateID)
 		s.mu.Unlock()
 		if err != nil || current.Fingerprint != job.Fingerprint {
-			http.Error(w, "복구 검증 중에 대상 또는 SSH 설정이 변경됐습니다.", 409)
-			return
+			return core.TaskVerification{}, false, errors.New("복구 검증 중에 대상 또는 SSH 설정이 변경됐습니다.")
 		}
-		actor := museumActor(r)
+
 		approvedBy := job.ApprovedBy
 		if job.PlanApprovedBy != "" {
 			approvedBy = job.PlanApprovedBy
@@ -235,14 +240,12 @@ func (s *museumService) verifyMuseumJob(w http.ResponseWriter, r *http.Request) 
 		note := fmt.Sprintf("%s의 %s · Museum 자산 %s v%d (%s, 해시 %s) · 작업 %s · 승인 %s · 실행 전 %s, 실행 직후 및 재검증 %s · 동일한 새 서비스 실행 ID 확인 (%s)",
 			incident.Host, incident.Unit, job.Snapshot.Asset.Name, job.Snapshot.Version.Number, job.Snapshot.Version.Entry, job.Snapshot.Version.SHA256, job.ID, approvedBy, job.RecoveryBefore.State, report.State, report.At.Format(time.RFC3339))
 		target := core.RegisteredNode{ID: live.Targets[0].NodeID, Address: live.Targets[0].Address}
-		if err := s.store.VerifyMuseumRecovery(incident, target, job.ID, actor.ID, note, report.At); err != nil {
-			museumError(w, err)
-			return
+		if err := s.store.VerifyMuseumRecovery(incident, target, job.ID, actor, note, report.At); err != nil {
+			return core.TaskVerification{}, false, err
 		}
 		linked = true
 	} else if report.Recovered {
 		report.Details = "서비스 정상 상태는 관측했지만 이 작업의 실행 전후 근거 또는 최신 장애 시각이 일치하지 않아 복구 지식 등록은 보류했습니다.\n" + report.Details
 	}
-	report.Details = s.redact(job, report.Details)
-	respond(w, 200, map[string]any{"verification": report, "linked": linked})
+	return report, linked, nil
 }

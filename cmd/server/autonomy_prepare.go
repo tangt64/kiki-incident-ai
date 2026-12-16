@@ -19,51 +19,19 @@ func (c *conversationCoordinator) prepareRecovery(ctx context.Context, inspectio
 	if !p.Enabled || p.Paused || !p.policyAuthorized() {
 		return
 	}
-	items := c.store.List()
-	if len(items) == 0 {
+	local := *c
+	local.sweep = &recoverySweep{ctx: ctx, cache: map[string]cachedAdvice{}}
+	local.sweepPass(ctx, p, "all", inspections)
+}
+func (c *conversationCoordinator) prepareAssessed(ctx context.Context, p automationConfig, i core.Incident, decision core.ResponseDecision) {
+	round := "autonomy-" + i.ID
+	if b := restartBarrier(i); b != "" && decision.Need != "unnecessary" {
+		decision.Need = "investigate"
+		decision.Runbook = "inspect"
+		decision.Reason = b
+		_ = c.store.RecordObservedDiagnosis(i.ID, decision)
 		return
 	}
-	processed := 0
-	start := c.preparationCursor % len(items)
-	for step := 0; step < len(items) && processed < 5; step++ {
-		i := items[(start+step)%len(items)]
-		c.preparationCursor = (start + step + 1) % len(items)
-		if i.Status == "resolved" || i.Demo || strings.HasPrefix(i.Host, "demo-") || (!inspectUnitPattern.MatchString(i.Unit) && !(c.runbooks.extendedEnabled() && containerID(i.Unit) != "") && i.Key != i.Host+"|monitoring") {
-			continue
-		}
-		scope := p
-		scope.Mode = "automatic"
-		if scope.allows(i, time.Now()) != nil {
-			continue
-		}
-		// Previously attempted repairs may be revalidated, never re-executed.
-		fresh := false
-		for _, check := range inspections {
-			if check.Host == i.Host && check.Status != "unknown" && time.Since(check.At) <= 3*time.Minute {
-				fresh = true
-			}
-		}
-		if !fresh {
-			continue
-		}
-		if i.Status != "open" && p.Mode != "autonomous" && i.AutopilotPolicyVersion == p.PolicyVersion && i.AutoApprovedAt != nil && time.Since(*i.AutoApprovedAt) < 15*time.Minute {
-			continue
-		}
-		processed++
-		if i.Key == i.Host+"|monitoring" {
-			c.prepareResourceReview(i, inspections)
-			c.prepareManagedDuplicateRecovery(ctx, p, i, inspections)
-			continue
-		}
-		c.prepareIncident(ctx, p, i)
-	}
-}
-func (c *conversationCoordinator) prepareIncident(ctx context.Context, p automationConfig, i core.Incident) {
-	finish := c.activities.begin("autopilot", "ssh", "SSH 실제 서비스 상태 확인 → 장애 분석·런북 생성", c.activities.targets([]string{i.Host}))
-	defer finish(nil)
-	round := "autonomy-" + i.ID
-	c.sayWithSource(round, "autopilot", i.Host, i.ID, "현재 SSH 서비스 상태 확인·자동 장애 분석 중", "coordination", "")
-	decision := c.runbooks.assessResponse(ctx, i)
 	if ctx.Err() != nil {
 		return
 	}

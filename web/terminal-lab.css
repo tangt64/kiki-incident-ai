@@ -378,3 +378,30 @@ html:has(#conversation-drawer[open]) {overflow:hidden}
 #watch-gpu > * {white-space:nowrap}
 #watch-gpu meter {vertical-align:middle}
 #watch-gpu time {color:#526783}
+
+dialog.component-check {width:min(560px,94vw);max-height:88dvh;overflow:auto;box-sizing:border-box;padding:18px;overflow-wrap:anywhere}
+.component-check header,.component-check>div>div {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid #dee7f4}
+.component-check header strong,.component-check span {flex:1 1 130px}
+.component-check h3 {font-size:14px;margin:16px 0 4px}
+.component-check p {font-size:13px;line-height:1.6;color:#475569}
+.component-check b {font-size:12px;padding:4px 8px;border-radius:8px;background:#fff4da;color:#864a06}
+.component-check b:is([data-state=running],[data-state=ready],[data-state=available]) {background:#e6f1ff;color:#174fb4}
+.component-check b:is([data-state=failed],[data-state=stopped]) {background:#ffeaea;color:#ae1721}
+
+.incident-workspace:not([hidden]) {display:block;width:100%;min-width:0;box-sizing:border-box;padding:16px;margin:12px 0;border:1px solid #cbdcf8;border-radius:12px;background:#f7faff;overflow-wrap:anywhere}
+.incident-workspace .workspace-row {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.incident-workspace select {flex:1 1 220px;min-width:0;max-width:100%}
+.incident-workspace details {margin:10px 0}
+.incident-workspace summary {cursor:pointer;color:#2156b4;font-weight:600}
+.incident-workspace pre {white-space:pre-wrap;overflow:auto;max-height:280px;overflow-wrap:anywhere}
+.incident-workspace .meta:empty {display:none}
+
+#auto-sweep {padding:16px;border:1px solid #cfdef5;background:#f7faff;border-radius:12px;margin:14px 0}
+#auto-sweep progress {width:100%;height:9px;accent-color:#235ce4}
+#auto-sweep .sweep-row:not([hidden]) {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#sweep-count {font-size:13px;color:#2155a5}
+#sweep-message:empty {display:none}
+.sweep-result {grid-column:1/-1;min-width:0;overflow-wrap:anywhere;padding:12px;border-left:3px solid #3471db;background:#f3f7ff}
+.sweep-result p {margin:6px 0}
+.sweep-result small {display:block}
+@media(max-width:550px){#sweep-controls button {flex:1 1 130px}}

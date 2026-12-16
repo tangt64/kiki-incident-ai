@@ -69,7 +69,7 @@ else:
                 except (ValueError, TypeError):
                     evidence['diagnostics_status'] = 'invalid'
                     break
-                for pattern, signal in [('permission denied', 'permission_denied'), ('no space left', 'storage_exhausted'), ('out of memory', 'memory_exhausted'), ('address already in use', 'port_conflict'), ('configuration error', 'configuration_error'), ('failed', 'failure_recorded')]:
+                for pattern, signal in [('permission denied', 'permission_denied'), ('no space left', 'storage_exhausted'), ('out of memory', 'memory_exhausted'), ('address already in use', 'port_conflict'), ('duplicate log entry', 'configuration_error'), ('syntax error', 'configuration_error'), ('configuration error', 'configuration_error'), ('failed', 'failure_recorded')]:
                     if pattern in message:
                         signals.add(signal)
             evidence['facts']['DiagnosticSignals'] = (','.join(sorted(signals)) or 'no_classified_signal') if evidence['diagnostics_status'] == 'complete' else 'unavailable'

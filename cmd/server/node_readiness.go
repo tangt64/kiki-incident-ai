@@ -14,6 +14,7 @@ import (
 )
 
 func registerNodeReadiness(mux *http.ServeMux, store *core.Store, credentials *sshCredentialStore, root string) {
+	registerComponentProbe(mux, store, credentials, root)
 	mux.HandleFunc("GET /api/nodes/readiness", func(w http.ResponseWriter, r *http.Request) {
 		values := store.Readiness()
 		for _, node := range store.Nodes() {

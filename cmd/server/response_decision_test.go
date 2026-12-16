@@ -56,7 +56,7 @@ func TestDiagnosisReadsServiceWithoutMutatingIt(t *testing.T) {
 	called := false
 	svc.taskRemote = func(_ context.Context, address string, _ sshCredential, args ...string) ([]byte, error) {
 		called = true
-		if address != "192.0.2.10" || strings.Join(args, " ") != "systemctl show example.service --property=LoadState,ActiveState,Result,Type --no-pager" {
+		if address != "192.0.2.10" || strings.Join(args, " ") != "systemctl show example.service --property=LoadState,ActiveState,Result,Type,ExecMainStatus,ExecMainStartTimestampMonotonic --no-pager" {
 			t.Fatalf("unexpected remote command %v", args)
 		}
 		return []byte("LoadState=loaded\nActiveState=active\nResult=success\nType=simple\n"), nil

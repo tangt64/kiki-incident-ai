@@ -15,6 +15,8 @@ import (
 const autoRepairRunbookID = "generated-service-restart"
 
 type conversationCoordinator struct {
+	crew               crewLog
+	sweep              *recoverySweep
 	monitorStatus      func() any
 	autopilot          *autopilotRuntime
 	activities         *agentActivityRegistry
@@ -26,7 +28,6 @@ type conversationCoordinator struct {
 	respond            func(context.Context, string, string, string) (string, error)
 	analysisQueue      *analysis.Queue
 	discussionInterval time.Duration
-	preparationCursor  int
 }
 
 func (c *conversationCoordinator) say(round, role, host, incidentID, message string) {
@@ -61,6 +62,12 @@ func (c *conversationCoordinator) audit(incident core.Incident, plan remediation
 		if incident.Status == "resolved" {
 			return fmt.Errorf("장애 복구 확인이 이미 완료됐습니다")
 		}
+	}
+	if b := restartBarrier(incident); b != "" {
+		return fmt.Errorf("%s", b)
+	}
+	if b := c.sweep.guard(incident); b != "" {
+		return fmt.Errorf("%s", b)
 	}
 	if err := c.automation.get().allows(incident, time.Now()); err != nil {
 		return err
@@ -155,7 +162,12 @@ registered:
 }
 
 func (c *conversationCoordinator) round(ctx context.Context, trigger string, inspections []core.NodeInspection) {
-	c.prepareRecovery(ctx, inspections)
+	if c.sweep != nil {
+		// 직전 주기 검토를 실행에 사용하고 다음 회차는 감시를 막지 않도록 별도 처리한다.
+		defer c.startSweep("all", append([]core.NodeInspection(nil), inspections...))
+	} else {
+		c.prepareRecovery(ctx, inspections)
+	}
 	if c.automation != nil && c.automation.get().Burst && c.automation.get().Enabled && !c.automation.get().Paused && c.automation.get().Mode != "observe" {
 		c.burstRound(ctx, trigger, inspections)
 		return
@@ -182,7 +194,7 @@ func (c *conversationCoordinator) round(ctx context.Context, trigger string, ins
 		finish(nil)
 	}
 	if candidate.ID == "" {
-		if trigger != "scheduled" || len(inspections) > 0 {
+		if trigger != "scheduled" || (len(inspections) > 0 && (c.sweep == nil || counts["critical"]+counts["warning"] > 0)) {
 			c.discuss(ctx, roundID, inspections, candidate, plan, fmt.Errorf("복구 대상 Incident 없음"))
 		}
 		say("observer", "", "", observerText)
@@ -300,12 +312,16 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 		say("auditor", candidate.Host, candidate.ID, "작업 상태 저장 실패: "+e.Error())
 		return
 	}
+	execStart := time.Now()
+	c.hand(candidate.ID, "auditor", "executor", "start", "승인 및 사전 검사 통과 · 실행 요청", time.Time{})
 	run, err := c.runbooks.runWithPlaybookPolicy(ctx, current, "execute", []byte(plan.RepairPlaybook), autoRepairRunbookID, fingerprint, policy)
 	if err != nil {
+		c.hand(candidate.ID, "executor", "investigator", "failed", "실행 오류 · 원인 재검토", execStart)
 		say("auditor", candidate.Host, candidate.ID, "자동 실행 실패: "+err.Error())
 		return
 	}
 	if run.ExitCode != 0 {
+		c.hand(candidate.ID, "executor", "investigator", "failed", "비정상 종료 · 원인 재검토", execStart)
 		say("auditor", candidate.Host, candidate.ID, fmt.Sprintf("자동 실행 종료 코드 %d. 원격 상태를 확인해야 합니다.", run.ExitCode))
 		return
 	}
@@ -322,10 +338,15 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 		if saveErr == nil {
 			planTask.Runs = latest.RunbookRuns
 			_ = c.store.SetTaskActivity(planTask.ID, "verifying")
+			c.hand(candidate.ID, "executor", "verifier", "ready", "실행 성공 · SSH 재검증 요청", execStart)
+			verified := c.activities.begin("verifier", "ssh", "실행 후 정상 복귀 확인", nil)
 			verification, verifyErr := c.runbooks.verifyTask(ctx, planTask)
+			verified(verifyErr)
 			if verifyErr == nil && verification.Recovered {
+				c.confirmCrew(candidate.ID)
 				say("observer", candidate.Host, candidate.ID, "SSH 서비스 상태 재확인과 journal 수집을 통과했습니다. 복구 확인 완료로 기록했습니다.")
 			} else {
+				c.hand(candidate.ID, "verifier", "investigator", "failed", "복구 확인 실패 · 종결 보류", execStart)
 				say("auditor", candidate.Host, candidate.ID, "명령 실행은 성공했지만 복구 확인에 실패했습니다. 실제 노드 상태를 확인하세요.")
 			}
 		}
@@ -345,7 +366,7 @@ func (c *conversationCoordinator) repairCandidate(inspections []core.NodeInspect
 	var plan remediationPlan
 	bestScore := -1
 	for _, incident := range c.store.List() {
-		if len(excluded) > 0 && excluded[0][incident.Host] {
+		if c.sweep.guard(incident) != "" || (len(excluded) > 0 && excluded[0][incident.Host]) {
 			continue
 		}
 		if (incident.Status != "analyzed" && incident.Status != "approved") || (!inspectUnitPattern.MatchString(incident.Unit) && !(c.runbooks.extendedEnabled() && containerID(incident.Unit) != "")) {

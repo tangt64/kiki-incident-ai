@@ -75,6 +75,7 @@ func (c Client) Ask(ctx context.Context, question, evidence string, history []Ch
 		return "", fmt.Errorf("LLM returned HTTP %d", resp.StatusCode)
 	}
 	var result struct {
+		Usage   usageCount `json:"usage"`
 		Choices []struct {
 			Message ChatMessage `json:"message"`
 		} `json:"choices"`
@@ -82,6 +83,7 @@ func (c Client) Ask(ctx context.Context, question, evidence string, history []Ch
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&result); err != nil {
 		return "", err
 	}
+	result.Usage.record(ctx)
 	if len(result.Choices) == 0 || strings.TrimSpace(result.Choices[0].Message.Content) == "" {
 		return "", errors.New("LLM returned no answer")
 	}

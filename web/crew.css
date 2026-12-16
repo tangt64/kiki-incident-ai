@@ -1,0 +1,27 @@
+#crew-room{color:#173259;background:linear-gradient(120deg,#f1f6ff,#fff);border:1px solid #d7e3fa;border-radius:16px;padding:16px;margin:14px 0;min-width:0;overflow-wrap:anywhere}
+#crew-room header,#crew-room .crew-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;position:static;padding:0;background:none;border:0;min-height:0}
+#crew-room header span{font-size:12px;color:#184fae;padding:4px 9px;background:#dfebff;border-radius:20px}
+#crew-room header small{margin-left:auto}
+#crew-room small,#crew-room .crew-summary{font-size:12px;color:#526887}
+#crew-room .crew-roster{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin:12px 0}
+#crew-room .crew-roster button{min-width:0;position:relative;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;border:1px solid #dfe7f7;background:white;color:#223b60;border-radius:12px;padding:7px 1px;height:auto;font-size:13px}
+#crew-room .crew-roster button:is(:hover,[aria-pressed=true],.talk,.working){background:#edf4ff;color:#154bd2;border-color:#6390ff}
+#crew-room .agent-avatar,#crew-room .agent-avatar svg{width:36px;height:36px;flex:none;display:block}
+#crew-room [data-role=investigator] svg{filter:hue-rotate(60deg)}
+#crew-room [data-role=librarian] svg{filter:hue-rotate(200deg)}
+#crew-room [data-role=curator] svg{filter:hue-rotate(120deg)}
+#crew-room [data-role=verifier] svg{filter:hue-rotate(280deg)}
+#crew-room .talk:after{content:"•••";position:absolute;right:2px;top:-6px;background:#245be7;color:white;border-radius:9px 9px 9px 0;padding:0 5px}
+@media(prefers-reduced-motion:no-preference){#crew-room :is(.talk,.working) .agent-avatar,#crew-room .talk:after{animation:kikiCall .7s ease-in-out infinite alternate}}
+@keyframes kikiCall{to{transform:translateY(-3px) rotate(5deg)}}
+#crew-room summary{font-weight:650;font-size:13px;color:#174fbc;cursor:pointer}
+#crew-room .crew-tools{margin-top:12px}
+#crew-room select{width:auto;min-width:0;max-width:100%}
+#crew-room .crew-lines{max-height:330px;overflow:auto;display:grid;gap:10px}
+#crew-room article{display:flex;gap:10px;align-items:flex-start;min-width:0}
+#crew-room article div{min-width:0;background:#fff;border:1px solid #dae4fc;border-radius:0 12px 12px;padding:10px 14px;font-size:13px}
+#crew-room article p{margin:4px 0;white-space:pre-wrap}
+#crew-room article[data-state=failed] div{background:#fff2f2;color:#a01c31}
+#crew-room article[data-state=resolved] div{background:#ecfbf5;color:#086049}
+@media(max-width:1120px){#crew-room .crew-roster{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:540px){#crew-room{padding:10px}#crew-room header small{margin-left:0}#crew-room .crew-roster{gap:4px}#crew-room .crew-roster small{font-size:10px;white-space:normal}#crew-room .crew-tools{gap:6px}}

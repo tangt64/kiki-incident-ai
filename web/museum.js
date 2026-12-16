@@ -22,6 +22,8 @@
   for(const id of ['mi-refresh','ma-refresh','mt-refresh','mj-refresh'])$(id).disabled=busy;
   for(const list of ['mi-list','ma-list','mt-list','mj-list'])for(const b of $(list).querySelectorAll('button'))b.disabled=busy;
   const j=job?.job,stale=job?.stale,enabled=job?.execution_enabled;
+  $('mj-follow-label').hidden=!admin()||!j?.proposed_policy||j.status!=='pending_approval';
+  $('mj-follow').disabled=busy||!$('mj-consent').checked||$('mj-follow-label').hidden;
   $('mj-consent').disabled=busy||!admin()||!j||j.status!=='pending_approval'||stale;
   $('mj-approve').disabled=busy||!admin()||!j||j.status!=='pending_approval'||stale||!$('mj-consent').checked;
   const tofu=j?.snapshot.asset.engine==='opentofu', plan=tofu&&planAvailable();
@@ -81,7 +83,7 @@
  $('mt-new').onclick=()=>{template=null;fillTemplate()};$('mt-form').onsubmit=e=>{e.preventDefault();act('mt-status',async()=>{const [assetID,revision]=$('mt-asset').value.split(':');template=await call(base+'/templates'+(template?'/'+template.id:''),template?'PUT':'POST',{name:$('mt-name').value,asset_id:assetID,asset_version:Number(revision),inventory_id:$('mt-inventory').value,vars:parse('mt-vars'),workspace:$('mt-workspace').value,recovery_unit:$('mt-recovery-unit').value.trim(),revision:template?.revision||0});await load();fillTemplate();$('mt-status').textContent='템플릿을 저장했습니다. 최종 내용을 미리 확인하세요.'})};
  $('mt-preview').onclick=()=>act('mt-status',async()=>{preview=await call(base+'/templates/'+template.id+'/preview');$('mt-output').textContent=json(preview);$('mt-status').textContent='이 코드·대상·변수 스냅샷으로 작업을 만들 수 있습니다.'});
  $('mt-create-job').onclick=()=>act('mt-status',async()=>{const j=await call(base+'/templates/'+template.id+'/jobs','POST',{fingerprint:preview.fingerprint});await load();location.hash='#automation-jobs';await showJob(j.id);$('mj-status').textContent='작업을 만들었습니다. 관리자 승인 후 실제 점검을 진행하세요.'});
- async function showJob(id){const next=await call(base+'/jobs/'+id);if(job?.job.id!==id){$('mj-consent').checked=false;$('mj-plan-consent').checked=false}
+ async function showJob(id){const next=await call(base+'/jobs/'+id);if(job?.job.id!==id){$('mj-consent').checked=false;$('mj-follow').checked=false;$('mj-plan-consent').checked=false}
  if(job?.job.id!==next.job.id)$('mj-verified-status').textContent='';
  if(job?.plan_sha256!==next.plan_sha256)$('mj-plan-consent').checked=false;job=next;if(next.verified_at)$('mj-verified-status').textContent='복구 검증 완료 · '+new Date(next.verified_at).toLocaleString('ko-KR');const j=job.job,verified=job.verified_at;const label=verified?'복구 검증 완료':statusName(j.status);$('mj-detail').hidden=false;$('mj-title').textContent=j.snapshot.template.name+' · '+label;$('mj-meta').textContent=`${j.id} · ${eng(j.snapshot.asset.engine)} · 자산 v${j.snapshot.version.number} · ${j.snapshot.targets.length}대 · 승인 ${j.approved_by||'없음'}`;$('mj-stale').textContent=job.stale?'코드·노드·인벤토리·SSH·변수 또는 실행 범위가 변경됐습니다. 새 작업을 만드세요.':'';$('mj-snapshot').textContent=json(j.snapshot);
  const lockNotice=$('mj-lock-status'),waiting=job.waiting_targets||[];
@@ -115,7 +117,7 @@
   await showJob(job.job.id);
   $('mj-status').textContent='현재 Plan의 적용을 승인했습니다. 15분 동안 유효합니다.';
  });
- $('mj-consent').onchange=controls;$('mj-approve').onclick=()=>act('mj-status',async()=>{await call(base+'/jobs/'+job.job.id+'/approve','POST',{fingerprint:job.job.fingerprint});await showJob(job.job.id);$('mj-status').textContent='현재 인증된 관리자로 승인했습니다. 15분 이내 동일 범위만 유효합니다.'});
+ $('mj-consent').onchange=controls;$('mj-approve').onclick=()=>{const follow=!$('mj-follow').disabled&&$('mj-follow').checked;if(follow&&!confirm('사전 점검이 통과하면 실제 변경과 재검증까지 자동 진행합니다. 승인할까요?'))return;return act('mj-status',async()=>{await call(base+'/jobs/'+job.job.id+'/approve','POST',{fingerprint:job.job.fingerprint,auto_continue:follow});await showJob(job.job.id);$('mj-status').textContent='현재 인증된 관리자로 승인했습니다. 15분 이내 동일 범위만 유효합니다.'})};
  for(const mode of ['check','execute'])$('mj-'+mode).onclick=()=>act('mj-status',async()=>{if(mode==='execute'&&!confirm('승인한 코드로 실제 변경을 수행할까요? 결과 검증은 별도입니다.'))return;const j=await call(base+'/jobs/'+job.job.id+'/'+mode,'POST',{fingerprint:job.job.fingerprint});await showJob(j.id);$('mj-status').textContent=mode==='check'?'격리 워커 사전 점검을 시작했습니다.':'실행을 시작했습니다. 종료 결과와 실제 상태를 확인하세요.'});
  $('mj-cancel').onclick=()=>act('mj-status',async()=>{await call(base+'/jobs/'+job.job.id+'/cancel','POST',{});$('mj-status').textContent='중단을 요청했습니다. 컨테이너 종료·원격 결과를 확인해야 합니다.'});
  $('mj-incident-link').onclick=()=>{if(job?.job.incident_id)window.dispatchEvent(new CustomEvent('focus-incident',{detail:job.job.incident_id}))};

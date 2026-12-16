@@ -115,7 +115,7 @@ func (o *operationsService) sampleWith(ctx context.Context, t core.GeneratedTask
 		args = []string{"sudo", "-n", "podman", "inspect", "--format", "'{{.State.Status}}'", id}
 	}
 	b, e := read(ctx, t, args...)
-	v.State = strings.TrimSpace(string(b))
+	v.State = checkedUnitState(ctx, t, read, strings.TrimSpace(string(b)))
 	if e != nil {
 		v.Error = e.Error()
 	}

@@ -68,6 +68,9 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 			v.State = "unsupported"
 			v.Reason = "컨테이너 재검증에는 설정의 확장 장애 검사가 필요합니다. 현재 설정에서는 자동 분석 예정으로 표시하지 않습니다."
 			v.Next = "확장 장애 검사 허용 여부를 확인하세요."
+		case restartBarrier(i) != "":
+			v.Reason = restartBarrier(i)
+			v.Next = "원인 조치 후 재검증 · 재시작 금지"
 		case i.Status != "analyzed" && i.Status != "approved":
 			v.State = "needs_analysis"
 			v.Reason = "아직 장애 분석이 완료되지 않았습니다."

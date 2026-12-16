@@ -12,6 +12,7 @@ function autoBadge(state,label){return autoElement('span',label||autoStateNames[
 function autoIncidentLink(id){const link=autoElement('a','장애 상세 확인');link.href='#incidents';link.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:id}));return link}
 function clearAutopilotOverview(){
  autopilotData=null;
+ $('auto-sweep').hidden=true;
  for(const id of ['autopilot-result-count','autopilot-monitor-status','autopilot-goal'])$(id).textContent='';
  $('autopilot-risk-summary')?.remove();
 }
@@ -49,7 +50,7 @@ function autoStat(name,num,kind,scope,filter='all'){
  return card;
 }
 function renderAutopilot(data){
- autopilotData=data;renderBurstGoal(data);const p=data.policy,active=data.active_tasks||[],summary=autoSummary(data);
+ autopilotData=data;renderRecoverySweep(data);renderBurstGoal(data);const p=data.policy,active=data.active_tasks||[],summary=autoSummary(data);
  const state=$('autopilot-state');
  if(changedRender('autopilot-state',summary)||!state.querySelector('.operational-statuses')){
   const chips=autoElement('div','','operational-statuses');
@@ -90,7 +91,7 @@ function renderAutopilot(data){
 }
 function renderAutopilotDecisions(){
  if(!autopilotData)return;const list=partialRegion('autopilot-decisions'),filter=$('autopilot-decision-filter').value,scope=$('autopilot-decision-scope').value;
- for(const v of autopilotData.decisions||[]){if(filter!=='all'&&v.state!==filter||scope!=='all'&&v.scope!==scope)continue;const row=autoElement('article','','auto-decision');row.dataset.key=v.id;row.append(autoBadge(v.state),autoElement('strong',v.host+' · '+(v.unit||'운영 근거')),autoElement('p',v.reason),autoElement('p',v.scope_reason||({current:'현재 조치',review:'현재 영향 확인 및 종결 검토',history:'과거 이력 · 현재 장애로 집계하지 않음'})[v.scope],'meta'),autoElement('p','다음 조치: '+v.next,'meta'),autoElement('small','마지막 근거 '+autoTime(v.last_seen)+' · '+v.id),autoIncidentLink(v.id));if(v.action_url){const a=autoElement('a',v.action_label||'다음 조치 확인');a.href=v.action_url;if(v.action_url==='#incidents')a.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:v.id}));row.append(a)}list.append(row)}
+ for(const v of autopilotData.decisions||[]){if(filter!=='all'&&v.state!==filter||scope!=='all'&&v.scope!==scope)continue;const row=autoElement('article','','auto-decision');row.dataset.key=v.id;row.append(autoBadge(v.state),autoElement('strong',v.host+' · '+(v.unit||'운영 근거')),autoElement('p',v.reason),autoElement('p',v.scope_reason||({current:'현재 조치',review:'현재 영향 확인 및 종결 검토',history:'과거 이력 · 현재 장애로 집계하지 않음'})[v.scope],'meta'),autoElement('p','다음 조치: '+v.next,'meta'),autoElement('small','마지막 근거 '+autoTime(v.last_seen)+' · '+v.id),autoIncidentLink(v.id));if(v.action_url){const a=autoElement('a',v.action_label||'다음 조치 확인');a.href=v.action_url;if(v.action_url==='#incidents')a.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:v.id}));row.append(a)}appendSweepDecision(row,autopilotData.sweep?.rows?.[v.id]);list.append(row)}
  const scopeName=$('autopilot-decision-scope').selectedOptions[0].textContent;
  const stateName=$('autopilot-decision-filter').selectedOptions[0].textContent;
  const total=(autopilotData.decisions||[]).filter(v=>scope==='all'||v.scope===scope).length;
@@ -118,7 +119,7 @@ async function loadAutopilot(){
  if(!isAuthenticated()){clearAutopilotOverview();$('autopilot-state').className='auto-overview';$('autopilot-state').replaceChildren(autoBadge('blocked','로그인 필요'),autoElement('p','로그인 또는 API 토큰 인증 후 동작 상태와 실행 기록을 확인할 수 있습니다.'));const login=autoElement('a','로그인으로 이동');login.href='#login';$('autopilot-state').append(login);$('autopilot-current-hosts').textContent='인증되지 않아 서버 상태를 조회하지 않았습니다.';for(const id of ['autopilot-activities','autopilot-decisions','autopilot-jobs','autopilot-stats','autopilot-live-tasks'])$(id).replaceChildren();$('autopilot-history-status').textContent='로그인 후 자동 작업 기록을 조회합니다.';$('autopilot-stop').disabled=true;return}
  autopilotBusy=true;
  try{
-  const [data,nodes,checks]=await Promise.all([call(location.hash==='#autopilot-history'?'/api/autopilot':'/api/autopilot?view=overview'),call('/api/nodes'),call('/api/inspections').catch(e=>({error:e.message}))]);data.nodes=nodes;data.inspections=Array.isArray(checks)?checks:[];data.inspection_error=checks.error;data.invalid_hosts=autoMissingHosts(data.policy,nodes);for(const v of data.decisions||[])v.scope=v.scope||operationalState.incident(v,nodes);autopilotPolledAt=Date.now();data.corrections=autopilotData?.corrections||[];
+  const [data,nodes,checks]=await Promise.all([call(location.hash==='#autopilot-history'?'/api/autopilot':'/api/autopilot?view=overview'),call('/api/nodes'),call('/api/inspections').catch(e=>({error:e.message})),loadIncidentActor()]);data.nodes=nodes;data.inspections=Array.isArray(checks)?checks:[];data.inspection_error=checks.error;data.invalid_hosts=autoMissingHosts(data.policy,nodes);for(const v of data.decisions||[])v.scope=v.scope||operationalState.incident(v,nodes);autopilotPolledAt=Date.now();data.corrections=autopilotData?.corrections||[];
   if(location.hash==='#autopilot-history'){
    data.corrections=[];const results=await Promise.allSettled([call('/api/incidents'),call('/api/observability/runs')]);
    if(results[0].status==='fulfilled')for(const i of results[0].value)for(const run of i.runbook_runs||[])if(run.runbook!=='generated-service-restart'&&run.automatic_repair?.length)data.corrections.push({id:i.id,host:i.host,kind:'장애 복구',run});
@@ -177,4 +178,48 @@ function renderBurstGoal(data){
  el.hidden=!data.policy.burst;
  el.textContent=(g.state==='running'?'🤖 0% 목표로 자동 운행중':g.state==='target_reached'?'✓ 현재 점검 기준 0% · 감시 지속':g.state==='waiting'?'집중 복구 대기 · 승인·범위·실행 조건 확인':'집중 복구 중지')+' · 현재 장애율 '+(g.fault_percent===null?'미확인':Number(g.fault_percent).toFixed(1)+'%')+' · 장애 '+g.faulty_nodes+' / 확인 '+g.known_nodes+'대 · 미확인 '+g.unknown_nodes+'대 · 주의 '+g.warning_nodes+'대';
  el.title=g.definition+' · 0%는 목표이며 복구 보장이 아닙니다.';
+}
+
+function renderRecoverySweep(data){
+ const box=$('auto-sweep'),s=data.sweep;
+ box.hidden=!s;
+ if(!s)return;
+ const current=(data.decisions||[]).filter(v=>v.scope==='current');
+ const progress=$('sweep-progress');
+ progress.max=Math.max(1,s.total);
+ progress.value=s.reviewed;
+ progress.hidden=!s.total;
+ const mode={all:'전체',failed:'실패 건',review:'종결 검토'}[s.mode]||'전체';
+ $('sweep-count').textContent=mode+' · '+(s.running?'검토 중':!s.mode?'첫 점검 대기':s.reviewed===s.total?'검토 완료':'중단')+' · '+s.reviewed+' / '+s.total+'건';
+ $('sweep-detail').textContent='미해결 '+data.decisions.length+'건 · 현재 조치 '+current.length+'건 중 실패 '+current.filter(v=>v.state==='failed').length+'건, 미지원 '+current.filter(v=>v.state==='unsupported').length+'건 · 이번 검토 '+s.groups+'개 대상 · 종결 확인 '+s.closed+'건 · '+autoTime(s.running?s.started:s.finished);
+ const controls=$('sweep-controls');
+ controls.hidden=incidentActor?.role!=='admin';
+ for(const b of controls.querySelectorAll('button')){
+  b.disabled=s.running||!data.policy.enabled||data.policy.paused;
+  b.onclick=async()=>{
+   if(!confirm(b.textContent+'를 시작할까요? 정상 복귀를 확인하면 자동 종결합니다. 복구 실행은 기존 정책과 승인 범위를 따릅니다.'))return;
+   for(const el of controls.querySelectorAll('button'))el.disabled=true;
+   const msg=$('sweep-message');
+   try{
+    await call('/api/autopilot/reassess?mode='+b.dataset.review,'POST',{});
+    msg.textContent='재평가를 요청했습니다. 결과는 장애별 실행 조건에서 확인하세요.';
+    await loadAutopilot();
+   }catch(e){msg.textContent='요청 실패 · '+e.message;for(const el of controls.querySelectorAll('button'))el.disabled=false}
+  };
+ }
+}
+function appendSweepDecision(row,r){
+ if(!r)return;
+ const labels={checking:'점검 중',waiting:'대기',excluded:'제외',grouped:'동일 대상',observed:'관측',hold:'보류',review:'검토',assessed:'평가',alternative:'대안 검토',closed:'정상 복귀'};
+ const box=autoElement('div','','sweep-result');
+ box.append(autoElement('strong',labels[r.stage]||r.stage),autoElement('p',r.reason));
+ if(r.owner!==r.id){const link=autoIncidentLink(r.owner);link.textContent='대표 장애 보기 · '+r.owner;box.append(link)}
+ if(r.sources?.length)box.append(autoElement('small','검증 지식 · '+r.sources.join(', ')));
+ if(r.job||r.draft){
+  const b=autoElement('button',r.job?'Museum 작업 확인 · '+r.template:'AI 초안 검토');
+  b.type='button';
+  b.onclick=()=>window.dispatchEvent(new CustomEvent(r.job?'museum:show-job':'codegen:open',{detail:r.job||r.draft}));
+  box.append(b);
+ }
+ row.append(box);
 }

@@ -6,7 +6,7 @@ import (
 	"kiki-incident-ai/internal/core"
 )
 
-func registerAgentFeed(mux *http.ServeMux, s *core.Store, status func() any) {
+func registerAgentFeed(mux *http.ServeMux, s *core.Store, status func() any, crew ...*conversationCoordinator) {
 	mux.HandleFunc("GET /api/agent/feed", func(w http.ResponseWriter, r *http.Request) {
 		cursor := r.URL.Query().Get("after")
 		if len(cursor) > 128 {
@@ -19,6 +19,10 @@ func registerAgentFeed(mux *http.ServeMux, s *core.Store, status func() any) {
 			return
 		}
 		view := r.URL.Query().Get("view")
+		if view == "crew" && len(crew) > 0 {
+			crew[0].crewFeed(w)
+			return
+		}
 		if view != "" && view != "all" && view != "questions" {
 			http.Error(w, "invalid conversation view", 400)
 			return

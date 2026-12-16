@@ -23,6 +23,7 @@ type llmConfig struct {
 }
 
 type llmSettings struct {
+	budget      inferenceBudget
 	mu          sync.RWMutex
 	path        string
 	value       llmConfig

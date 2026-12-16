@@ -80,7 +80,7 @@ func (c *conversationCoordinator) revalidatePastIncident(ctx context.Context, i 
 	if err := c.store.RecordObservedDiagnosis(i.ID, first); err != nil {
 		return
 	}
-	if !runtimeFailureEvidence(i) {
+	if !runtimeFailureEvidence(i) || i.SecurityRule != nil || i.ClusterProvider != "" || restartBarrier(i) != "" {
 		return
 	}
 	timer := time.NewTimer(time.Second)
@@ -93,6 +93,19 @@ func (c *conversationCoordinator) revalidatePastIncident(ctx context.Context, i 
 	second := c.runbooks.assessResponse(ctx, i)
 	if second.Need != "unnecessary" || second.Source != first.Source || second.Address != first.Address || second.ServiceState != first.ServiceState {
 		return
+	}
+	latest, ok := c.store.Get(i.ID)
+	if !ok || !latest.LastSeen.Equal(i.LastSeen) || len(latest.RunbookRuns) != len(i.RunbookRuns) || ctx.Err() != nil {
+		return
+	}
+	if c.automation != nil {
+		policy := c.automation.get()
+		if !policy.Enabled || policy.Paused || policy.Mode == "observe" {
+			return
+		}
+		if err := policy.allows(latest, time.Now()); err != nil {
+			return
+		}
 	}
 	second.Source += "-revalidated"
 	second.Reason = "과거 실행 상태 장애 재검증 완료 · 두 번의 SSH 점검에서 " + second.ServiceState + " 정상 상태를 확인했습니다."

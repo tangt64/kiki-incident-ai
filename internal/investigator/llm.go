@@ -90,6 +90,7 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 		return "", fmt.Errorf("LLM returned HTTP %d", resp.StatusCode)
 	}
 	var result struct {
+		Usage   usageCount `json:"usage"`
 		Choices []struct {
 			Message struct {
 				Content string `json:"content"`
@@ -99,6 +100,7 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&result); err != nil {
 		return "", err
 	}
+	result.Usage.record(ctx)
 	if len(result.Choices) == 0 || strings.TrimSpace(result.Choices[0].Message.Content) == "" {
 		return "", errors.New("LLM returned no diagnosis")
 	}

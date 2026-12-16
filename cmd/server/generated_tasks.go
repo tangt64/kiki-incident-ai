@@ -91,6 +91,14 @@ func (s *runbookService) taskView(task core.GeneratedTask) (v taskView) {
 func (s *runbookService) registerGeneratedTasks(mux *http.ServeMux, root string) {
 	s.registerTaskWorkflow(mux, root)
 	s.registerTaskInspection(mux)
+	mux.HandleFunc("GET /api/incidents/{id}/tasks", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if _, ok := s.store.Get(id); !ok {
+			http.NotFound(w, r)
+			return
+		}
+		respond(w, 200, s.store.IncidentTaskHistory(id))
+	})
 	mux.HandleFunc("POST /api/incidents/{id}/tasks", func(w http.ResponseWriter, r *http.Request) {
 		incident, ok := s.store.Get(r.PathValue("id"))
 		if !ok {

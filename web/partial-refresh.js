@@ -4,7 +4,7 @@ const partialStamps=new WeakMap();
 function partialRegion(id){const stage=document.createElement('div');stage.partialTarget=typeof id==='string'?document.getElementById(id):id;return stage}
 function partialKey(node,index){return node.id||node.dataset?.key||node.dataset?.host||`${node.nodeName}:${index}`}
 function preserveRowState(old,row){
- const controls=node=>[...node.querySelectorAll('input,textarea,select')];
+ const controls=node=>[...node.querySelectorAll('input,textarea,select:not([data-task-history])')];
  const previous=controls(old),next=controls(row);const focused=document.activeElement;
  previous.forEach((input,index)=>{const replacement=next[index];if(!replacement||replacement.tagName!==input.tagName||replacement.type!==input.type||replacement.readOnly||input.type==='file')return;
   if(input.tagName==='SELECT'){if([...replacement.options].some(o=>o.value===input.value))replacement.value=input.value}else replacement.value=input.value;

@@ -218,6 +218,11 @@ func (p universalPlanner) Plan(ctx context.Context, r universal.Resource, e univ
 			}
 		}
 	}
+	ctx, release, err := p.u.llm.acquire(ctx, "autopilot", false)
+	if err != nil {
+		return universal.Choice{}, err
+	}
+	defer release()
 	p.u.llm.countAttempt("universal")
 	return (universal.LocalPlanner{Endpoint: v.URL, Model: v.Model, APIKey: p.u.llm.key(), Knowledge: refs}).Plan(ctx, r, e, a)
 }
@@ -472,7 +477,7 @@ func (p universalLinux) Actions(r universal.Resource) []string {
 	return []string{"restart"}
 }
 func (p universalLinux) Permitted(r universal.Resource, e universal.Evidence, a string) bool {
-	if a != "restart" || protectedUniversalUnit(r.Name) || e.Tool != "diagnostics" || e.DiagnosticsStatus != "complete" || e.State != "failed" || e.Facts["LoadState"] != "loaded" {
+	if strings.HasPrefix(r.Name, "systemd-coredump@") || a != "restart" || protectedUniversalUnit(r.Name) || e.Tool != "diagnostics" || e.DiagnosticsStatus != "complete" || e.State != "failed" || e.Facts["LoadState"] != "loaded" {
 		return false
 	}
 	for _, signal := range []string{"permission_denied", "storage_exhausted", "memory_exhausted", "port_conflict", "configuration_error"} {
