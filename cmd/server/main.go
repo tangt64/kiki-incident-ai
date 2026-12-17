@@ -752,7 +752,7 @@ func main() {
 		}
 		respond(w, 200, map[string]string{"status": "saved"})
 	})
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, map[string]string{"status": "ok", "version": "v1.0.0-beta.2"}) })
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, map[string]string{"status": "ok", "version": "v1.0.0-beta.3"}) })
 	mux.Handle("/", http.FileServer(http.Dir("web")))
 	server := &http.Server{Addr: addr, Handler: compressAPI(apiAccess(token, tokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

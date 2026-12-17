@@ -1,6 +1,6 @@
 <p align="center"><img src="web/brand/kikios-kiki-wordmark-v1.png" width="360" height="120" alt="KIKI · 키키 공통 로고"></p>
 
-# KIKI OS Incident AI · v1.0.0-beta.2
+# KIKI OS Incident AI · v1.0.0-beta.3
 
 **Local LLM 기반 Linux 노드 장애 진단·복구와 검증 지식 검색 플랫폼**
 
