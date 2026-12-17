@@ -148,3 +148,17 @@ RAG 배포에서는 로컬 임베딩과 Qdrant를 구성하고 실제 조회·�
 
 - Git에 추가한 파일만 별도 Linux 폴더에 풀어 전체 Go 테스트를 통과했다. Python 검사 10건과 별도 검증용 logrotate를 사용한 임시 설정 시험 9건도 통과했다.
 - 데스크톱과 모바일에서 예시 데이터로 재평가 중과 완료 화면을 각각 캡처했다. 운영 계정·접속 정보와 실제 장애 원문은 화면에 포함하지 않았다.
+
+### 2026-12-18 비로그인 공개 화면 최종 검증
+
+검증 대상은 양쪽 `main`의 커밋 `c55851a`다. 로그인 정보가 없는 새 Chrome 세션에서 각 저장소의 첫 화면과 문서 두 개를 열었다. 여섯 페이지 모두 로그인 화면으로 이동하지 않고 HTTP 200으로 응답했다.
+
+| 확인 항목 | Gitea | GitHub |
+| --- | --- | --- |
+| 저장소 첫 화면 | [README](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai) 정상 | [README](https://github.com/tangt64/kiki-incident-ai) 정상 |
+| 버전 이력 | [VERSIONS.md](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai/src/branch/main/VERSIONS.md) 정상 | [VERSIONS.md](https://github.com/tangt64/kiki-incident-ai/blob/main/VERSIONS.md) 정상 |
+| 재평가 진행과 완료 예시 | [화면 예시](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai/src/branch/main/docs/beta2/README.md) 정상 | [화면 예시](https://github.com/tangt64/kiki-incident-ai/blob/main/docs/beta2/README.md) 정상 |
+
+- 양쪽 첫 화면에서 `v1.0.0-beta.2`, 비공식 표시와 미리보기 2장을 확인했다. 버전 이력에는 beta.2와 beta.1이 모두 표시됐다.
+- 예시 문서에서 데스크톱 2장(각 1096×761)과 모바일 2장(각 366×982)이 모두 디코딩되어 화면에 표시됐다. 예시 데이터로 만든 정적 화면의 표시 여부를 검증했다.
+- 두 저장소 모두 기본 브랜치는 `main`이며 보존 브랜치 `v1`은 `73da7de`로 일치했다. 추가 정리 대상은 없었다.
