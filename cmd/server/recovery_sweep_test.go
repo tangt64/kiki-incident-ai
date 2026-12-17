@@ -316,3 +316,38 @@ func TestSweepApprovedServiceLifecycle(t *testing.T) {
 		}
 	}
 }
+
+func TestSweepPerIncidentProofInSameGroup(t *testing.T) {
+	c, id, count := autonomyFixture(t, "autonomous")
+	a, _ := c.store.Get(id)
+	a.NodeID = ""
+	b, blocked := a, a
+	b.ID = "second"
+	blocked.ID = "blocked"
+	blocked.Evidence = append([]core.Evidence{{Message: "configuration error"}}, a.Evidence...)
+	blocked.LastSeen = time.Now().UTC()
+	path := filepath.Join(t.TempDir(), "group.json")
+	data, err := json.Marshal(map[string]any{"incidents": []core.Incident{blocked, a, b}})
+	if err != nil || os.WriteFile(path, data, 0600) != nil {
+		t.Fatal("fixture")
+	}
+	store, err := core.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.RegisterNode("node", "127.0.0.1")
+	c.store = store
+	c.runbooks.store = store
+	c.sweep = &recoverySweep{ctx: context.Background()}
+	c.runbooks.taskRemote = func(_ context.Context, _ string, _ sshCredential, args ...string) ([]byte, error) {
+		if args[0] != "systemctl" || args[1] != "show" {
+			t.Fatal(args)
+		}
+		return []byte("LoadState=loaded\nActiveState=active\nResult=success\nType=simple"), nil
+	}
+	c.sweepPass(context.Background(), c.automation.get(), "all", []core.NodeInspection{{Host: "node", Status: "healthy", At: time.Now().UTC()}})
+	s := c.sweep.snapshot()
+	if s.Closed != 2 || s.Rows[blocked.ID].Stage != "review" || s.Rows[b.ID].Owner != blocked.ID || *count != 0 {
+		t.Fatalf("%+v", s)
+	}
+}

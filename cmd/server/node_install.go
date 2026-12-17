@@ -220,6 +220,8 @@ func (n *nodeInstaller) collect(ctx context.Context, host string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("SSH journal: %s", limitOutput(data, err))
 	}
+	scope, _ := validationFor(ctx, host, observabilityBundle{Address: address, credential: credential})
+	n.store.SetValidation(host, address, scope)
 	count, err := n.store.IngestGateway(bytes.NewReader(data), "ssh-journal:"+address, host, 100)
 	if err == nil {
 		_, err = n.store.Correlate()

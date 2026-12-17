@@ -56,3 +56,56 @@ func TestAnalysisUpdatesOnlyItsSnapshotAndIgnoresRemovedNodes(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestScheduledSignalContinuity(t *testing.T) {
+	for _, scenario := range []string{"same", "error", "address", "manual", "service", "changed-back", "threshold", "config"} {
+		t.Run(scenario, func(t *testing.T) {
+			s, err := Open(filepath.Join(t.TempDir(), "state.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.RegisterNode("node", "192.0.2.10")
+			v := NodeInspection{Trigger: "scheduled", Host: "node", At: time.Now(), Status: "normal", Metrics: map[string]float64{"cpu_percent": 12}, Evidence: []Evidence{{Source: "ssh-journal:node", Message: "New session 21"}}}
+			v.BindAnalysisTarget("192.0.2.10")
+			first, err := s.SaveInspection(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job, err := s.QueueAnalysis(AnalysisJob{Key: "node:node", Kind: "node", Host: "node", ObservationID: first.ID, InputVersion: first.ID, ConfigVersion: "v1", SignalVersion: first.AnalysisSignal()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.StartAnalysis(job.ID)
+			v.Metrics = map[string]float64{"cpu_percent": 18}
+			v.Evidence = []Evidence{{Source: "ssh-journal:node", Message: "New session 27"}}
+			switch scenario {
+			case "address":
+				if _, err = s.UpdateNodeAddress("node", "192.0.2.11"); err != nil {
+					t.Fatal(err)
+				}
+			case "manual":
+				v.Trigger = "manual"
+			case "service":
+				v.Evidence = append(v.Evidence, Evidence{Source: "service-observation", Message: "function=failed"})
+			case "threshold":
+				v.Metrics["cpu_percent"] = 92
+			case "error":
+				v.Evidence[0].Message = "storage error"
+			case "changed-back":
+				v.Status = "critical"
+				s.SaveInspection(v)
+				v.Status = "normal"
+			}
+			if _, err = s.SaveInspection(v); err != nil {
+				t.Fatal(err)
+			}
+			if err = s.FinishAnalysis(job.ID, "succeeded", AnalysisResult{Text: "ok"}, "", scenario != "config"); err != nil {
+				t.Fatal(err)
+			}
+			got := s.Inspections("node", 1)[0]
+			if got.AIUsed != (scenario == "same") || got.Metrics["cpu_percent"] != v.Metrics["cpu_percent"] {
+				t.Fatal(got)
+			}
+		})
+	}
+}

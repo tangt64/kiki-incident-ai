@@ -70,6 +70,15 @@ func missingKeyPath(incident core.Incident) string {
 }
 
 func remediationFor(incident core.Incident, service *runbookService) (remediationPlan, error) {
+	if incident.Environment == "validation" || core.IsContainerTask(incident) {
+		return remediationPlan{}, fmt.Errorf("컨테이너 작업 원인 조사 필요")
+	}
+	if core.IsLatency(incident) {
+		return remediationPlan{}, fmt.Errorf("HTTP 지연 분석 대상 · 서비스 복구 금지")
+	}
+	if incident.Resource != nil {
+		return remediationPlan{}, fmt.Errorf("자원 수명주기 감사 대상 · SSH 복구 금지")
+	}
 	if incident.ClusterProvider != "" {
 		return remediationPlan{}, fmt.Errorf("클러스터 Incident는 API 읽기 전용 진단을 지원합니다")
 	}

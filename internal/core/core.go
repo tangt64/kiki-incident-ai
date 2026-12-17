@@ -21,6 +21,7 @@ import (
 )
 
 type Event struct {
+	Container  string    `json:"container,omitempty"`
 	NodeID     string    `json:"node_id,omitempty"`
 	ID         string    `json:"id"`
 	Cursor     string    `json:"cursor,omitempty"`
@@ -38,11 +39,13 @@ type Event struct {
 }
 
 type Evidence struct {
-	Severity string    `json:"severity,omitempty"`
-	EventID  string    `json:"event_id"`
-	Time     time.Time `json:"time"`
-	Message  string    `json:"message"`
-	Source   string    `json:"source"`
+	Process   string    `json:"process,omitempty"`
+	Container string    `json:"container,omitempty"`
+	Severity  string    `json:"severity,omitempty"`
+	EventID   string    `json:"event_id"`
+	Time      time.Time `json:"time"`
+	Message   string    `json:"message"`
+	Source    string    `json:"source"`
 }
 
 type Feedback struct {
@@ -72,6 +75,11 @@ type AutomaticRepairStep struct {
 }
 
 type Incident struct {
+	Environment             string               `json:"environment,omitempty"`
+	TaskRefs                map[string]string    `json:"container_task_refs,omitempty"`
+	Resource                *ResourceOutcome     `json:"resource_lifecycle,omitempty"`
+	Observation             *RuntimeObservation  `json:"runtime_observation,omitempty"`
+	AgentReview             *SessionReview       `json:"agent_review,omitempty"`
 	ClusterEvidence         []Evidence           `json:"cluster_evidence,omitempty"`
 	ClusterObservedAt       *time.Time           `json:"cluster_observed_at,omitempty"`
 	ClusterEvidenceVersion  uint64               `json:"cluster_evidence_version,omitempty"`
@@ -466,6 +474,7 @@ func (s *Store) IsNodeRemoved(host string) bool {
 }
 
 type Store struct {
+	validation           map[string]ValidationScope
 	slot                 string
 	previous             os.FileInfo
 	pruneArchiveCache    *pruneArchiveCache
@@ -670,6 +679,7 @@ func Normalize(line, source, host string, now time.Time) Event {
 		e.PID = get("_PID")
 		e.UID = get("_UID")
 		e.Command = get("_COMM")
+		e.Container = get("CONTAINER_ID_FULL")
 		e.Executable = get("_EXE")
 		if v := get("PRIORITY", "priority"); v != "" {
 			if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 7 {
@@ -762,20 +772,44 @@ func (s *Store) Correlate() (int, error) {
 	}
 	for i, v := range s.state.Incidents {
 		if v.Status != "resolved" {
-			index[v.Key+"\x00"+v.NodeID] = i
+			key := v.Key
+			if child := UserChild(v); child != "" {
+				key = v.Host + "|" + v.Unit + "|user-unit|" + child
+			}
+			index[key+"\x00"+v.NodeID] = i
 		}
 		for _, ev := range v.Evidence {
 			seen[ev.EventID] = true
 		}
 	}
 	count := 0
-	for _, e := range s.state.Events {
-		if s.state.RemovedNodes[e.Host] || seen[e.ID] || e.Severity == "info" {
+	latency := latencyEvents(s.state.Events)
+	for pos, e := range s.state.Events {
+		if (e.Command == "conmon" && e.Severity == "error" && MonitorSuccess(e.Message)) || s.state.RemovedNodes[e.Host] || seen[e.ID] || e.Severity == "info" || (e.Unit == "podman-restart.service" && RoutineMonitorLog(e.Source, e.Message, e.Severity)) {
 			continue
 		}
 		key := e.Host + "|" + e.Unit
+		if child := ChildFailure(e.Unit, e.Message); child != "" {
+			key += "|user-unit|" + child
+		}
 		if e.Unit == "" {
 			key = e.Host + "|" + e.Source
+		}
+		title := "Issue on " + key
+		if latency[pos] {
+			key += "|" + e.Container + "|http-latency"
+			title = "HTTP 응답 지연 · 성공 응답 · " + e.Host + " · " + e.Unit
+			e.Unit = ""
+			e.Severity = "warning"
+		}
+		env := ""
+		if v := s.validation[e.Host+"|"+e.NodeID]; userManager.MatchString(e.Unit) && time.Now().Before(v.Until) {
+			if id := v.Match(Evidence{EventID: e.ID, Time: e.Time, Process: e.Command, Source: e.Source, Container: e.Container}); id != "" {
+				env = "validation"
+				key = validationKey(e.Host, v.Pod, id)
+				title = validationTitle(e.Host, id)
+				e.Unit = ""
+			}
 		}
 		i, ok := index[key+"\x00"+e.NodeID]
 		if !ok {
@@ -783,13 +817,14 @@ func (s *Store) Correlate() (int, error) {
 			if e.Source == "demo" && strings.HasPrefix(e.Host, "demo-") {
 				scenario = demoScenarioForUnit(e.Unit)
 			}
-			s.state.Incidents = append(s.state.Incidents, Incident{NodeID: e.NodeID, ID: newID("inc-"), Key: key, Title: "Issue on " + key, Host: e.Host, Unit: e.Unit, Status: "open", FirstSeen: e.Time, LastSeen: e.Time, Evidence: []Evidence{}, Demo: scenario != "", DemoScenario: scenario})
+			s.state.Incidents = append(s.state.Incidents, Incident{Environment: env, NodeID: e.NodeID, ID: newID("inc-"), Key: key, Title: title, Host: e.Host, Unit: e.Unit, Status: "open", FirstSeen: e.Time, LastSeen: e.Time, Evidence: []Evidence{}, Demo: scenario != "", DemoScenario: scenario})
 			i = len(s.state.Incidents) - 1
 			index[key+"\x00"+e.NodeID] = i
 			count++
 		}
 		v := &s.state.Incidents[i]
-		v.Evidence = append(v.Evidence, Evidence{EventID: e.ID, Time: e.Time, Message: e.Message, Source: e.Source, Severity: e.Severity})
+		v.AgentReview = nil
+		v.Evidence = append(v.Evidence, Evidence{EventID: e.ID, Time: e.Time, Message: e.Message, Source: e.Source, Severity: e.Severity, Process: e.Command, Container: e.Container})
 		seen[e.ID] = true
 		if e.Time.After(v.LastSeen) {
 			v.LastSeen = e.Time
@@ -798,6 +833,7 @@ func (s *Store) Correlate() (int, error) {
 			v.FirstSeen = e.Time
 		}
 	}
+	count += s.separateTaskFailures()
 	s.state.CorrelatedEventIDs = nil
 	for _, e := range s.state.Events {
 		if seen[e.ID] {
@@ -1188,4 +1224,12 @@ func (s *Store) Retrieve(id string) ([]Incident, error) {
 		out = out[:5]
 	}
 	return out, nil
+}
+
+var monitorInfo = regexp.MustCompile("^(level=info ts=[0-9T:Z.+-]+ |time=[0-9T:Z.+-]+ level=INFO )")
+var monitorAlert = regexp.MustCompile("(?i)\\b(error|err|failed|failure|fatal|critical|panic|denied|timeout|warning|warn|unhealthy|corrupt|unavailable)\\b")
+
+func RoutineMonitorLog(source, msg, severity string) bool {
+	msg = strings.TrimSpace(msg)
+	return severity == "error" && strings.HasPrefix(source, "ssh-journal:") && monitorInfo.MatchString(msg) && !strings.ContainsAny(msg, "\n\r") && !monitorAlert.MatchString(msg)
 }

@@ -222,6 +222,39 @@ func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
 		v := s.recoveryViewLocked(job.ServiceProfileID, time.Now().UTC())
 		return v.Profile.ID != "" && v.Profile.Version == job.ServiceProfileVersion && v.Observation.ID == job.ServiceObservationID
 	}
+	if job.Kind == "node" && job.SignalVersion != "" && job.ObservationID != "" && len(job.Observations) == 0 {
+		if s.state.RemovedNodes[job.Host] {
+			return false
+		}
+		for j := len(s.state.Inspections) - 1; j >= 0; j-- {
+			v := s.state.Inspections[j]
+			if v.Host != job.Host {
+				continue
+			}
+			if !s.matchesNodeIDLocked(v.Host, v.NodeID) || v.AnalysisSignal() != job.SignalVersion {
+				return false
+			}
+			if v.AnalysisTarget != "" {
+				ok := false
+				for _, n := range s.state.RegisteredNodes {
+					if n.Host == v.Host && digestJSON(n.Address) == v.AnalysisTarget {
+						ok = true
+						break
+					}
+				}
+				if !ok {
+					return false
+				}
+			}
+			if v.ID == job.ObservationID {
+				return j == latestNodeIndex(s.state.Inspections, v.Host) || (v.Trigger == "scheduled" && v.NodeID != "" && v.AnalysisTarget != "" && time.Since(v.At) <= 3*time.Minute && !v.At.After(time.Now().Add(time.Minute)))
+			}
+			if v.Trigger != "scheduled" || v.NodeID == "" || v.AnalysisTarget == "" || job.ConfigVersion == "" || time.Since(v.At) > 3*time.Minute || v.At.After(time.Now().Add(time.Minute)) {
+				return false
+			}
+		}
+		return false
+	}
 	refs := job.Observations
 	if job.ObservationID != "" {
 		refs = append(append([]ObservationRef(nil), refs...), ObservationRef{job.Host, job.ObservationID})
@@ -247,6 +280,15 @@ func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
 	return true
 }
 
+func latestNodeIndex(checks []NodeInspection, host string) int {
+	for j := len(checks) - 1; j >= 0; j-- {
+		if checks[j].Host == host {
+			return j
+		}
+	}
+	return -1
+}
+
 func (s *Store) analysisInspectionLocked(job AnalysisJob) {
 	if job.Kind != "node" {
 		return
@@ -261,6 +303,12 @@ func (s *Store) analysisInspectionLocked(job AnalysisJob) {
 			v.Analysis, v.AIUsed, v.Model, v.AIAt = job.Text, true, job.Model, job.FinishedAt
 			v.AnalysisObservationID = job.ObservationID
 			v.AnalysisConfigVersion = job.ConfigVersion
+			if idx := latestNodeIndex(s.state.Inspections, job.Host); idx > i && job.SignalVersion != "" && len(job.Observations) == 0 {
+				latest := &s.state.Inspections[idx]
+				latest.Analysis, latest.AIUsed, latest.Model, latest.AIAt = job.Text, true, job.Model, job.FinishedAt
+				latest.AnalysisObservationID, latest.AnalysisJobID, latest.AnalysisConfigVersion = job.ObservationID, job.ID, job.ConfigVersion
+				latest.AnalysisState, latest.AnalysisError = "reused", ""
+			}
 		}
 		return
 	}

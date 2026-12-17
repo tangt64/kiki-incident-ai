@@ -30,6 +30,7 @@ type sweepState struct {
 	Mode     string                    `json:"mode"`
 	Started  time.Time                 `json:"started"`
 	Finished time.Time                 `json:"finished"`
+	Archived int                       `json:"archived"`
 	Total    int                       `json:"total"`
 	Reviewed int                       `json:"reviewed"`
 	Groups   int                       `json:"groups"`
@@ -37,13 +38,14 @@ type sweepState struct {
 	Rows     map[string]recoveryReview `json:"rows"`
 }
 type recoverySweep struct {
-	mu     sync.Mutex
-	state  sweepState
-	ctx    context.Context
-	vector *knowledge.Service
-	museum *museumService
-	code   *automationCodeService
-	cache  map[string]cachedAdvice
+	mu               sync.Mutex
+	state            sweepState
+	ctx              context.Context
+	vector           *knowledge.Service
+	museum           *museumService
+	code             *automationCodeService
+	nextResourceScan time.Time
+	cache            map[string]cachedAdvice
 }
 
 func (s *recoverySweep) snapshot() sweepState {
@@ -82,7 +84,25 @@ func executionSeen(i core.Incident) bool {
 	}
 	return false
 }
-func restartBarrier(i core.Incident) string {
+func restartBarrier(i core.Incident) string { return evidenceBarrier(i, false) }
+
+// Only the observation path can supersede a historical duplicate definition.
+func evidenceBarrier(i core.Incident, observing bool) string {
+	if i.Environment == "validation" {
+		return "검증 환경 · 운영 복구 제외"
+	}
+	if core.IsContainerTask(i) {
+		return "컨테이너 작업 실패 · 상위 서비스 재시작 금지"
+	}
+	if core.IsLatency(i) {
+		return "HTTP 성공 응답 지연 · 서비스 재시작 대신 지연 분포와 의존성 확인"
+	}
+	if i.Resource != nil {
+		return "자원 수명주기 감사 대상 · SSH 복구 금지"
+	}
+	if child := core.UserChild(i); child != "" {
+		return "하위 유닛 " + child + " 실패 · 상위 " + i.Unit + " 재시작과 정상 판정 보류"
+	}
 	if strings.HasPrefix(i.Unit, "systemd-coredump@") {
 		return "일시적인 코어 덤프 처리 단위입니다. 재시작 대신 원본 프로세스와 덤프 처리 결과를 확인하세요."
 	}
@@ -94,6 +114,9 @@ func restartBarrier(i core.Incident) string {
 		for _, p := range []string{"duplicate log entry", "configuration error", "syntax error", "failed to parse", "bad configuration", "invalid configuration", "address already in use", "no space left on device", "read-only file system", "dependency failed"} {
 			if strings.Contains(text, p) {
 				if p == "duplicate log entry" {
+					if observing && i.Unit == "logrotate.service" {
+						continue
+					}
 					return "로그 순환 설정 중복 · 중복 경로와 관리 파일을 대조하고 백업 후 단일 정의로 정리한 뒤 logrotate -d 검사 필요"
 				}
 				return "재시작 보류 · 원인 확인 필요 (" + p + ")"
@@ -106,7 +129,7 @@ func groupKey(i core.Incident) string {
 	if i.Unit == "" || i.SecurityRule != nil || i.ClusterProvider != "" || i.Demo {
 		return i.ID
 	}
-	return i.Host + "\x00" + i.NodeID + "\x00" + i.Unit
+	return i.Host + "\x00" + i.NodeID + "\x00" + i.Unit + "\x00" + core.UserChild(i)
 }
 func (s *recoverySweep) guard(i core.Incident) string {
 	if s == nil {
@@ -158,19 +181,30 @@ func (c *conversationCoordinator) sweepPass(ctx context.Context, p automationCon
 	}
 	groups := map[string][]core.Incident{}
 	keys := []string{}
+	archived := 0
 	all := c.store.List()
 	sort.SliceStable(all, func(a, b int) bool { return all[a].LastSeen.After(all[b].LastSeen) })
 	for _, i := range all {
-		if i.Status == "resolved" {
+		if i.Resource != nil || i.Status == "resolved" {
 			continue
 		}
-		key := groupKey(i)
+		n := nodes[i.Host]
+		if scope, _ := core.IncidentScopeForNode(i, n, time.Now()); scope == "history" {
+			archived++
+			continue
+		}
+		// 이전 등록 세대가 없고 현재 등록과 일치하는 레거시 기록만 같은 대상으로 묶는다.
+		target := i
+		if target.NodeID == "" && core.IncidentMatchesNode(i, n) {
+			target.NodeID = n.NodeID
+		}
+		key := groupKey(target)
 		if len(groups[key]) == 0 {
 			keys = append(keys, key)
 		}
 		groups[key] = append(groups[key], i)
 	}
-	state := sweepState{Running: true, Started: time.Now().UTC(), Mode: mode, Rows: map[string]recoveryReview{}}
+	state := sweepState{Archived: archived, Running: true, Started: time.Now().UTC(), Mode: mode, Rows: map[string]recoveryReview{}}
 	chosen := []string{}
 	for _, k := range keys {
 		g := groups[k]
@@ -188,6 +222,14 @@ func (c *conversationCoordinator) sweepPass(ctx context.Context, p automationCon
 		for _, i := range g {
 			state.Rows[i.ID] = recoveryReview{ID: i.ID, Owner: g[0].ID, Stage: "waiting", Reason: "재평가 대기"}
 			state.Total++
+		}
+	}
+	batch := &discoveryBatch{groups: map[string][]core.Incident{}, seen: map[string]bool{}, facts: map[string]*targetFacts{}}
+	for _, key := range chosen {
+		for _, item := range groups[key] {
+			if item.Observation == nil || !inspectUnitPattern.MatchString(item.Unit) || item.Unit == "rsyslog.service" || item.Unit == "podman-restart.service" || strings.HasPrefix(item.Unit, "user@") || strings.HasPrefix(item.Unit, "systemd-coredump@") {
+				batch.groups[item.Host] = append(batch.groups[item.Host], item)
+			}
 		}
 	}
 	state.Groups = len(chosen)
@@ -216,14 +258,19 @@ func (c *conversationCoordinator) sweepPass(ctx context.Context, p automationCon
 		row.Reason = "정책과 현재 상태 확인 중"
 		s.state.Rows[row.ID] = row
 		s.mu.Unlock()
-		c.reviewGroup(ctx, p, g, nodes[g[0].Host], checks, mode)
+		c.reviewGroup(ctx, p, g, nodes[g[0].Host], checks, mode, batch)
+	}
+	if mode == "all" && time.Now().After(s.nextResourceScan) {
+		s.nextResourceScan = time.Now().Add(15 * time.Minute)
+		c.scanResources(ctx, p, nodes)
 	}
 }
-func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationConfig, g []core.Incident, n core.NodeStatus, checks []core.NodeInspection, mode string) {
+func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationConfig, g []core.Incident, n core.NodeStatus, checks []core.NodeInspection, mode string, batch *discoveryBatch) {
 	s := c.sweep
 	i := g[0]
 	started := time.Now()
 	c.hand(i.ID, "autopilot", "observer", "start", "대표 장애와 정책 범위 확인", time.Time{})
+	reasons := map[string]string{}
 	v := recoveryReview{ID: i.ID, Owner: i.ID, Stage: "excluded"}
 	defer func() {
 		defer func() {
@@ -238,9 +285,20 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 				row.Stage = "closed"
 				c.confirmCrew(live.ID)
 				row.Reason = "정상 복귀 재검증 완료"
+				if live.AgentReview != nil && live.AgentReview.Action == "close" {
+					row.Reason = live.AgentReview.Reason
+				}
+			} else if reason := reasons[row.ID]; reason != "" {
+				row.Stage = "review"
+				row.Reason = reason
 			} else if row.ID != row.Owner {
 				row.Stage = "grouped"
 				row.Reason = "동일 대상 · 대표 장애에서 검토"
+			}
+			if f := batch.facts[entry.ID]; f != nil && f.Detail != "" && row.Stage != "closed" {
+				if live, ok := c.store.Get(entry.ID); ok && live.LastSeen.Equal(entry.LastSeen) && live.NodeID == entry.NodeID {
+					row.Reason = "기능 검사 · " + f.Detail + " · " + row.Reason
+				}
 			}
 			s.record(row)
 		}
@@ -266,6 +324,24 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 		v.Reason = "3분 이내 노드 점검 근거 대기"
 		return
 	}
+	if p.NonSystemd && p.policyAuthorized() && !batch.seen[i.Host] && len(batch.groups[i.Host]) > 0 {
+		batch.discover(ctx, c, n, i, scope)
+	}
+	if mode == "all" && p.Mode == "autonomous" && p.NonSystemd && p.policyAuthorized() && proofGoal(i) != "" && (dumpUnit.MatchString(i.Unit) || evidenceBarrier(i, true) == "") {
+		v.Stage = "review"
+		for _, item := range g {
+			if core.IncidentMatchesNode(item, n) && scope.allows(item, time.Now()) == nil {
+				reasons[item.ID] = "자동 기능 재검증 · " + c.verifyFunction(ctx, item, n, batch)
+			}
+		}
+		v.Reason = reasons[i.ID]
+		return
+	}
+	if child := core.UserChild(i); child != "" {
+		v.Stage = "review"
+		v.Reason = restartBarrier(i)
+		return
+	}
 	if i.Key == i.Host+"|monitoring" {
 		c.prepareResourceReview(i, checks)
 		if mode == "all" {
@@ -278,6 +354,20 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 	if !inspectUnitPattern.MatchString(i.Unit) && !(c.runbooks.extendedEnabled() && containerID(i.Unit) != "") {
 		v.Stage = "review"
 		v.Reason = "서비스 식별 불가 · 수동 영향 확인 필요"
+		if containerID(i.Unit) == "" {
+			done := c.activities.begin("investigator", "ssh", "장애 대상 대조", c.activities.targets([]string{i.Host}))
+			for _, item := range g {
+				if !core.IncidentMatchesNode(item, n) || scope.allows(item, time.Now()) != nil {
+					continue
+				}
+				summary := batch.discover(ctx, c, n, item, scope)
+				reasons[item.ID] = batch.reviewSession(ctx, c, n, item, p, summary)
+			}
+			done(ctx.Err())
+			if reasons[i.ID] != "" {
+				v.Reason = reasons[i.ID]
+			}
+		}
 		return
 	}
 	finish := c.activities.begin("autopilot", "ssh", "장애 재평가 · "+i.Unit, c.activities.targets([]string{i.Host}))
@@ -309,12 +399,33 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 	if d.Need == "unnecessary" {
 		v.Stage = "review"
 		v.Reason = "정상 관측 · 두 번째 확인 또는 장애 원인 확인 필요"
+		if !runtimeFailureEvidence(i) {
+			v.Reason = "현재 실행 상태 정상 · 최초 장애가 서비스 중단인지 확인되지 않아 기능 검증 필요"
+			if i.Unit == "sshd.service" || d.Source == "ssh-podman" {
+				v.Reason = d.Reason
+			}
+		}
 		for _, item := range g {
+			if ctx.Err() != nil {
+				reasons[item.ID] = "점검 시간 초과 · 다음 회차 대기"
+				continue
+			}
 			if item.ID != i.ID {
+				if !core.IncidentMatchesNode(item, n) || scope.allows(item, time.Now()) != nil {
+					reasons[item.ID] = "대상 또는 정책 범위 확인 필요"
+					continue
+				}
 				d = c.runbooks.assessResponse(ctx, item)
 			}
-			if d.Need == "unnecessary" {
-				c.revalidatePastIncident(ctx, item, d)
+			if d.Need != "unnecessary" || d.Address != n.Address {
+				reasons[item.ID] = "현재 대상 정상 상태 재확인 필요"
+				continue
+			}
+			if reason := c.revalidatePastIncident(ctx, item, d); reason != "" {
+				reasons[item.ID] = reason
+				if item.ID == i.ID {
+					v.Reason = reason
+				}
 			}
 		}
 		return
@@ -332,13 +443,7 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 	}
 	if barrier != "" || attempted || d.Need != "required" || mode == "review" {
 		v.Stage = "hold"
-		v.Reason = d.Reason
-		if attempted {
-			v.Reason = "기존 실행 이력 · 동일 명령 반복 금지, 대안 검토"
-		}
-		if barrier != "" {
-			v.Reason = barrier
-		}
+		v.Reason = holdExplanation(d.Reason, barrier, attempted)
 		d.Reason = v.Reason
 		d.Runbook = "inspect"
 		d.Need = "investigate"
@@ -367,6 +472,7 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 	v.Reason = "SSH 확인 · 정책 및 실행 조건 재검토"
 }
 func (c *conversationCoordinator) registerSweep(mux *http.ServeMux, root string) {
+	c.registerRotation(mux, root)
 	mux.HandleFunc("POST /api/autopilot/reassess", func(w http.ResponseWriter, r *http.Request) {
 		if root == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Incident-Token")), []byte(root)) != 1 {
 			http.Error(w, "관리자 전용", 403)
@@ -389,4 +495,15 @@ func (c *conversationCoordinator) registerSweep(mux *http.ServeMux, root string)
 		}
 		respond(w, 202, map[string]string{"mode": mode})
 	})
+}
+
+func holdExplanation(current, barrier string, attempted bool) string {
+	reason := current
+	if barrier != "" && barrier != current && !strings.Contains(current, "설정 검사") {
+		reason = barrier
+	}
+	if attempted {
+		reason += " · 기존 실행 이력 · 동일 명령 반복 금지, 대안 검토"
+	}
+	return reason
 }

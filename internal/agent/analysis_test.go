@@ -59,8 +59,12 @@ func TestBlockedModelDoesNotDelayObservationOrAfterRun(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Errorf("same pending node analyzed %d times", calls.Load())
 	}
-	if jobs := s.AnalysisJobs(10); len(jobs) < 1 || jobs[len(jobs)-1].State != "stale" {
+	if jobs := s.AnalysisJobs(10); len(jobs) < 1 || jobs[len(jobs)-1].State != "succeeded" {
 		t.Fatal(jobs)
+	}
+	rows := s.Inspections("remote", 2)
+	if rows[0].AnalysisState != "reused" || rows[0].AnalysisObservationID != rows[1].ID || !rows[0].AIUsed || rows[1].AnalysisState != "succeeded" {
+		t.Fatal(rows)
 	}
 }
 

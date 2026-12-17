@@ -80,3 +80,62 @@ func TestDiskReviewProducesDiagnosisWithoutDeletingOrRestarting(t *testing.T) {
 		})
 	}
 }
+
+func TestRotationProofSweep(t *testing.T) {
+	for _, scenario := range []string{"verified", "stale", "bad-config", "other-error", "failed-exit", "missing-time", "ssh-error"} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+			c, _, count := autonomyFixture(t, "autonomous")
+			c.sweep = &recoverySweep{ctx: context.Background()}
+			now := time.Now().UTC()
+			msg := "실패한 서비스: logrotate.service failed with result; duplicate log entry"
+			if scenario == "other-error" {
+				msg += "; no space left on device"
+			}
+			i, err := c.store.RecordServiceFailure("node", "logrotate.service", core.Evidence{Time: now.Add(-time.Minute), Source: "systemd", Message: msg})
+			if err != nil || restartBarrier(i) == "" {
+				t.Fatal("restart must stay blocked", err)
+			}
+			reads := 0
+			c.runbooks.taskRemote = func(_ context.Context, _ string, _ sshCredential, args ...string) ([]byte, error) {
+				cmd := strings.Join(args, " ")
+				switch {
+				case cmd == "sudo -n logrotate -d /etc/logrotate.conf":
+					if scenario == "ssh-error" {
+						return nil, errors.New("ssh")
+					}
+					out := "reading config file /etc/logrotate.conf"
+					if scenario == "bad-config" {
+						out += "\nerror: duplicate log entry"
+					}
+					return []byte(out), nil
+				case strings.HasPrefix(cmd, "systemctl show app.service"):
+					return nil, errors.New("unrelated")
+				case strings.HasPrefix(cmd, "systemctl show logrotate.service"):
+					reads++
+				case strings.HasPrefix(cmd, "env LC_ALL=C TZ=UTC systemctl show logrotate.service"):
+				default:
+					t.Fatalf("unexpected command %s", cmd)
+				}
+				start := now.Add(-10 * time.Second)
+				if scenario == "stale" {
+					start = now.Add(-2 * time.Minute)
+				}
+				const layout = "Mon 2006-01-02 15:04:05 UTC"
+				data := "LoadState=loaded\nActiveState=inactive\nType=oneshot\nResult=success\nExecMainStatus=0\nExecMainStartTimestampMonotonic=123\nExecMainStartTimestamp=" + start.Format(layout)
+				if scenario != "missing-time" {
+					data += "\nExecMainExitTimestamp=" + now.Format(layout)
+				}
+				if scenario == "failed-exit" {
+					data = strings.Replace(data, "Status=0", "Status=1", 1)
+				}
+				return []byte(data), nil
+			}
+			c.sweepPass(context.Background(), c.automation.get(), "all", []core.NodeInspection{{Host: "node", Status: "critical", At: now}})
+			live, _ := c.store.Get(i.ID)
+			if (live.Status == "resolved") != (scenario == "verified") || *count != 0 || (scenario == "verified" && (reads != 2 || live.VerifiedAt == nil)) {
+				t.Fatal(live.Status, reads, c.sweep.snapshot().Rows[i.ID])
+			}
+		})
+	}
+}

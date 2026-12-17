@@ -29,7 +29,18 @@ function autoSummary(data){
  }
  else if(review)reason='조치 대상은 없으며 '+review+'건의 종결 검토가 필요합니다.';
  else if(data.active_tasks?.length)reason='진행 중인 작업의 단계와 결과를 확인하세요.';
- return {status,reason};
+ if(current.length){
+  const counts=new Map();
+  for(const v of current){
+   const why=v.state==='unsupported'?'지원 복구 절차 없음':v.state==='blocked'&&v.unit?.startsWith('systemd-coredump@')?'코어 덤프 원인 검토':autoStateNames[v.state]||'기타 조건 확인';
+   counts.set(why,(counts.get(why)||0)+1);
+  }
+  reason+=' '+[...counts].map(([why,n])=>why+' '+n+'건').join(' · ');
+ }
+ const m=data.monitor||{},o=m.node_outcomes||{};
+ const stats='최근 분석 작업 최대 500건 중 현재 설정의 노드 분석 · 성공 '+(o.succeeded||0)+' · 폐기 '+((o.stale||0)+(o.superseded||0))+' · 실패 '+(o.failed||0)+' · 마지막 성공 '+autoTime(m.last_ai_success);
+ const scope=[status.allowed.length?'허용 목록 적용 '+status.allowed.join(', '):'',status.outside.length?'허용 대상 외 '+status.outside.join(', '):'',status.missing.length?'미등록 설정 '+status.missing.join(', '):''].filter(Boolean).join(' · ');
+ return {status,reason,stats,scope};
 }
 function autoStat(name,num,kind,scope,filter='all'){
  const card=autoElement('button','','auto-stat '+kind);
@@ -60,7 +71,9 @@ function renderAutopilot(data){
    chips.append(line);
   }
   state.className='auto-overview '+summary.status.state;
-  state.replaceChildren(chips,autoElement('p',summary.reason));
+  state.replaceChildren(chips,autoElement('p',summary.reason),autoElement('p',summary.stats,'meta'));
+  if(summary.scope){const line=autoElement('p',summary.scope,'meta');line.style.overflowWrap='anywhere';state.append(line)}
+  if(summary.status.missing.length){const a=autoElement('a','실행 정책에서 미등록 노드 검토');a.href='#autopilot-policy';state.append(a)}
  }
  $('autopilot-current-hosts').textContent='최근 조회 '+autoTime(data.checked_at)+' · '+(active.length?'5초':'15초')+'마다 갱신';
  const statBox=partialRegion('autopilot-stats');
@@ -91,7 +104,9 @@ function renderAutopilot(data){
 }
 function renderAutopilotDecisions(){
  if(!autopilotData)return;const list=partialRegion('autopilot-decisions'),filter=$('autopilot-decision-filter').value,scope=$('autopilot-decision-scope').value;
- for(const v of autopilotData.decisions||[]){if(filter!=='all'&&v.state!==filter||scope!=='all'&&v.scope!==scope)continue;const row=autoElement('article','','auto-decision');row.dataset.key=v.id;row.append(autoBadge(v.state),autoElement('strong',v.host+' · '+(v.unit||'운영 근거')),autoElement('p',v.reason),autoElement('p',v.scope_reason||({current:'현재 조치',review:'현재 영향 확인 및 종결 검토',history:'과거 이력 · 현재 장애로 집계하지 않음'})[v.scope],'meta'),autoElement('p','다음 조치: '+v.next,'meta'),autoElement('small','마지막 근거 '+autoTime(v.last_seen)+' · '+v.id),autoIncidentLink(v.id));if(v.action_url){const a=autoElement('a',v.action_label||'다음 조치 확인');a.href=v.action_url;if(v.action_url==='#incidents')a.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:v.id}));row.append(a)}appendSweepDecision(row,autopilotData.sweep?.rows?.[v.id]);list.append(row)}
+ for(const v of autopilotData.decisions||[]){if(filter!=='all'&&v.state!==filter||scope!=='all'&&v.scope!==scope)continue;const row=autoElement('article','','auto-decision');row.dataset.key=v.id;row.append(autoBadge(v.state),autoElement('strong',v.host+' · '+(v.unit||'운영 근거')),autoElement('p',v.reason),autoElement('p',v.scope_reason||({current:'현재 조치',review:'현재 영향 확인 및 종결 검토',history:'과거 이력 · 현재 장애로 집계하지 않음'})[v.scope],'meta'),autoElement('p','다음 조치: '+v.next,'meta'),autoElement('small','마지막 근거 '+autoTime(v.last_seen)+' · '+v.id),autoIncidentLink(v.id));if(v.action_url){const a=autoElement('a',v.action_label||'다음 조치 확인');a.href=v.action_url;if(v.action_url==='#incidents')a.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:v.id}));row.append(a)}appendSweepDecision(row,autopilotData.sweep?.rows?.[v.id]);if(v.unit==='logrotate.service'&&v.scope==='current'&&incidentActor?.role==='admin'&&autopilotData.sweep?.rows?.[v.id]?.stage!=='grouped'){
+ const btn=autoElement('button','중복 설정 복구 미리보기');btn.type='button';btn.onclick=()=>rotationPreview(v);row.append(btn)
+ }list.append(row)}
  const scopeName=$('autopilot-decision-scope').selectedOptions[0].textContent;
  const stateName=$('autopilot-decision-filter').selectedOptions[0].textContent;
  const total=(autopilotData.decisions||[]).filter(v=>scope==='all'||v.scope===scope).length;
@@ -144,6 +159,7 @@ async function loadAutopilotPolicy(keepResult=false){
   const missing=autoMissingHosts(p,nodes),validity=$('autopilot-host-validity');
   validity.dataset.state=missing.length||!autopilotRegisteredHosts.length?'warning':'ready';
   validity.textContent=missing.length?`등록되지 않은 허용 노드: ${missing.join(', ')} · 현재 등록 노드: ${autopilotRegisteredHosts.join(', ')||'없음'}`:`현재 등록 노드: ${autopilotRegisteredHosts.join(', ')||'없음'} · 상 단계에서 허용 노드를 바꾸면 실제 자동 복구 대상이 변경됩니다.`;
+  $('autopilot-prune-hosts').disabled=!missing.length;
   $('autopilot-use-registered-hosts').disabled=!autopilotRegisteredHosts.length;
   if(!keepResult)$('autopilot-policy-status').textContent=autoPolicyText(p);
  }catch(e){if(!keepResult)$('autopilot-policy-status').textContent='정책 조회 실패: '+e.message}
@@ -156,6 +172,20 @@ window.addEventListener('DOMContentLoaded',()=>{
  $('autopilot-decision-scope').onchange=renderAutopilotDecisions;
  $('autopilot-inspect').onclick=async()=>{const b=$('autopilot-inspect');b.disabled=true;$('autopilot-inspect-status').textContent='노드 점검·협업 조건 검토 중… 기존 정책·승인 조건을 적용합니다.';try{await call('/api/agent/run','POST',{});$('autopilot-inspect-status').textContent='점검·협업 검토를 완료했습니다. 대상별 실행 조건과 기록을 확인하세요.';await loadAutopilot()}catch(e){$('autopilot-inspect-status').textContent='점검 결과: '+e.message}finally{b.disabled=false}};
  $('autopilot-stop').onclick=async()=>{const b=$('autopilot-stop');b.disabled=true;try{const r=await call('/api/autopilot/stop','POST',{});$('autopilot-stop-status').textContent=r.message;await loadAutopilot()}catch(e){$('autopilot-stop-status').textContent='중지 실패: '+e.message}finally{b.disabled=false}};
+ $('autopilot-prune-hosts').onclick=async()=>{
+  const field=$('autopilot-hosts'),note=$('autopilot-policy-status'),before=field.value;
+  try{
+   const nodes=await call('/api/nodes');
+   if(before!==field.value)return;
+   const hosts=before.split(',').map(v=>v.trim()).filter(Boolean);
+   const {allowed,missing}=operationalState.policyHosts({hosts},nodes);
+   if(!missing.length){note.textContent='제거할 미등록 노드가 없습니다.';return}
+   if(!allowed.length){note.textContent='모두 제거하면 전체 노드가 허용됩니다. 먼저 허용할 등록 노드를 선택하세요.';return}
+   field.value=allowed.join(', ');
+   $('autopilot-host-validity').textContent='저장 예정 허용 노드 · '+field.value;
+   note.textContent='미등록 노드 '+missing.join(', ')+' 제거 예정 · 검토 후 실행 정책을 저장하세요.';
+  }catch(e){note.textContent='노드 조회 실패 · 기존 허용 목록 유지'}
+ };
  $('autopilot-use-registered-hosts').onclick=()=>{if(!autopilotRegisteredHosts.length)return;$('autopilot-hosts').value=autopilotRegisteredHosts.join(', ');$('autopilot-policy-status').textContent='등록 노드를 입력했습니다. 상 단계에서는 실제 자동 복구 범위가 바뀝니다. 검토 후 실행 정책 저장을 누르세요.'};
  $('autopilot-policy-form').onsubmit=async e=>{
   e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;
@@ -191,7 +221,15 @@ function renderRecoverySweep(data){
  progress.hidden=!s.total;
  const mode={all:'전체',failed:'실패 건',review:'종결 검토'}[s.mode]||'전체';
  $('sweep-count').textContent=mode+' · '+(s.running?'검토 중':!s.mode?'첫 점검 대기':s.reviewed===s.total?'검토 완료':'중단')+' · '+s.reviewed+' / '+s.total+'건';
- $('sweep-detail').textContent='미해결 '+data.decisions.length+'건 · 현재 조치 '+current.length+'건 중 실패 '+current.filter(v=>v.state==='failed').length+'건, 미지원 '+current.filter(v=>v.state==='unsupported').length+'건 · 이번 검토 '+s.groups+'개 대상 · 종결 확인 '+s.closed+'건 · '+autoTime(s.running?s.started:s.finished);
+ const rows=Object.values(s.rows||{}).filter(v=>!v.at||v.at.startsWith('0001')||Date.parse(v.at)>=Date.parse(s.started));
+ const tally=stage=>rows.filter(v=>v.stage===stage).length;
+ const archived=(data.decisions||[]).filter(v=>v.scope==='history').length;
+ const review=(data.decisions||[]).filter(v=>v.scope==='review').length;
+ $('sweep-detail').textContent='현재 조치 '+current.length+'건 · 종결 검토 '+review+'건 · 과거 이력 '+archived+'건 (재평가 제외)';
+ $('sweep-outcomes').textContent='이번 회차 · '+s.groups+'개 대상 · 중복 묶음 '+tally('grouped')+'건 · 보류 '+tally('hold')+'건 · AI 초안 '+rows.filter(v=>v.stage==='alternative'&&v.draft).length+'건 · Museum 작업 '+rows.filter(v=>v.stage==='alternative'&&v.job).length+'건 · 종결 '+s.closed+'건 · '+autoTime(s.running?s.started:s.finished);
+ const archive=$('sweep-archive');
+ archive.hidden=!archived||incidentActor?.role!=='admin';
+ archive.onclick=()=>setTimeout(()=>document.getElementById('history-prune')?.scrollIntoView({block:'start'}),300);
  const controls=$('sweep-controls');
  controls.hidden=incidentActor?.role!=='admin';
  for(const b of controls.querySelectorAll('button')){
@@ -212,7 +250,7 @@ function appendSweepDecision(row,r){
  if(!r)return;
  const labels={checking:'점검 중',waiting:'대기',excluded:'제외',grouped:'동일 대상',observed:'관측',hold:'보류',review:'검토',assessed:'평가',alternative:'대안 검토',closed:'정상 복귀'};
  const box=autoElement('div','','sweep-result');
- box.append(autoElement('strong',labels[r.stage]||r.stage),autoElement('p',r.reason));
+ box.append(autoElement('strong',r.stage==='alternative'?(r.job?'Museum 작업 · 승인 및 실행 상태 확인':'AI 검토용 초안 · 실행 안 됨'):labels[r.stage]||r.stage),autoElement('p',r.reason));
  if(r.owner!==r.id){const link=autoIncidentLink(r.owner);link.textContent='대표 장애 보기 · '+r.owner;box.append(link)}
  if(r.sources?.length)box.append(autoElement('small','검증 지식 · '+r.sources.join(', ')));
  if(r.job||r.draft){
@@ -222,4 +260,64 @@ function appendSweepDecision(row,r){
   box.append(b);
  }
  row.append(box);
+}
+async function rotationPreview(v,later=false){
+ const modal=document.createElement('dialog');
+ modal.style.cssText='width:min(500px,92vw);max-height:85vh;overflow:auto;overflow-wrap:anywhere;padding:22px;border:1px solid #cad9ef;border-radius:16px;color:#183356';
+ const title=autoElement('h3','로그 순환 설정 복구');
+ const state=autoElement('p','중복 정의와 설정 파일을 확인하고 있습니다.');
+ state.setAttribute('role','status');
+ const body=autoElement('div',''),close=autoElement('button','닫기'),apply=autoElement('button','백업 및 변경 승인');
+ close.type=apply.type='button';close.onclick=()=>modal.close();apply.hidden=true;apply.style.margin='8px';
+ modal.append(title,autoElement('p',v.host+' · '+v.id,'meta'),state,body,close,apply);
+ document.body.append(modal);modal.onclose=()=>modal.remove();modal.showModal();
+ const messages={
+ clean:'설정 검사를 통과했습니다. 서비스 실패의 다른 원인을 확인하세요.',
+ manual:'중복 위치를 확정할 수 없거나 복제본 설정 검사가 실패했습니다. 직접 대조가 필요합니다. 변경하지 않았습니다.',
+ unavailable:'경로·소유권·권한 또는 검사 도구를 확인하세요. 자동 변경을 보류합니다.',
+ changed:'승인 후 설정이 바뀌어 실행하지 않았습니다. 다시 미리보기 하세요.',
+ verified:'변경 후 설정 검사를 통과했습니다. 실제 로그 순환 성공은 다음 실행에서 별도로 확인하세요.',
+ rolled_back:'검증 실패로 원래 파일을 복원했습니다. 기존 설정 오류가 남아 있습니다.',
+ rollback_failed:'자동 원복을 확인하지 못했습니다. 백업과 현재 설정을 즉시 확인하세요.',
+ unknown:'원격 결과를 확인할 수 없습니다. 재시도 전에 파일 상태와 실행 기록을 확인하세요.'
+ };
+ function result(r){
+  state.textContent=messages[r.state]||messages.unknown;
+  if(r.backup)body.append(autoElement('p',(r.state==='rolled_back'?'원복에 사용한 경로 · ':'백업 경로 · ')+r.backup));
+ }
+ try{
+  const path='/api/autopilot/rotation-repair';
+  const plan=await call(path,'POST',{id:v.id,keep_later:later});
+  if(!modal.open)return;
+  if(plan.state!=='preview'||!plan.ticket){result(plan);return}
+  const partial=!!plan.remaining;
+  const check=document.createElement('input');check.type='checkbox';
+  if(partial){
+   state.textContent='복제본 검사 통과 · 선택한 설정 파일의 중복 경로만 제거합니다. 승인 유효 시간은 5분입니다.';
+   for(const [label,value] of [['중복 로그 경로',plan.log],['유지할 설정 파일',plan.keep],['수정할 설정 파일',plan.remove],['수정 후 남는 경로',plan.remaining],['수정 파일의 명시 정책',plan.previous],['유지 파일의 명시 정책',plan.retained],['주 설정 파일의 기본 지시어',plan.defaults]]){
+    body.append(autoElement('strong',label),autoElement('p',value))
+   }
+   body.append(autoElement('p','중복 경로는 유지 파일의 정책을 따릅니다. 보관 기간·압축·권한·후처리가 달라질 수 있습니다. 수정할 파일에 남는 경로가 없으면 해당 블록을 안내 주석으로 바꿉니다. 원본 백업 후 적용하며 설정 검사 실패 시 원복합니다. 실제 로그를 삭제하거나 강제 순환하지 않습니다.'));
+   const swap=autoElement('button',plan.remove+' 정책 유지안 보기');swap.type='button';
+   swap.onclick=()=>{modal.close();modal.remove();rotationPreview(v,!later)};body.append(swap);
+   const label=document.createElement('label');label.append(check,document.createTextNode('보관 정책에 미치는 영향을 확인했습니다.'));body.append(label);
+   apply.disabled=true;check.onchange=()=>apply.disabled=!check.checked;
+  }else{
+  state.textContent='동일한 중복 정의를 찾았습니다. 승인 유효 시간은 5분입니다.';
+  for(const [label,value] of [['로그',plan.log],['유지',plan.keep],['백업 후 격리',plan.remove]]){
+   body.append(autoElement('strong',label),autoElement('p',value))
+  }
+  body.append(autoElement('p','파일 하나를 설정 폴더 밖으로 이동하고 logrotate -d로 검사합니다. 검증 실패 시 원복합니다. 강제 순환과 서비스 재시작은 수행하지 않습니다.'));
+  }
+  apply.hidden=false;
+  apply.onclick=async()=>{
+   if(partial&&!check.checked)return;
+   if(!confirm(v.host+'에서 '+plan.remove+(partial?' 원본을 백업하고 중복 경로만 제거할까요?':' 파일을 백업 경로로 이동할까요?')))return;
+   apply.hidden=true;close.disabled=true;modal.oncancel=e=>e.preventDefault();
+   state.textContent='설정 백업 및 검증 중입니다.';
+   try{result(await call(path,'POST',{id:v.id,approve:true,ticket:plan.ticket,confirm_policy:partial&&check.checked,keep_later:later}))}
+   catch(e){state.textContent='처리 결과 확인 필요 · '+e.message}
+   finally{close.disabled=false;modal.oncancel=null}
+  };
+ }catch(e){state.textContent='미리보기 실패 · '+e.message}
 }

@@ -2,12 +2,15 @@ package core
 
 import (
 	"errors"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
 )
 
 // NodeInspection은 AI 감시기가 한 노드에서 확인한 근거와 판단을 보존한다.
 type NodeInspection struct {
+	AnalysisTarget        string             `json:"analysis_target,omitempty"`
 	NodeID                string             `json:"node_id,omitempty"`
 	ServiceState          string             `json:"service_state,omitempty"`
 	AnalysisState         string             `json:"analysis_state,omitempty"`
@@ -32,26 +35,45 @@ type NodeInspection struct {
 	Uncertainty           string             `json:"uncertainty,omitempty"`
 }
 
+var materialJournal = regexp.MustCompile(`(?i)\b(fail(ed|ure)?|error|denied|fatal|panic|critical|timeout|unavailable|refused|oom|invalid|segfault|corrupt|killed|warning|degraded|HTTP/[^ ]+" [45][0-9]{2})\b`)
+
+func (v *NodeInspection) BindAnalysisTarget(address string) {
+	if address != "" {
+		v.AnalysisTarget = digestJSON(address)
+	}
+}
+
 // AnalysisSignal separates changes in operational conditions from measurement
 // jitter. It is only a scheduling hint, never an authorization or evidence ID.
 func (v NodeInspection) AnalysisSignal() string {
-	signals := []string{v.Host, v.NodeID, v.Status, v.ServiceState}
+	signals := []string{v.Host, v.NodeID, v.AnalysisTarget, v.Status, v.ServiceState}
 	if v.SystemdKnown {
 		signals = append(signals, "systemd-known")
+	}
+	if _, ok := v.Metrics["up"]; ok {
+		signals = append(signals, "up-known")
 	}
 	if up, ok := v.Metrics["up"]; ok && up == 0 {
 		signals = append(signals, "down")
 	}
 	for _, key := range []string{"cpu_percent", "memory_percent", "disk_percent"} {
+		if _, ok := v.Metrics[key]; ok {
+			signals = append(signals, key+"-known")
+		}
 		if v.Metrics[key] >= 90 {
 			signals = append(signals, key)
 		}
 	}
 	units := map[string]bool{}
 	for _, e := range v.Evidence {
-		if e.Source == "systemd" {
-			units[e.Message] = true
+		units["source:"+e.Source] = true
+		if e.Source == "prometheus" || e.Source == "procfs" || e.Source == "cpu-inspection" {
+			continue
 		}
+		if (strings.Contains(e.Source, "journal") || strings.HasPrefix(e.Source, "loki:")) && (e.Severity == "" || e.Severity == "info") && !materialJournal.MatchString(e.Message) {
+			continue
+		}
+		units[digestJSON([]string{e.Source, e.Severity, e.Message, e.Process, e.Container})] = true
 	}
 	names := make([]string, 0, len(units))
 	for unit := range units {

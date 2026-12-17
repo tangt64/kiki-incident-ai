@@ -93,6 +93,19 @@ func (s *runbookService) assessContainer(ctx context.Context, v core.Incident) c
 		d.Need = "unnecessary"
 		d.Runbook = "none"
 		d.Reason = "컨테이너가 실행 중이거나 정상 종료했습니다. 이 상태만으로 시작·재시작은 필요하지 않습니다. 애플리케이션 정상 여부는 별도 확인하세요."
+		if parts[0] == "running" {
+			health, e := remote(ctx, address, cred, "sudo", "-n", "podman", "inspect", "--format", "'{{if .State.Health}}{{.State.Health.Status}}{{end}}'", containerID(v.Unit))
+			switch strings.TrimSpace(string(health)) {
+			case "healthy":
+				if e == nil {
+					d.Reason = "컨테이너 실행 및 헬스 체크 정상 · 최초 장애 영향 확인 필요"
+				}
+			case "unhealthy", "starting":
+				d.Need = "investigate"
+				d.Runbook = "inspect"
+				d.Reason = "컨테이너 실행 중 · 헬스 체크 미통과로 종결 보류"
+			}
+		}
 	}
 	return d
 }

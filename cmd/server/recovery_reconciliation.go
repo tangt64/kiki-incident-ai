@@ -72,45 +72,94 @@ func runtimeFailureEvidence(i core.Incident) bool {
 	return false
 }
 
-func (c *conversationCoordinator) revalidatePastIncident(ctx context.Context, i core.Incident, first core.ResponseDecision) {
+func (c *conversationCoordinator) revalidatePastIncident(ctx context.Context, i core.Incident, first core.ResponseDecision) string {
+	if first.Need != "unnecessary" || first.CheckedAt.Before(i.LastSeen) || time.Since(first.CheckedAt) > time.Minute || first.CheckedAt.After(time.Now()) {
+		return "최신 정상 근거 필요"
+	}
+	if reason := evidenceBarrier(i, true); reason != "" {
+		return reason
+	}
 	// Positive health observations are required; missing/deleted units never pass.
 	if first.Source != "ssh-systemd" && first.Source != "ssh-podman" {
-		return
+		return "정상 상태 재검증 보류"
 	}
 	if err := c.store.RecordObservedDiagnosis(i.ID, first); err != nil {
-		return
+		return "정상 상태 재검증 보류"
 	}
-	if !runtimeFailureEvidence(i) || i.SecurityRule != nil || i.ClusterProvider != "" || restartBarrier(i) != "" {
-		return
+	if !runtimeFailureEvidence(i) || i.SecurityRule != nil || i.ClusterProvider != "" {
+		return "정상 상태 재검증 보류"
 	}
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-		return
+		return "정상 상태 재검증 보류"
 	case <-timer.C:
 	}
 	second := c.runbooks.assessResponse(ctx, i)
 	if second.Need != "unnecessary" || second.Source != first.Source || second.Address != first.Address || second.ServiceState != first.ServiceState {
-		return
+		return "정상 상태 재검증 보류"
+	}
+	proof := ""
+	if i.Unit == "logrotate.service" {
+		if second.Source != "ssh-systemd" || second.ServiceState != "inactive" || !c.runbooks.rotationProof(ctx, i, second.Address) {
+			return "로그 순환 설정 검사 및 장애 이후 정상 실행 근거 필요"
+		}
+		proof = " · 장애 이후 로그 순환 정상 종료 및 logrotate -d 설정 검사 통과"
 	}
 	latest, ok := c.store.Get(i.ID)
 	if !ok || !latest.LastSeen.Equal(i.LastSeen) || len(latest.RunbookRuns) != len(i.RunbookRuns) || ctx.Err() != nil {
-		return
+		return "정상 상태 재검증 보류"
 	}
 	if c.automation != nil {
 		policy := c.automation.get()
 		if !policy.Enabled || policy.Paused || policy.Mode == "observe" {
-			return
+			return "정책 재확인 필요"
 		}
 		if err := policy.allows(latest, time.Now()); err != nil {
-			return
+			return "정책 재확인 필요"
 		}
 	}
 	second.Source += "-revalidated"
 	second.Reason = "과거 실행 상태 장애 재검증 완료 · 두 번의 SSH 점검에서 " + second.ServiceState + " 정상 상태를 확인했습니다."
+	second.Reason += proof
 	second.NextAction = "완료 이력 확인 · 애플리케이션 기능은 별도 점검"
 	if err := c.store.ReconcileObservedRecovery(i.ID, second); err == nil {
 		c.sayWithSource("revalidate-"+i.ID, "auditor", i.Host, i.ID, second.Reason+" 복구 명령을 실행한 기록과 구분하여 관측 복구로 저장했습니다.", "verification", "")
+		return ""
 	}
+	return "복구 근거 변경 또는 저장 실패"
+}
+
+func (s *runbookService) rotationProof(ctx context.Context, i core.Incident, address string) bool {
+	current, cred, err := liveDemoTarget(s.store, s.credentials, i.Host)
+	if err != nil || current != address || i.LastSeen.IsZero() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	remote := s.taskRemote
+	if remote == nil {
+		remote = runLiveDemoRemote
+	}
+	check, err := remote(ctx, address, cred, "sudo", "-n", "logrotate", "-d", "/etc/logrotate.conf")
+	msg := strings.ToLower(string(check))
+	if err != nil || !strings.Contains(msg, "reading config file /etc/logrotate.conf") || strings.Contains(msg, "error:") || strings.Contains(msg, "duplicate log entry") {
+		return false
+	}
+	data, err := remote(ctx, address, cred, "env", "LC_ALL=C", "TZ=UTC", "systemctl", "show", "logrotate.service", "--property=Type,LoadState,ActiveState,Result,ExecMainStatus,ExecMainStartTimestamp,ExecMainExitTimestamp", "--no-pager")
+	return err == nil && rotationRunAfter(data, i.LastSeen, time.Now())
+}
+
+func rotationRunAfter(data []byte, last, now time.Time) bool {
+	m := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			m[k] = v
+		}
+	}
+	const layout = "Mon 2006-01-02 15:04:05 UTC"
+	start, e := time.Parse(layout, m["ExecMainStartTimestamp"])
+	end, f := time.Parse(layout, m["ExecMainExitTimestamp"])
+	return e == nil && f == nil && start.After(last) && !end.Before(start) && !end.After(now) && m["Type"] == "oneshot" && m["LoadState"] == "loaded" && m["ActiveState"] == "inactive" && m["Result"] == "success" && m["ExecMainStatus"] == "0"
 }

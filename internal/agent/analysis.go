@@ -22,6 +22,9 @@ func (m *Manager) analyzer() Analyzer {
 }
 
 func (m *Manager) enqueueAnalysis(v core.NodeInspection) {
+	if v.AnalysisState == "reused" {
+		return
+	}
 	if m.AnalysisQueue == nil || len(v.Evidence) == 0 {
 		return
 	}

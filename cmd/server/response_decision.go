@@ -49,6 +49,21 @@ func assessServiceResponse(v core.Incident, address string, values map[string]st
 }
 
 func (s *runbookService) assessResponse(ctx context.Context, v core.Incident) core.ResponseDecision {
+	if v.Environment == "validation" || core.IsContainerTask(v) {
+		return core.ResponseDecision{Need: "investigate", Runbook: "none", Source: "rules", Reason: restartBarrier(v), NextAction: "작업 권한 및 실행 환경 점검"}
+	}
+	if core.IsLatency(v) {
+		return core.ResponseDecision{Need: "investigate", Runbook: "none", Source: "rules", Reason: restartBarrier(v), NextAction: "지연 분석"}
+	}
+	if v.Resource != nil {
+		if v.Status == "resolved" && v.ResponseDecision != nil {
+			return *v.ResponseDecision
+		}
+		return core.ResponseDecision{Need: "investigate", Runbook: "none", Source: "lifecycle-audit", Reason: "자원 감사와 독립적인 삭제 근거 대기", NextAction: "자원 세대 확인"}
+	}
+	if core.UserChild(v) != "" {
+		return core.ResponseDecision{Need: "investigate", Runbook: "inspect", Source: "rules", Reason: restartBarrier(v), NextAction: "사용자 서비스 로그와 실제 하위 유닛 확인"}
+	}
 	if v.ClusterProvider != "" {
 		return core.ResponseDecision{Need: "investigate", Runbook: "none", Reason: "클러스터 API 읽기 전용 진단", NextAction: "클러스터 진단 근거 확인", Source: "rules"}
 	}
@@ -88,6 +103,20 @@ func (s *runbookService) assessResponse(ctx context.Context, v core.Incident) co
 		d.Reason = "oneshot 실행 및 종료 코드 근거 부족"
 		d.NextAction = "실제 실행 기록 확인"
 	}
+	if err == nil && d.ServiceState == "active" && v.Unit == "sshd.service" && d.Need == "unnecessary" {
+		d.Reason = "등록 경로로 SSH 인증 성공 · sshd 활성 확인 · 최초 오류 및 해당 사용자 접속 영향 확인 필요"
+	}
+	if err == nil && d.ServiceState == "active" && d.Need == "investigate" {
+		switch v.Unit {
+		case "rsyslog.service":
+			d.Reason = "rsyslog 실행 중 · 설정 확인 실패 또는 권한 부족 · 로그 전달 여부 확인 필요"
+			if _, e := remote(ctx, address, credential, "sudo", "-n", "rsyslogd", "-N1"); e == nil {
+				d.Reason = "rsyslog 설정 검사 통과 · 실제 로그 전달 검증 필요"
+			}
+		case "podman-restart.service":
+			d.Reason = "시작 작업 활성 · 개별 컨테이너의 실행 상태와 헬스 체크 확인 필요"
+		}
+	}
 	if err == nil && d.ServiceState == "failed" && v.Unit == "logrotate.service" {
 		b, e := remote(ctx, address, credential, "sudo", "-n", "journalctl", "-u", v.Unit, "-b", "-n", "80", "--no-pager")
 		if e != nil || strings.Contains(strings.ToLower(string(b)), "duplicate log entry") {
@@ -95,7 +124,14 @@ func (s *runbookService) assessResponse(ctx context.Context, v core.Incident) co
 			d.Runbook = "inspect"
 			d.Reason = "로그 순환 직전 오류 조회 실패 · 재시작 보류"
 			if e == nil {
-				d.Reason = "로그 순환 설정 중복 · duplicate log entry · 중복 경로 수정 및 설정 검사 필요"
+				d.Reason = "로그 순환 설정 중복 이력 · 설정 검사 실패 또는 권한 부족 · 재시작 보류"
+				check, checkErr := remote(ctx, address, credential, "sudo", "-n", "logrotate", "-d", "/etc/logrotate.conf")
+				if strings.Contains(strings.ToLower(string(check)), "duplicate log entry") {
+					d.Reason = "설정 검사에서 duplicate log entry 재현 · 중복 정의 대조, 백업, 단일 정의로 수정 후 재검증 필요"
+				} else if checkErr == nil {
+					d.Reason = "현재 설정 검사 통과 · 과거 중복 오류와 현재 실패 원인 구분 필요"
+				}
+
 			}
 		}
 	}

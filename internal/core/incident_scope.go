@@ -19,6 +19,12 @@ func IncidentScope(v Incident, registered bool, now time.Time) (string, string) 
 	if v.Demo || strings.HasPrefix(v.Host, "demo-") {
 		return "history", "모의 장애 기록"
 	}
+	if v.AgentReview != nil && v.AgentReview.Action == "archive" && v.AgentReview.LastSeen.Equal(v.LastSeen) {
+		return "history", "장기 미재발 세션 보관 · 복구 미확정"
+	}
+	if child := UserChild(v); child != "" {
+		return "review", "사용자 하위 유닛 실패 · " + child + " · 상위 서비스 상태와 분리"
+	}
 	if v.ResponseDecision != nil && v.ResponseDecision.Need == "unnecessary" && !v.ResponseDecision.CheckedAt.IsZero() && now.Sub(v.ResponseDecision.CheckedAt) <= 15*time.Minute && !v.ResponseDecision.CheckedAt.Before(v.LastSeen) {
 		return "review", "현재 복구 불필요 · 정상 확인 및 종결 검토"
 	}

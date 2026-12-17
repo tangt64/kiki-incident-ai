@@ -65,6 +65,7 @@ type Manager struct {
 }
 
 type Status struct {
+	NodeOutcomes               map[string]int  `json:"node_outcomes,omitempty"`
 	InspectionFreshnessSeconds int             `json:"inspection_freshness_seconds"`
 	AnalysisQueue              analysis.Status `json:"analysis_queue"`
 	FleetCount                 int             `json:"fleet_count"`
@@ -96,6 +97,7 @@ func (m *Manager) Status() Status {
 	if m.AnalysisQueue != nil {
 		status.AnalysisQueue = m.AnalysisQueue.Status()
 		status.AIConfigVersion = m.analyzer().Version
+		status.NodeOutcomes = map[string]int{}
 		for _, job := range m.Store.AnalysisJobs(500) {
 			if job.State == "running" && !job.StartedAt.IsZero() && (status.OldestAIStartedAt.IsZero() || job.StartedAt.Before(status.OldestAIStartedAt)) {
 				status.OldestAIStartedAt = job.StartedAt
@@ -103,6 +105,7 @@ func (m *Manager) Status() Status {
 			if job.Kind != "node" || job.ConfigVersion != "" && job.ConfigVersion != status.AIConfigVersion {
 				continue
 			}
+			status.NodeOutcomes[job.State]++
 			if job.State == "succeeded" && !job.FinishedAt.IsZero() &&
 				(status.LastAISuccess == nil || job.FinishedAt.After(*status.LastAISuccess)) {
 				at := job.FinishedAt
@@ -387,6 +390,7 @@ func (m *Manager) inspect(ctx context.Context, node core.NodeStatus, metric *col
 		uncertainty = "현재 서비스·메트릭 관측 결과입니다. 미해결 Incident의 처리 상태와 별개입니다."
 	}
 	v := core.NodeInspection{NodeID: node.NodeID, ServiceState: observation.ServiceState, SystemdKnown: observation.SystemdKnown, Host: node.Host, At: now, Status: status, Metrics: values, Evidence: evidence, Summary: summary, Analysis: summary, Trigger: trigger, Uncertainty: uncertainty}
+	v.BindAnalysisTarget(node.Address)
 	// Observation is persisted before any inference is submitted.
 	previous := m.Store.Inspections(node.Host, 1)
 	if trigger == "manual" || len(v.Evidence) == 0 || m.AnalysisQueue == nil || m.AnalyzeConfigured != nil && !m.AnalyzeConfigured() {

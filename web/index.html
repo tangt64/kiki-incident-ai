@@ -1,6 +1,6 @@
 <!doctype html>
 
-<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KIKI OS Incident AI</title>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KIKI OS Incident AI · v1.0.0-beta.2</title>
 
 <link rel="stylesheet" href="/crew.css?v=1">
 <link rel="icon" href="/favicon.svg?v=kikios-brand-20261101" type="image/svg+xml">
@@ -61,7 +61,7 @@
 
 <aside class="sidebar">
 
-  <div class="sidebar-heading"><a class="brand" href="#nodes" aria-label="KIKI OS Incident AI 노드 목록"><span class="brand-mark"><img src="/logo.svg?v=kikios-brand-20261101" alt="" width="42" height="42"></span><span><strong>KIKI OS</strong><small>Incident AI</small></span></a><a id="sidebar-autopilot-status" class="sidebar-autopilot-status" href="#autopilot" data-state="unknown" aria-live="polite" title="오토에이전트 상태 확인 중"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 4v3M9 12h.01M15 12h.01M9 16h6"/></svg><span class="sidebar-autopilot-indicator" aria-hidden="true"></span><span class="visually-hidden">오토에이전트 상태 확인 중</span></a></div>
+  <div class="sidebar-heading"><a class="brand" href="#nodes" aria-label="KIKI OS Incident AI 노드 목록"><span class="brand-mark"><img src="/logo.svg?v=kikios-brand-20261101" alt="" width="42" height="42"></span><span><strong>KIKI OS</strong><small>Incident AI <span style="display:block;font-size:11px;line-height:1.3">v1.0.0-beta.2</span></small></span></a><a id="sidebar-autopilot-status" class="sidebar-autopilot-status" href="#autopilot" data-state="unknown" aria-live="polite" title="오토에이전트 상태 확인 중"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 4v3M9 12h.01M15 12h.01M9 16h6"/></svg><span class="sidebar-autopilot-indicator" aria-hidden="true"></span><span class="visually-hidden">오토에이전트 상태 확인 중</span></a></div>
 
   <div class="sidebar-account"><span class="sidebar-account-avatar" aria-hidden="true">◎</span><div class="sidebar-account-copy"><strong id="account-label">로그인하지 않음</strong><span id="account-role">계정 연결 필요</span></div><a id="account-link" href="#login">로그인</a></div><nav id="app-navigation" aria-label="주 메뉴">
 
@@ -221,7 +221,7 @@
  <section id="auto-sweep" hidden aria-label="장애 재평가">
  <div class="sweep-row"><strong>장애 재평가</strong><span id="sweep-count"></span></div>
  <progress id="sweep-progress" aria-label="장애 재평가 진행률"></progress>
- <p id="sweep-detail" class="meta"></p>
+ <p id="sweep-detail" class="meta"></p><p id="sweep-outcomes" class="meta"></p><a id="sweep-archive" href="#settings" hidden>삭제 노드 기록 정리 · 미리보기</a>
  <div class="sweep-row" id="sweep-controls"><button type="button" data-review="all">전체 재평가</button><button type="button" data-review="failed">실패 건 재분석</button><button type="button" data-review="review">종결 검토</button></div>
  <p class="meta" role="status" id="sweep-message"></p>
  </section>
@@ -279,7 +279,7 @@
 
   <label>허용 노드<input id="autopilot-hosts" placeholder="node-1, node-2"><small>비우면 등록 노드 전체</small></label>
 
-  <div class="autopilot-host-check"><p id="autopilot-host-validity" class="meta" role="status">등록 노드 확인 중</p><button id="autopilot-use-registered-hosts" type="button" class="secondary">현재 등록 노드 입력</button></div>
+  <div class="autopilot-host-check"><p id="autopilot-host-validity" class="meta" role="status">등록 노드 확인 중</p><button id="autopilot-prune-hosts" type="button" class="secondary" disabled>미등록 노드만 제거</button><button id="autopilot-use-registered-hosts" type="button" class="secondary">현재 등록 노드 입력</button></div>
 
   <label>제외 서비스<input id="autopilot-excluded" placeholder="sshd.service, database.service"><small>쉼표로 구분해 입력하세요.</small></label>
 
@@ -528,7 +528,7 @@
 
 <aside id="live-demo-toolbar" class="live-demo-toolbar" aria-label="실제 화면 시연 제어" hidden><div><strong id="live-demo-screen"></strong><p id="live-demo-state" role="status"></p><small id="live-demo-notice"></small></div><div class="form-actions"><button id="live-demo-pause" type="button">일시정지</button><button id="live-demo-next" type="button">다음 화면</button><button id="live-demo-incident" type="button">시연 장애 보기</button><button id="live-demo-fullscreen" type="button">전체 화면</button><button id="live-demo-controls" type="button">시연 설정</button><button id="live-demo-end" class="secondary" type="button">화면 보기 종료</button></div></aside>
 
-<script src="/operational-state.js?v=museum-recovery-20261130"></script><script src="/node-work.js?v=work-20261004"></script><script src="/watch-panel.js?v=gpu-20261216"></script><script src="/loading.js?v=museum-production-20261116"></script><script src="/partial-refresh.js?v=history-1216"></script><script src="/users.js?v=universal-accounts-final-20261111"></script><script src="/knowledge.js?v=crew-live-20261203"></script><script src="/list-filters.js?v=role-check-20261215"></script><script src="/agents.js?v=crew-state-20261215"></script><script src="/workflow.js?v=components-1216"></script><script src="/ux.js?v=incident-work-1216"></script><link rel="stylesheet" href="/conversation-chat.css?v=qa-20261115"><script src="/conversation-chat.js?v=workspace-20261215"></script><script>
+<script src="/operational-state.js?v=signal-1217"></script><script src="/node-work.js?v=work-20261004"></script><script src="/watch-panel.js?v=gpu-20261216"></script><script src="/loading.js?v=museum-production-20261116"></script><script src="/partial-refresh.js?v=history-1216"></script><script src="/users.js?v=universal-accounts-final-20261111"></script><script src="/knowledge.js?v=crew-live-20261203"></script><script src="/list-filters.js?v=role-check-20261215"></script><script src="/agents.js?v=crew-state-20261215"></script><script src="/workflow.js?v=components-1216"></script><script src="/ux.js?v=incident-work-1216"></script><link rel="stylesheet" href="/conversation-chat.css?v=qa-20261115"><script src="/conversation-chat.js?v=workspace-20261215"></script><script>
 
 const $=id=>document.getElementById(id);const message=(s,err=false)=>{$('message').textContent=s;$('message').className=err?'error':''};
 
@@ -990,4 +990,4 @@ $('observability-execute').onclick=async()=>{if(!observabilityPlan)return;let bu
 
 if(isAuthenticated())loadObservabilityNodes();
 
-</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=reassessment-1"></script><script defer src="/crew.js?v=1"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>
+</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=signal-1217"></script><script defer src="/crew.js?v=1"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>

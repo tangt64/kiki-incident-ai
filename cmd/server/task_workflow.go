@@ -71,6 +71,9 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 	if !ok {
 		return core.TaskVerification{}, errors.New("incident not found")
 	}
+	if core.UserChild(incident) != "" {
+		return core.TaskVerification{}, errors.New(restartBarrier(incident))
+	}
 	v := core.TaskVerification{At: time.Now().UTC()}
 	if incident.Demo || (!inspectUnitPattern.MatchString(t.Unit) && containerID(t.Unit) == "") {
 		return v, errors.New("등록 노드의 systemd 서비스만 검증합니다")

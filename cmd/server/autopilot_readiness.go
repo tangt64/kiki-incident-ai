@@ -48,6 +48,10 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 			v.State = "running"
 			v.Reason = running[i.ID].Stage
 			v.Next = "실행 에이전트의 점검·실행 결과를 기다립니다."
+		case core.UserChild(i) != "":
+			v.State = "blocked"
+			v.Reason = restartBarrier(i)
+			v.Next = "하위 사용자 유닛의 journal과 재발 여부 확인"
 		case i.Demo || strings.HasPrefix(i.Host, "demo-"):
 			v.State = "unsupported"
 			v.Reason = "모의 장애는 실제 서버 자동 실행 대상에서 제외됩니다."
@@ -168,6 +172,15 @@ func (c *conversationCoordinator) readiness(active []autopilotActivity) ([]autop
 			v.ActionLabel = "실행·검증 기록 확인"
 		case v.State == "unsupported":
 			v.ReasonCode = "unsupported_target"
+		}
+		if c.sweep != nil && proofGoal(i) != "" && (v.State == "unsupported" && v.Reason == "자동 재시작 복구안이 없는 장애입니다." || dumpUnit.MatchString(i.Unit) && v.Reason == restartBarrier(i)) {
+			snap := c.sweep.snapshot()
+			if row, ok := snap.Rows[i.ID]; ok && strings.Contains(row.Reason, "자동 기능 재검증") && time.Since(snap.Started) < 3*time.Minute && !snap.Started.Before(i.LastSeen) {
+				v.State = "needs_analysis"
+				v.ReasonCode = "functional_review"
+				v.Reason = row.Reason
+				v.Next = "다음 주기에 기능을 자동 재확인합니다. 재시작은 수행하지 않습니다."
+			}
 		}
 		counts[v.State]++
 		out = append(out, v)

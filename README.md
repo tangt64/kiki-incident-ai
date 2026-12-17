@@ -1,6 +1,6 @@
 <p align="center"><img src="web/brand/kikios-kiki-wordmark-v1.png" width="360" height="120" alt="KIKI · 키키 공통 로고"></p>
 
-# KIKI OS Incident AI
+# KIKI OS Incident AI · v1.0.0-beta.2
 
 **Local LLM 기반 Linux 노드 장애 진단·복구와 검증 지식 검색 플랫폼**
 
@@ -17,6 +17,16 @@
 Gitea의 전체 브랜치·태그를 GitHub 저장소에 최초 복제했습니다. 공개 여부와 별개로 기존 이력은 보존합니다. 이후에는 같은 검증 커밋을 Gitea와 GitHub에 각각 푸시합니다. 자동 미러는 사용하지 않습니다. `main`은 지속적인 개발·릴리스 통합 기준이며, 확정된 버전마다 `v1`, `v2`, `v3` 브랜치를 보존합니다. 새 버전은 확정 시에만 만들며, 이번 통합으로 정식 릴리스나 새 태그를 발행하지 않습니다.
 
 systemd journal·메트릭·노드 상태를 근거로 장애를 조사하고, 승인된 대응을 실행·검증하며 해결 지식을 축적합니다. KIKI OS와 일반 Linux 노드가 중심입니다.
+
+## 오토파일럿 미리보기
+
+[버전별 변경 기록](VERSIONS.md) · [환경 분리 설정과 모바일 화면](docs/beta2/README.md) · [운영 배포 검증](docs/deployment-history.md)
+
+같은 사용자 서비스에 섞인 운영·검증 로그를 분리합니다. 아래는 예시 데이터로 재현한 동작입니다. 운영 서비스는 정상 복귀를 확인해 종결하고 검증 장애는 별도로 추적합니다.
+
+| 재평가 진행 | 정상 복귀 및 보류 |
+| --- | --- |
+| [![재평가 진행 화면](docs/beta2/preview-1120.png)](docs/beta2/preview-1120.png) | [![종결 및 보류 결과](docs/beta2/result-1120.png)](docs/beta2/result-1120.png) |
 
 ## 포함 기능
 

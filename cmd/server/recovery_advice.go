@@ -192,6 +192,9 @@ func (s *recoverySweep) advise(ctx context.Context, c *conversationCoordinator, 
 		return
 	}
 	prompt := "검토용 Ansible Playbook 하나를 생성하세요. 백업, 수정과 원복은 notes에만 제안합니다. code에는 현재 장애 설정을 읽기 전용으로 점검하는 ansible.builtin.stat 작업 하나만 넣으세요. 예시: - hosts: all\n  gather_facts: false\n  tasks:\n    - name: Inspect configuration\n      ansible.builtin.stat:\n        path: /etc/example.conf"
+	if i.Unit == "logrotate.service" {
+		prompt += " 실제 점검 경로는 /etc/logrotate.conf 입니다. notes에는 logrotate -d의 중복 정의 확인, 백업, 중복 정의만 수정, 재검사 및 실패 시 원복을 포함하세요. 확인되지 않은 경로를 추측하지 마세요."
+	}
 	var code, notes, model string
 	for attempt := 0; attempt < 2; attempt++ {
 		c.llm.mu.Lock()
