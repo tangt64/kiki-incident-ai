@@ -1,6 +1,6 @@
 (()=>{
 const roles={autopilot:'지휘',observer:'감시',investigator:'조사',librarian:'검색',proposer:'설계',daybreak:'보안',auditor:'감사',executor:'실행',verifier:'검증',curator:'지식'};
-const aliases={investigator:'observer',librarian:'proposer',verifier:'auditor',curator:'autopilot'};
+
 const panel=document.createElement('section');
 panel.id='crew-room';
 panel.innerHTML=`<header><strong>에이전트 협업</strong><span role="status"></span><small></small></header>
@@ -9,10 +9,11 @@ panel.innerHTML=`<header><strong>에이전트 협업</strong><span role="status"
 <div class="crew-practice" hidden><p>중복 설정이 확인됐습니다. 어떤 대응을 선택할까요?</p><button type="button">바로 재시작</button> <button type="button">백업·수정안 승인</button></div><p class="crew-summary"></p><div class="crew-lines"></div></details>`;
 const get=s=>panel.querySelector(s), select=get('select'),buttons=panel.querySelectorAll('button'),lines=get('.crew-lines');
 function el(tag,text){const x=document.createElement(tag);x.textContent=text;return x}
+const renderMeeting=window.botStudio.meeting(panel);
 const tiles={};
 for(const [role,name] of Object.entries(roles)){
  const tile=el('button','');tile.type='button';tile.dataset.role=role;
- const pic=conversationAvatar(aliases[role]||role);
+ const pic=conversationAvatar(role);
  tile.append(pic,el('strong',name),el('small','확인 중'));
  tile.onclick=()=>{stop();filter=filter===role?'':role;get('details').open=true;draw()};
  tiles[role]=tile;get('.crew-roster').append(tile);
@@ -34,15 +35,16 @@ buttons[0].onclick=()=>play(false);buttons[1].onclick=()=>play(true);
 select.onchange=()=>{stop();draw()};
 function draw(){
  const all=replay?replay.steps.slice(0,replay.n):history(),last=all.at(-1);
+ renderMeeting(data,replay,all,!!filter||!!select.value);
  const sum=key=>Object.values(data?.[key]||{}).reduce((a,b)=>a+b,0);
  const gpu=data?.gpu,age=Date.now()-Date.parse(gpu?.at);
  get('header span').textContent=replay?(replay.sim?'모의 훈련 · 실행 없음':'기록 재생')+' '+replay.n+'/'+replay.steps.length:data?'실시간 · 3초 갱신':'상태 확인 지연';
  get('header small').textContent=data&&!replay?'GPU '+(age>=0&&age<45000?gpu.percent+'%':'미확인')+' · 추론 '+data.active+'/'+data.limit+' · 대기 '+data.waiting+' · 부하로 지연 '+sum('deferred')+'회':'';
  for(const [role,tile] of Object.entries(tiles)){
  const a=data?.activity.find(x=>x.role===role),speaking=replay?last?.Role===role:data?.discussion.some(x=>x.speaker===role);
- const active=!replay&&a?.state==='running',slow=active&&Date.now()-Date.parse(a.started_at)>120000;
- tile.classList.toggle('talk',!!speaking);tile.classList.toggle('working',!!active);tile.setAttribute('aria-pressed',String(role===filter));
- tile.querySelector('small').textContent=speaking?'발언 중':replay?last?.Next===role?'인계':'대기':!data?'미확인':slow?'장기 작업':active?'작업 중':a?.state==='failed'?'최근 실패':'대기';
+ const queued=!replay&&data?.queued_roles?.[role]>0,active=!queued&&!replay&&a?.state==='running',slow=active&&Date.now()-Date.parse(a.started_at)>120000;
+ tile.classList.toggle('talk',!!speaking&&!queued);tile.classList.toggle('working',!!active);tile.setAttribute('aria-pressed',String(role===filter));
+ tile.querySelector('small').textContent=queued?(data.gpu_pressure?'GPU 대기':'추론 대기'):speaking?'발언 중':replay?last?.Next===role?'인계':'대기':!data?'미확인':slow?'장기 작업':active?'작업 중':a?.state==='failed'?'최근 실패':'대기';
  tile.title=roles[role]+' · '+(data?.calls[role]||0)+'회 추론 · '+(data?.tokens[role]??'미보고')+' 토큰';
  }
  const stamp=JSON.stringify([filter,select.value,replay?.n,all.length,last?.Seq,last?.At,data?.tokens]);
@@ -54,31 +56,35 @@ function draw(){
  const fragment=document.createDocumentFragment();
  for(const e of all.slice(-60).reverse()){
  const row=el('article','');row.dataset.state=e.State;
- row.append(conversationAvatar(aliases[e.Role]||e.Role));
+ row.append(conversationAvatar(e.Role));
  row.dataset.role=e.Role;const bubble=el('div','');bubble.append(el('strong',(roles[e.Role]||e.Role)+(e.Next?' → '+roles[e.Next]:'')+(e.State==='llm'?' · Local LLM':'')),el('p',e.Text));
  if(e.At)bubble.append(el('small',new Date(e.At).toLocaleTimeString('ko-KR')+' '+(e.Incident||'')+(e.MS?' · '+e.MS+'ms':'')));
  row.append(bubble);fragment.append(row);
  }
  lines.replaceChildren(fragment);if(!all.length)lines.textContent=data?'아직 해당 기록이 없습니다.':'연결 확인 중입니다.';
 }
+let lastUpdate=0;
 async function refresh(){
  const target=['#agent','#autopilot','#ask'].includes(location.hash)&&isAuthenticated()?location.hash:'';
  if(target!==view){
  epoch++;view=target;stop();data=null;filter='';select.length=1;panel.remove();draw();
- if(view){const root=document.getElementById('view-'+view.slice(1));root.insertBefore(panel,root.children[1]||null)}
+ if(view){window.botStudio.refresh(panel);const root=document.getElementById('view-'+view.slice(1));root.insertBefore(panel,root.children[1]||null)}
  }
- if(!view||busy||document.hidden)return;
+ if(!view)return;
+ if(document.hidden){epoch++;data=null;stop();draw();return}
+ if(busy){if(!replay&&Date.now()-lastUpdate>10000){data=null;draw()}return}
  const id=epoch;busy=true;
  try{
  const fresh=await call('/api/agent/feed?view=crew');
- if(id!==epoch||!isAuthenticated())return;
- data=fresh;
+ if(id!==epoch)return;
+ if(!isAuthenticated()){data=null;stop();return}
+ data=fresh;lastUpdate=Date.now();
  const ids=[...new Set(data.events.map(e=>e.Incident).filter(Boolean))].sort();
  if(!replay&&ids.join(',')!==Array.from(select.options).slice(1).map(o=>o.value).join(',')){
  const old=select.value;select.length=1;for(const key of ids)select.add(new Option(key,key));select.value=ids.includes(old)?old:'';
  }
  }catch{if(id===epoch){data=null;lastStamp=''}}
- finally{busy=false;if(id===epoch)draw()}
+ finally{busy=false;if(id===epoch)draw();else if(view&&!document.hidden)refresh()}
 }
 window.addEventListener('hashchange',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,3000);refresh();
 })();

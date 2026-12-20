@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -57,6 +58,18 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 		}
 	}
 	version, model := c.discussionSettings()
+	incidentVersion := incidentAnalysisVersion(incident)
+	inputsValid := func() bool {
+		current, _ := c.discussionSettings()
+		if current != version {
+			return false
+		}
+		if incident.ID == "" {
+			return true
+		}
+		v, ok := c.store.Get(incident.ID)
+		return ok && incidentAnalysisVersion(v) == incidentVersion
+	}
 	policy := "분석 요청 시점의 시스템 정책: 자동 실행 사전 조건 충족. 현재 실행 여부와 결과는 별도 정책·검증 기록을 확인하세요."
 	if auditErr != nil {
 		policy = "분석 요청 시점의 시스템 정책: 자동 실행 보류 — " + auditErr.Error()
@@ -67,13 +80,16 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 	request := c.respond
 	if request == nil {
 		cfg := c.llm.get()
-		client = investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: c.llm.key()}
+		client = investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: c.llm.key(), HTTP: &http.Client{Timeout: 150 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 		request = func(ctx context.Context, role, facts, prior string) (string, error) {
 			ctx, release, err := c.llm.acquire(ctx, role, true)
 			if err != nil {
 				return "", err
 			}
 			defer release()
+			if !inputsValid() {
+				return "", errors.New("대기 중 토론 근거 변경")
+			}
 
 			return client.Ask(ctx, discussionPrompt(role), facts+prior, nil)
 		}
@@ -85,7 +101,6 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 		}
 	}
 	targets := c.activityTargets(inspections, incident.Host)
-	incidentVersion := incidentAnalysisVersion(incident)
 	key := "discussion:fleet"
 	if incident.Host != "" {
 		key = "discussion:" + incident.Host
@@ -95,19 +110,12 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 		signals = append(signals, v.AnalysisSignal())
 	}
 	sort.Strings(signals)
-	signal := discussionVersion(discussionPromptVersion, incident.ID, incident.Status, incident.Unit, plan.Kind, auditErr == nil, signals)
-	job := core.AnalysisJob{SignalVersion: signal, Key: key, Kind: "discussion", Host: incident.Host, IncidentID: incident.ID, Observations: refs, InputVersion: contextHash, ConfigVersion: version, Model: model}
-	currentInputs := func() bool {
-		current, _ := c.discussionSettings()
-		if current != version {
-			return false
-		}
-		if incident.ID != "" {
-			v, ok := c.store.Get(incident.ID)
-			return ok && incidentAnalysisVersion(v) == incidentVersion
-		}
-		return true
+	if incident.ID != "" && interval == 0 {
+		interval = 2 * time.Minute
 	}
+	signal := discussionVersion(discussionPromptVersion, incident.ID, incident.Status, incident.Unit, incidentVersion, plan.Kind, policy, incident.Evidence, signals)
+	job := core.AnalysisJob{SignalVersion: signal, Key: key, Kind: "discussion", Host: incident.Host, IncidentID: incident.ID, Observations: refs, InputVersion: contextHash, ConfigVersion: version, Model: model}
+	currentInputs := inputsValid
 	beforeRole := func(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -120,7 +128,7 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 		}
 		return nil
 	}
-	_, err := c.analysisQueue.Submit(analysis.Task{Job: job, MinInterval: interval, Timeout: 100 * time.Second, Current: currentInputs,
+	_, err := c.analysisQueue.Submit(analysis.Task{Job: job, MinInterval: interval, Timeout: 360 * time.Second, Current: currentInputs,
 		Run: func(ctx context.Context) (core.AnalysisResult, error) {
 			builtins := []string{"observer", "proposer", "auditor"}
 			roles := append([]string(nil), builtins...)
@@ -167,7 +175,7 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 					return core.AnalysisResult{}, err
 				}
 				prior := "\n검사 의견: " + opinions["observer"] + "\n조치 의견: " + opinions["proposer"] + "\n감사 의견: " + opinions["auditor"]
-				child, stop := context.WithTimeout(ctx, 30*time.Second)
+				child, stop := context.WithTimeout(ctx, 180*time.Second)
 				speak(spec.ID)
 				finish := c.activities.begin(spec.ID, "analysis", "사용자 에이전트의 노드 근거·협업 의견 검토", targets)
 				var answer string

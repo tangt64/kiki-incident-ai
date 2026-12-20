@@ -1,0 +1,98 @@
+/* 브라우저별 외형 설정 */
+#bot-settings{margin:18px 0;padding:16px;border:1px solid var(--ops-line);border-radius:14px;background:var(--ops-soft);color:var(--ops-text)}
+#bot-settings summary{font-size:15px;font-weight:700;cursor:pointer}
+#bot-settings p,#bot-settings [role=status]{font-size:13px;color:var(--ops-muted)}
+.bot-styles,.bot-colors,.bot-controls{display:grid;gap:10px;margin:14px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+#bot-settings .bot-styles button{display:grid;justify-items:center;gap:4px;background:var(--ops-surface);color:var(--ops-text);margin:0;padding:10px 2px;font-size:13px}
+#bot-settings .bot-styles button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ops-accent);color:var(--ops-accent)!important;background:var(--ops-soft)!important}
+.bot-preview,.bot-preview svg{display:block;width:60px;height:60px}
+.bot-colors{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
+.bot-colors label,.bot-controls label{display:flex;align-items:center;gap:7px;margin:0;font-size:13px;min-width:0}
+.bot-controls label{flex-wrap:wrap}
+.bot-colors label{padding:5px;border-radius:8px;background:var(--ops-surface)}
+#bot-settings input[type=color]{width:40px;min-height:36px;padding:2px;margin:0 0 0 auto;cursor:pointer}
+#bot-settings input[type=checkbox]{width:18px;margin:0}
+#bot-settings select{margin:0}
+.kiki-bot{display:inline-block;vertical-align:middle}
+.kiki-bot svg{display:block;width:100%;height:100%;overflow:visible}
+#crew-room .crew-roster{grid-template-columns:repeat(auto-fit,minmax(61px,1fr));gap:6px}
+#crew-room .crew-roster .kiki-bot,.ops-member .kiki-bot,.bot-colors .kiki-bot{width:calc(38px * var(--bot-size));height:calc(38px * var(--bot-size));max-width:95%}
+#crew-room .kiki-bot svg,.ops-member .kiki-bot svg,.bot-colors .kiki-bot svg{width:100%;height:100%;filter:none!important}
+.conversation-speaker .kiki-bot svg,.conversation-message .kiki-bot svg,.discussion-indicator .kiki-bot svg{scale:var(--bot-size)}
+#crew-room .crew-roster button{padding-inline:1px}
+#crew-room .crew-roster small{white-space:normal}
+#crew-room .bot-room{border:1px solid var(--ops-line);background:var(--ops-surface);border-radius:14px;overflow:hidden;margin:14px 0}
+.room-label{display:flex;gap:9px;align-items:center;padding:9px 14px;font-size:14px}
+.room-label span{font-size:12px;color:var(--ops-accent);font-weight:650}
+#crew-room .room-label button{margin:0 0 0 auto;background:transparent;border:1px solid var(--ops-line);color:var(--ops-accent);box-shadow:none;min-height:32px;font-size:12px;padding:4px 10px}
+.room-scene{height:clamp(310px,25vw,380px);position:relative;isolation:isolate;overflow:hidden}
+.room-art,.room-cast{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.room-bot{position:absolute;display:grid;justify-items:center;translate:-50% -50%;width:18%;transform-origin:center bottom;z-index:1}
+.room-bot.offstage{opacity:0;visibility:hidden}
+.room-bot.lead,.room-bot.peer{z-index:2}
+.room-bot:before{content:'';position:absolute;bottom:15px;width:50%;height:9px;background:#4052884a;border-radius:50%;z-index:-1}
+#crew-room .room-bot .kiki-bot{width:calc(53px * var(--bot-size));height:auto;aspect-ratio:1;max-width:95%}
+#crew-room .room-bot:is(.lead,.peer) .kiki-bot{width:calc(72px * var(--bot-size))}
+.room-bot b{color:#203450;background:white;box-shadow:0 2px 5px #20345024;font-size:11px;line-height:1.5;border-radius:8px;padding:1px 8px}
+.room-bot.lead b{background:#214bce;color:white}
+.room-speech{position:absolute;z-index:4;left:14%;right:14%;top:4%;padding:10px 16px;border:2px solid #213a70;border-radius:17px;color:#153154;background:white;box-shadow:0 4px 0 #36529038;line-height:1.48;font-size:14px}
+.room-speech strong{display:block;font-size:12px;color:#2850c7;margin-bottom:3px}
+.room-speech span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.speaking .room-speech:after{content:'';width:15px;height:15px;position:absolute;bottom:-10px;left:14%;transform:rotate(45deg);background:white;border:solid #213a70;border-width:0 2px 2px 0}
+[data-side=right] .room-speech:after{left:auto;right:14%}
+.room-caption{font-size:12px;color:var(--ops-muted);padding:8px 14px}
+.room-caption:empty,.closed .room-scene,.closed .room-caption{display:none}
+.room-pass{display:none;position:absolute;z-index:3;top:47%;left:46%;line-height:1;color:#143eb3;background:#fff;border:2px solid #2850c7;padding:2px 7px;border-radius:9px;font-size:21px}
+.passing .room-pass{display:block}
+html[data-theme=night] .room-art{filter:brightness(.52) saturate(.9)}
+html[data-theme=night] .room-speech{color:#e9f2ff;background:#132848;border-color:#90bfff}
+html[data-theme=night] .room-speech strong{color:#90bfff}
+html[data-theme=night] .room-speech:after{background:#132848;border-color:#90bfff}
+html[data-theme=night] .room-label strong{color:var(--ops-text)}
+html[data-bot-motion=off] :is(.kiki-bot,.kiki-bot *,#crew-room .talk:after,.conversation-speaker,.discussion-bubble,.crew-speaking-label){animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:no-preference){
+ html[data-bot-motion=on] .room-bot{transition:left calc(var(--beat)*.78) ease-in-out,top calc(var(--beat)*.78) ease-in-out,opacity .25s}
+ html[data-bot-motion=on] .room-bot .kiki-bot{transition:width calc(var(--beat)*.6)}
+ html[data-bot-motion=on] .passing .room-pass{animation:bot-send calc(var(--beat)*1.65) both}
+ html[data-bot-motion=on] .passing[data-side=right] .room-pass{animation-direction:reverse}
+ html[data-bot-motion=on] :is(.lead,.working,.talk,[data-discussing=true],[data-state=running]) .kiki-bot{animation:bot-wave calc(var(--beat)*.7) ease-in-out infinite alternate!important}
+ html[data-bot-motion=on] :is(.lead,.working,.talk,[data-discussing=true],[data-state=running]) .kiki-bot :is(.bot-eyes,.bot-led,.bot-tool,.bot-mouth,.bot-orbit){transform-box:fill-box;transform-origin:center;animation:bot-tilt calc(var(--beat)*.6) ease-in-out infinite alternate}
+ html[data-bot-motion=on] :is(.lead,.working,.talk,[data-discussing=true],[data-state=running]) .kiki-bot .bot-orbit{animation:bot-spin calc(var(--beat)*2) linear infinite}
+ html[data-bot-motion=on] :is(.working,.lead,.talk) .kiki-bot .bot-eyes{animation-name:bot-scan}
+ html[data-bot-motion=on] :is(.talk,[data-discussing=true]) .kiki-bot .bot-mouth{animation:bot-speak calc(var(--beat)*.22) infinite alternate}
+ html[data-bot-motion=on] .lead .kiki-bot .bot-led{animation-name:bot-flash}
+ html[data-bot-motion=on][data-bot-skin="1"] .kiki-bot *{animation-timing-function:steps(3)!important}
+}
+@keyframes bot-wave{to{translate:0 -4px}}
+@keyframes bot-tilt{from{rotate:-9deg}to{rotate:12deg}}
+@keyframes bot-spin{to{rotate:360deg}}
+@keyframes bot-scan{from{translate:-2px 0}to{translate:2px 0}}
+@keyframes bot-flash{to{fill:#ffb521}}
+@keyframes bot-speak{to{scale:1 .25}}
+@keyframes bot-send{0%{left:27%;translate:0 8px;opacity:0}25%{opacity:1}50%{translate:0 -13px}80%{opacity:1}100%{left:68%;translate:0 8px;opacity:0}}
+@media(max-width:650px){
+ #crew-room .crew-roster{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #crew-room .crew-roster strong,#crew-room .crew-roster small{font-size:11px}
+ #crew-room .room-label{padding:6px;gap:5px;font-size:13px}
+ .room-speech{left:4%;right:4%;font-size:12px;padding:8px 10px;top:3%}
+ .room-scene{height:286px}
+ .room-art{width:145%;left:-22.5%}
+ .bot-controls{grid-template-columns:1fr 1fr}
+ .bot-controls label:first-child{grid-column:1/-1}
+ .bot-colors{grid-template-columns:repeat(auto-fit,minmax(116px,1fr))}
+ .bot-preview,.bot-preview svg{width:43px;height:43px}
+ #bot-settings{padding:10px}
+ .bot-styles{gap:4px}
+ .room-bot b{padding:1px 5px}
+}
+.room-bot.listening b{box-shadow:0 0 0 2px #6e87e7}
+.room-bot.lead.talk:after{right:12%!important;top:0!important}
+#crew-room .room-scene .room-bot{pointer-events:none}
+.room-scene .room-cast{contain:layout}
+html[data-bot-motion=off] :is(.discussion-indicator,.conversation-speaker,.crew-character,.ops-member) *{animation:none!important}
+html[data-bot-motion=on] #crew-room .talk:after{animation-duration:calc(var(--beat)*.7)}
+@media(max-width:420px){
+ .room-bot.lead.talk:after{right:-8px!important;top:-4px!important}
+ .room-speech{font-size:12px}
+ #crew-room .crew-roster .kiki-bot{height:auto;aspect-ratio:1}
+}

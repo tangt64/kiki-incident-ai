@@ -869,6 +869,7 @@ $('token').addEventListener('input',loadDemoNodes);loadDemoNodes();
 const conversationRoles={daybreak:['Daybreak','🌅'],observer:['검사','🔎'],proposer:['조치','⚙'],auditor:['감사','✓'],executor:['실행','▶'],autopilot:['오토파일럿','🤖']};
 
 function conversationAvatar(role){
+  const castBot=window.botStudio?.bot(role);if(castBot)return castBot;
 
   const key=role==='assistant'?'auditor':role;
   const cast=['observer','proposer','auditor','executor','autopilot','daybreak','chaos','user'];
@@ -889,6 +890,7 @@ function conversationAvatar(role){
 }
 
 function agentAvatar(role){
+  const castBot=window.botStudio?.bot(role);if(castBot)return castBot;
 
   let kind=role==='assistant'?'auditor':Object.hasOwn(conversationRoles,role)?role:'user';
 
@@ -990,4 +992,4 @@ $('observability-execute').onclick=async()=>{if(!observabilityPlan)return;let bu
 
 if(isAuthenticated())loadObservabilityNodes();
 
-</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=signal-1217"></script><script defer src="/crew.js?v=1"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>
+</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=signal-1217"></script><link rel="stylesheet" href="/bot-studio.css?v=office1"><link rel="stylesheet" href="/office.css?v=office1"><script defer src="/bot-studio.js?v=office1"></script><script defer src="/office.js?v=office1"></script><script defer src="/bot-room.js?v=office1"></script><script defer src="/crew.js?v=office1"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>

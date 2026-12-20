@@ -8,6 +8,18 @@
 
 **공개 소스 · 비공식 사전 검토본**입니다. 2026-11-12 사용자 요청에 따라 Gitea와 GitHub를 공개합니다. 정식 릴리스·새 태그를 발행하지 않습니다. [공개 범위와 이력 점검](docs/public-unofficial-20261112.md)을 확인하세요.
 
+## KIKI AI Office
+
+**상시 AI 감시 → 에이전트 협업 → 사무실**에서 토론 참여자와 작업 인계를 확인할 수 있습니다. GPU 부하로 추론이 대기 중인지, 승인된 복구 작업이 실행됐는지, 재검증을 통과했는지 구분해 표시합니다.
+
+![GPU 고부하로 분석 순서를 기다리는 에이전트](docs/office/gpu.png)
+
+- 사무실·회의실·간소화 보기를 전환하고 전체 화면이나 저사양 모드를 사용할 수 있습니다.
+- **설정 → 에이전트 외형과 동작**에서 로봇형·픽셀아트형·추상형, 역할별 색상, 크기와 동작 속도를 설정합니다. 선택한 값은 현재 브라우저에 저장됩니다.
+- 사용자 질문에 우선순위를 부여하고, 같은 장애의 반복 추론을 줄였습니다. 토론과 실제 복구는 별도 단계이며 기존 승인·검증 정책을 따릅니다.
+
+[실행 요청 화면](docs/office/start.png) · [복구 확인 화면](docs/office/resolved.png) · [배포·검증 기록](docs/deployment-history.md#office-065388ce) · [버전 이력](VERSIONS.md)
+
 주 개발 저장소: [git.vlab.dustbox.kr/dustbox/kiki-incident-ai](https://git.vlab.dustbox.kr/dustbox/kiki-incident-ai)
 
 메인 저장소와 GitHub의 기본 브랜치는 `main`입니다. 검증한 변경사항을 `main`에 통합했으며, 저장소 첫 화면에서 최신 README와 스크린샷을 확인할 수 있습니다.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"kiki-incident-ai/internal/core"
 	"kiki-incident-ai/internal/investigator"
 	"net/http"
@@ -54,7 +55,23 @@ func (c *conversationCoordinator) confirmCrew(id string) {
 	}
 }
 
+type inferenceWaiter struct {
+	role  string
+	low   bool
+	since time.Time
+}
+
+func gpuPressure(g *gpuSample) bool {
+	if g == nil {
+		return false
+	}
+	age := time.Since(g.At)
+	return age >= 0 && age < 45*time.Second && (g.Percent >= 90 || g.Total > 0 && g.Used*100 >= g.Total*96)
+}
+
 type inferenceBudget struct {
+	queue                  []*inferenceWaiter
+	wake                   chan struct{}
 	slots                  chan struct{}
 	waiting, peak          int
 	delayed, calls, tokens map[string]int
@@ -67,57 +84,78 @@ func crewLimit() int {
 	}
 	return n
 }
+
+// 앞선 일반 요청은 순서를 유지한다. 오래 기다린 백그라운드 작업도 여유가 생기면 진행한다.
+func (b *inferenceBudget) first(hot bool) *inferenceWaiter {
+	var next *inferenceWaiter
+	for _, w := range b.queue {
+		if !w.low {
+			return w
+		}
+		if !hot && next == nil {
+			next = w
+			if time.Since(w.since) > 30*time.Second {
+				return w
+			}
+		}
+	}
+	return next
+}
+func (b *inferenceBudget) notify() { close(b.wake); b.wake = make(chan struct{}) }
+
 func (s *llmSettings) acquire(ctx context.Context, role string, low bool) (context.Context, func(), error) {
 	s.mu.Lock()
 	b := &s.budget
 	if b.slots == nil {
-		n := crewLimit()
-		b.slots = make(chan struct{}, n)
+		b.slots = make(chan struct{}, crewLimit())
+		b.wake = make(chan struct{})
 		b.delayed = map[string]int{}
 		b.calls = map[string]int{}
 		b.tokens = map[string]int{}
 	}
+	if len(b.queue) >= 64 || low && len(b.queue) >= 56 {
+		s.mu.Unlock()
+		return ctx, nil, errors.New("추론 요청 대기열이 가득 찼습니다")
+	}
+	w := &inferenceWaiter{role, low, time.Now()}
+	b.queue = append(b.queue, w)
 	b.waiting++
-	s.mu.Unlock()
-	defer func() { s.mu.Lock(); b.waiting--; s.mu.Unlock() }()
+	defer func() {
+		for i, item := range b.queue {
+			if item == w {
+				b.queue = append(b.queue[:i], b.queue[i+1:]...)
+				break
+			}
+		}
+		b.waiting--
+		b.notify()
+		s.mu.Unlock()
+	}()
 	delayed := false
 	for {
-		if ctx.Err() != nil {
-			return ctx, nil, ctx.Err()
+		if err := ctx.Err(); err != nil {
+			return ctx, nil, err
 		}
+		hot := gpuPressure(s.health.GPU)
+		if hot && low && !delayed {
+			b.delayed[role]++
+			delayed = true
+		}
+		if len(b.slots) < cap(b.slots) && (!hot || len(b.slots) == 0) && b.first(hot) == w {
+			b.slots <- struct{}{}
+			b.calls[role]++
+			b.peak = max(b.peak, len(b.slots))
+			release := sync.OnceFunc(func() { s.mu.Lock(); <-b.slots; b.notify(); s.mu.Unlock() })
+			return investigator.WithUsage(ctx, func(n int) { s.mu.Lock(); b.tokens[role] += n; s.mu.Unlock() }), release, nil
+		}
+		wake := b.wake
+		s.mu.Unlock()
 		select {
-		case b.slots <- struct{}{}:
 		case <-ctx.Done():
-			return ctx, nil, ctx.Err()
+		case <-wake:
+		case <-time.After(time.Second):
 		}
 		s.mu.Lock()
-		gpu := s.health.GPU
-		age := time.Duration(-1)
-		if gpu != nil {
-			age = time.Since(gpu.At)
-		}
-		hot := low && age >= 0 && age < 45*time.Second && (gpu.Percent >= 90 || gpu.Total > 0 && gpu.Used*100 >= gpu.Total*96)
-		if hot || ctx.Err() != nil {
-			<-b.slots
-			if !delayed {
-				b.delayed[role]++
-				delayed = true
-			}
-			s.mu.Unlock()
-			if ctx.Err() != nil {
-				return ctx, nil, ctx.Err()
-			}
-			select {
-			case <-ctx.Done():
-				return ctx, nil, ctx.Err()
-			case <-time.After(time.Second):
-				continue
-			}
-		}
-		b.calls[role]++
-		b.peak = max(b.peak, len(b.slots))
-		s.mu.Unlock()
-		return investigator.WithUsage(ctx, func(n int) { s.mu.Lock(); b.tokens[role] += n; s.mu.Unlock() }), func() { <-b.slots }, nil
 	}
 }
 func (c *conversationCoordinator) crewFeed(w http.ResponseWriter) {
@@ -153,7 +191,11 @@ func (c *conversationCoordinator) crewFeed(w http.ResponseWriter) {
 		}
 		return d
 	}
-	view := map[string]any{"events": events, "activity": a, "discussion": c.activities.discussionStatuses(), "gpu": s.health.GPU, "active": len(b.slots), "limit": max(cap(b.slots), crewLimit()), "waiting": b.waiting, "peak": b.peak, "deferred": clone(b.delayed), "calls": clone(b.calls), "tokens": clone(b.tokens)}
+	roles := map[string]int{}
+	for _, w := range b.queue {
+		roles[w.role]++
+	}
+	view := map[string]any{"gpu_pressure": gpuPressure(s.health.GPU), "queued_roles": roles, "events": events, "activity": a, "discussion": c.activities.discussionStatuses(), "gpu": s.health.GPU, "active": len(b.slots), "limit": max(cap(b.slots), crewLimit()), "waiting": b.waiting, "peak": b.peak, "deferred": clone(b.delayed), "calls": clone(b.calls), "tokens": clone(b.tokens)}
 	s.mu.RUnlock()
 	w.Header().Set("Cache-Control", "no-store")
 	respond(w, 200, view)
