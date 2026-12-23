@@ -135,7 +135,7 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 			for _, spec := range custom {
 				roles = append(roles, spec.ID)
 			}
-			speak, endDiscussion := c.activities.beginDiscussion(roles)
+			speak, endDiscussion := c.activities.beginDiscussion(incident.ID, roles)
 			defer endDiscussion()
 			opinions := map[string]string{}
 			messages := []core.AgentMessage{}

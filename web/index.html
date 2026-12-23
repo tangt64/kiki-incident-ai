@@ -650,6 +650,13 @@ async function renderLatestOverview(){try{await loadIncidentActor();
 
 
 
+  const pamGroups=new Map()
+  if(incidentView==='review')for(const item of items){
+   if(item.review_group!=='pam-release')continue
+   const key=JSON.stringify([item.host,item.node_id])
+   if(!pamGroups.has(key))pamGroups.set(key,[])
+   pamGroups.get(key).push(item)
+  }
   for(let item of items){
 
     const demo=!!item.demo&&item.host.startsWith('demo-');const liveDemo=item.live_demo||item.unit==='kiki-demo-fault-agent.service'&&item.evidence.some(e=>e.source==='demo-live');
@@ -657,6 +664,20 @@ async function renderLatestOverview(){try{await loadIncidentActor();
     let card=document.createElement('article');card.dataset.renderKey=JSON.stringify([item,capabilities,incidentActor]);card.id='incident-'+item.id;card.className='card '+(item.status==='resolved'?'incident-resolved':'incident-active')+(demo?' demo-'+(item.demo_scenario||'normal'):liveDemo?' demo-live':'');
 
     let title=document.createElement('h3');title.textContent=item.title;card.append(title);
+    if(item.cause_checks?.length){
+      const panel=document.createElement('details'),head=document.createElement('summary')
+      const verified=item.cause_checks.filter(x=>x.verified).length
+      head.textContent='원인별 검증 · 확인 '+verified+' / '+item.cause_checks.length+' · '+new Date(item.cause_checked_at).toLocaleString('ko-KR')
+      panel.append(head)
+      for(const part of item.cause_checks){
+        const line=document.createElement('p'),status=document.createElement('strong')
+        status.textContent=(part.verified?'✓ 정상 확인':'검토 필요')+' · '+part.kind+' · 근거 '+part.count+'건'
+        status.style.color=part.verified?'#116643':'#92400e'
+        line.append(status,document.createElement('br'),document.createTextNode(part.note))
+        panel.append(line)
+      }
+      card.append(panel)
+    }
 
     let meta=document.createElement('p');meta.className='meta';let demoLabel=demo?` · 모의 ${{normal:'일반 장애',critical:'심각한 장애',runbook:'런북 생성'}[item.demo_scenario]||'장애'}`:liveDemo?' · 실제 시험 서비스':'';meta.textContent=`${item.host} · ${item.unit||'서비스 미확인'} · ${{new:'분석 대기',analyzed:'분석 완료',approved:'승인 기록됨',resolved:'해결 완료'}[item.status]||item.status}${demoLabel} · 근거 ${item.evidence_count??item.evidence.length}건 · ${item.last_seen}`;card.append(meta);
 
@@ -744,7 +765,20 @@ async function renderLatestOverview(){try{await loadIncidentActor();
 
     if(item.verified_at){let verified=document.createElement('p');verified.className='meta';verified.textContent=(demo?'모의 복구 검증 완료 · ':'원격 복구 검증 완료 · ')+new Date(item.verified_at).toLocaleString('ko-KR');card.append(verified)}
 
-    compactIncident(card,item);box.append(card)
+    compactIncident(card,item)
+    const group=incidentView==='review'&&item.review_group==='pam-release'&&pamGroups.get(JSON.stringify([item.host,item.node_id]))
+    if(group&&group.length>1){
+      if(!group.container){
+       const section=document.createElement('details'),summary=document.createElement('summary')
+       summary.textContent=item.host+' · PAM 로그인 세션 해제 권한 거부 '+group.length+'건 · 개별 기록 펼치기'
+       section.append(summary)
+       const note=document.createElement('p')
+       note.textContent='sd-pam이 세션 해제 요청을 거부당했습니다. logind와 PAM 정책을 확인하세요. 각 장애는 종결 검토 상태로 보존됩니다.'
+       section.append(note);box.append(section);group.container=section
+      }
+      group.container.append(card)
+      if(location.hash.includes(item.id))group.container.open=true
+    }else box.append(card)
 
   }
 
@@ -992,4 +1026,4 @@ $('observability-execute').onclick=async()=>{if(!observabilityPlan)return;let bu
 
 if(isAuthenticated())loadObservabilityNodes();
 
-</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=signal-1217"></script><link rel="stylesheet" href="/bot-studio.css?v=office1"><link rel="stylesheet" href="/office.css?v=office1"><script defer src="/bot-studio.js?v=office1"></script><script defer src="/office.js?v=office1"></script><script defer src="/bot-room.js?v=office1"></script><script defer src="/crew.js?v=office1"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>
+</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=signal-1217"></script><link rel="stylesheet" href="/bot-studio.css?v=office1"><link rel="stylesheet" href="/office.css?v=night1"><script defer src="/bot-studio.js?v=night1"></script><link rel="stylesheet" href="/crew-flow.css?v=1"><script defer src="/crew-cast.js?v=1"></script><script defer src="/crew-flow.js?v=night1"></script><script defer src="/office-art.js?v=night1"></script><script defer src="/office.js?v=night1"></script><script defer src="/bot-room.js?v=night1"></script><script defer src="/crew.js?v=night1"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>

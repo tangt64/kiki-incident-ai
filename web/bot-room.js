@@ -46,6 +46,7 @@ function meeting(panel){
   toggle.setAttribute('aria-expanded',String(!hide));toggle.textContent=hide?'펼치기':'접기'
  }
  const office=window.botStudio.office(room)
+ const flow=window.botStudio.flow(room,panel)
  const actors=new Map()
  for(const r of roles){
   const a=document.createElement('div'),label=document.createElement('b')
@@ -54,10 +55,8 @@ function meeting(panel){
  }
  let lastKey='',lastTime=0,lastSpeaker='',side=false
  let snapshot
- office.bind(()=>{if(snapshot)render(...snapshot)})
+ office.bind(()=>{if(snapshot)update(...snapshot)})
  function render(data,replay,events,filtered){
-  snapshot=[data,replay,events,filtered]
-  const floor=room.dataset.view==='office'
   const canMove=!document.hidden&&!room.classList.contains('closed')&&!room.classList.contains('economy')&&room.dataset.view!=='mini'&&document.documentElement.dataset.botMotion==='on'
   const now=Date.now()
   let recent=events.at(-1)
@@ -74,7 +73,7 @@ function meeting(panel){
   const live=!replay&&!filtered&&data
   const discussion=live?.discussion?.find(d=>actors.has(d.speaker))
   const work=live?.activity?.filter(a=>a.state==='running'&&actors.has(a.role))||[]
-  const speaker=discussion?.speaker||event?.Role||work[0]?.role
+  const speaker=discussion?.speaker||event?.Role||work[0]?.role||Object.keys(live?.queued_roles||{}).find(r=>actors.has(r))
   const entry=event?.Role===speaker?event:null
   const next=entry?.Next||discussion?.participants?.find(r=>r!==speaker&&actors.has(r))
   const queued=live?.queued_roles||{}
@@ -83,7 +82,6 @@ function meeting(panel){
   const text=blocked?(live.gpu_pressure?'GPU 사용량이 낮아지면 분석을 시작합니다.':'추론 순서를 기다리고 있습니다.'):entry?.Text||work.find(a=>a.role===speaker)?.action||(discussion?'발언 중…':!data?'활동 정보를 기다립니다.':filtered?'선택한 기록을 다시 재생할 수 있습니다.':'새로운 논의가 시작되면 이곳에 표시합니다.')
   const label=speaker?name(speaker)+(next?' → '+name(next):''):'에이전트 협업'
   const set=(sel,value)=>{if(q(sel).textContent!==value)q(sel).textContent=value}
-  office.metrics(live,entry)
   set('.room-label span',state)
   set('.room-speech strong',label)
   set('.room-speech span',text)
@@ -95,19 +93,17 @@ function meeting(panel){
   room.classList.toggle('speaking',!!speaker);room.classList.toggle('is-idle',!speaker)
   room.classList.toggle('passing',!!entry?.Next&&!!change)
   if(change&&entry?.Next)q('.room-pass').getAnimations().forEach(a=>{a.currentTime=0})
-  const group=discussion||entry?.Next?[...new Set([speaker,next,...(discussion?.participants||[])])].filter(r=>actors.has(r)):[]
   const others=[...new Set([...(discussion?.participants||[]),...work.map(a=>a.role),...roles])].filter(r=>r!==speaker&&r!==next&&actors.has(r))
   for(const [role,a] of actors){
    const focus=role===speaker,peer=role===next&&!focus,index=others.indexOf(role)
    const old=a.style.left;
    const running=work.some(w=>w.role===role)
    const waiting=queued[role]>0||live?.activity?.some(w=>w.role===role&&['waiting','pending'].includes(w.state))
-   const desk=office.place(role,roles.indexOf(role),group,side,entry,running,waiting)
    const icon=a.querySelector(':scope > i')
-   const mark=entry?.State==='resolved'&&peer?'🙌':desk.sign||(!speaker&&live&&!waiting?'☕':'')
+   const mark=entry?.State==='resolved'&&peer?'🙌':!speaker&&live&&!waiting?'☕':''
    if(icon.textContent!==mark)icon.textContent=mark
    a.classList.toggle('at-work',!waiting&&(running||focus))
-   const x=floor?desk.x:focus?(side?25:75):peer?(side?75:25):[10,90,39,61][index]
+   const x=focus?(side?25:75):peer?(side?75:25):[10,90,39,61][index]
    if(old&&old!==x+'%'&&x!=null&&!a.classList.contains('offstage')&&canMove){
     for(const foot of a.querySelectorAll('.left-shoe,.right-shoe')){
      foot.animate([{translate:'-3px -4px'},{translate:'3px 1px'}],{duration:130*parseFloat(document.documentElement.style.getPropertyValue('--beat')),iterations:6,direction:foot.classList.contains('left-shoe')?'alternate':'alternate-reverse'})
@@ -116,7 +112,7 @@ function meeting(panel){
      {transform:'translateY(1px) rotate(4deg)',offset:.45},{transform:'translateY(-5px) rotate(-3deg)',offset:.68},
      {transform:'translateY(0) rotate(0)'}],{duration:780*parseFloat(document.documentElement.style.getPropertyValue('--beat')),easing:'ease-in-out'})
    }
-   a.style.left=(x??50)+'%';a.style.top=(floor?desk.y:focus||peer?54:index<2?76:82)+'%'
+   a.style.left=(x??50)+'%';a.style.top=(focus||peer?54:index<2?76:82)+'%'
    a.classList.toggle('offstage',x==null)
    a.classList.toggle('lead',focus);a.classList.toggle('peer',peer)
    a.classList.toggle('working',running&&!waiting)
@@ -126,8 +122,23 @@ function meeting(panel){
  // 한 번의 조회에 여러 기록이 들어오면 최신 세 건을 순서대로 보여준다.
  let seen=null,timers=[]
  const identity=e=>JSON.stringify([e.Seq,e.At,e.Incident,e.Role,e.Text])
- return (data,replay,events,filtered)=>{
+ return update
+ function update(data,replay,events,filtered){
+  snapshot=[data,replay,events,filtered]
   timers.forEach(clearTimeout);timers=[]
+  if(room.dataset.view==='office'){
+   seen=null
+   flow.stop()
+   office.update(data,replay,events,filtered)
+   return
+  }
+  office.stop()
+  if(room.dataset.view==='flow'){
+   seen=null
+   flow.update(data,replay,events,filtered)
+   return
+  }
+  flow.stop()
   const ids=new Set(events.map(identity))
   let burst=data&&seen&&!filtered&&!replay&&!data.discussion?.some(d=>d.speaker)
    ?events.filter(e=>!seen.has(identity(e))&&Math.abs(Date.now()-Date.parse(e.At))<8000):[]

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -153,11 +154,31 @@ func (s *llmSettings) acquire(ctx context.Context, role string, low bool) (conte
 		select {
 		case <-ctx.Done():
 		case <-wake:
-		case <-time.After(time.Second):
+		case <-time.After(250 * time.Millisecond):
 		}
 		s.mu.Lock()
 	}
 }
+
+// 토론 결과가 저장된 뒤에만 실제 의견을 전달받은 다음 역할을 표시한다.
+func discussionRecipient(messages []core.AgentMessage, index int) string {
+	m := messages[index]
+	if m.Source != "llm" || m.RoundID == "" || m.ContextHash == "" {
+		return ""
+	}
+	next := map[string]string{"observer": "proposer", "proposer": "auditor"}[m.Role]
+	if next == "" {
+		return ""
+	}
+	for _, other := range messages[index+1:] {
+		if other.Source == "llm" && other.Role == next && other.IncidentID == m.IncidentID &&
+			other.RoundID == m.RoundID && other.ContextHash == m.ContextHash {
+			return next
+		}
+	}
+	return ""
+}
+
 func (c *conversationCoordinator) crewFeed(w http.ResponseWriter) {
 	if c.llm == nil {
 		http.Error(w, "에이전트 미설정", 503)
@@ -170,14 +191,35 @@ func (c *conversationCoordinator) crewFeed(w http.ResponseWriter) {
 	for k := range a {
 		a[k].Targets = nil
 	}
+	// 실행기는 별도의 노드 잠금과 대기열을 사용한다. 대상 주소, 인벤토리,
+	// 명령 출력과 종료된 실행 이력은 협업 화면으로 전달하지 않는다.
+	if c.runbooks != nil && c.runbooks.agentRuntime != nil {
+		for _, run := range c.runbooks.agentRuntime.snapshot() {
+			if run.State != "running" && run.State != "queued" {
+				continue
+			}
+			action := "승인된 작업 실행 중"
+			switch {
+			case run.State == "queued":
+				action = "다른 작업이 끝날 때까지 노드 잠금 대기"
+			case run.Mode == "check" || run.Mode == "inspect":
+				action = "대상 상태 점검 중"
+			case run.Mode == "install":
+				action = "구성 요소 설치 중"
+			}
+			a = append(a, agentActivity{ID: run.ID, Role: "executor", Mode: "execution", Action: action, State: run.State, StartedAt: run.StartedAt})
+		}
+	}
 	if c.store != nil {
-		for _, msg := range c.store.RecentAgentMessages(32, "") {
+		messages := c.store.RecentAgentMessages(32, "")
+		for i, msg := range messages {
 			switch msg.Role {
 			case "observer", "proposer", "auditor", "executor", "daybreak", "autopilot":
-				if msg.Source != "llm" && msg.Source != "rules" && msg.Source != "coordination" && msg.Source != "verification" {
+				securityAlert := msg.Role == "daybreak" && msg.Source == "security"
+				if !securityAlert && msg.Source != "llm" && msg.Source != "rules" && msg.Source != "coordination" && msg.Source != "verification" {
 					continue
 				}
-				events = append(events, crewEvent{At: msg.At, Role: msg.Role, Incident: msg.IncidentID, State: msg.Source, Text: previewText(msg.Text, 260)})
+				events = append(events, crewEvent{At: msg.At, Role: msg.Role, Incident: msg.IncidentID, State: msg.Source, Text: previewText(msg.Text, 260), Next: discussionRecipient(messages, i)})
 			}
 		}
 	}
@@ -197,6 +239,36 @@ func (c *conversationCoordinator) crewFeed(w http.ResponseWriter) {
 	}
 	view := map[string]any{"gpu_pressure": gpuPressure(s.health.GPU), "queued_roles": roles, "events": events, "activity": a, "discussion": c.activities.discussionStatuses(), "gpu": s.health.GPU, "active": len(b.slots), "limit": max(cap(b.slots), crewLimit()), "waiting": b.waiting, "peak": b.peak, "deferred": clone(b.delayed), "calls": clone(b.calls), "tokens": clone(b.tokens)}
 	s.mu.RUnlock()
+	if c.store != nil {
+		for _, j := range c.store.AnalysisJobs(32) {
+			if j.Kind != "node" && j.Kind != "discussion" || j.FinishedAt.IsZero() {
+				continue
+			}
+			reason := ""
+			switch j.State {
+			case "failed":
+				reason = "모델 요청 실패"
+			case "cancelled":
+				reason = "근거 또는 설정 변경으로 실행 취소"
+			case "superseded":
+				reason = "새 분석 요청으로 교체"
+			case "stale":
+				reason = "근거·설정 변경 또는 유효기간 경과로 결과 폐기"
+			}
+			if strings.Contains(j.Error, "추론 대기 실패") {
+				reason = "추론 대기 실패"
+			} else if strings.Contains(j.Error, "deadline exceeded") {
+				reason = "분석 시간 초과"
+			}
+			if j.State == "stale" && reason == "분석 시간 초과" {
+				reason += " · 결과 폐기"
+			}
+			if reason != "" {
+				view["analysis_notice"] = map[string]any{"reason": reason, "at": j.FinishedAt, "kind": j.Kind}
+			}
+			break
+		}
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	respond(w, 200, view)
 }

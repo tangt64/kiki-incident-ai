@@ -18,10 +18,11 @@
  }
 
  const key='incident.ui.bots.v1',root=document.documentElement
- const defaults=()=>({style:0,animate:true,speed:1,size:1,colors:hues.slice()})
+ const defaults=()=>({officeTheme:'night',style:0,animate:true,speed:1,size:1,colors:hues.slice()})
  const options=defaults()
  try{
   const raw=JSON.parse(localStorage.getItem(key)||'{}')
+  if(raw.officeTheme==='hercules')options.officeTheme=raw.officeTheme
   if([0,1,2].includes(raw.style))options.style=raw.style
   if(typeof raw.animate==='boolean')options.animate=raw.animate
   for(const prop of ['speed','size'])if([.75,1,1.25].includes(raw[prop]))options[prop]=raw[prop]
@@ -41,6 +42,7 @@
  }
  const motion=matchMedia('(prefers-reduced-motion: reduce)')
  function apply(){
+  root.dataset.officeTheme=options.officeTheme
   root.dataset.botSkin=options.style
   root.dataset.botMotion=options.animate&&!motion.matches?'on':'off'
   if(root.dataset.botMotion==='off')document.querySelectorAll('.room-bot').forEach(n=>n.getAnimations({subtree:true}).forEach(a=>a.cancel()))
@@ -48,6 +50,7 @@
   root.style.setProperty('--beat',(1/options.speed)+'s')
   document.querySelectorAll('.kiki-bot').forEach(paint)
   document.querySelectorAll('.bot-preview').forEach((node,i)=>node.innerHTML=avatar(2,i))
+  document.dispatchEvent(new Event('kiki-bot-change'))
   const note=document.querySelector('#bot-motion-note')
   if(note)note.textContent=motion.matches?'기기의 동작 줄이기 설정을 우선합니다.':'진행 중인 작업과 발언에만 반응합니다.'
  }
@@ -57,7 +60,21 @@
   panel.id='bot-settings'
   panel.innerHTML='<summary>에이전트 외형과 동작</summary><p>이 브라우저에만 저장합니다. 밝은 화면과 다크 모드는 사이드바의 테마 설정을 따릅니다.</p><div class="bot-styles"></div><div class="bot-controls"><label><input type="checkbox" name="animate"> 애니메이션</label><label>동작 속도<select name="speed"><option value="0.75">느리게</option><option value="1">기본</option><option value="1.25">빠르게</option></select></label><label>아이콘 크기<select name="size"><option value="0.75">작게</option><option value="1">기본</option><option value="1.25">크게</option></select></label></div><p id="bot-motion-note"></p><strong>역할별 색상</strong><div class="bot-colors"></div><button type="button" class="secondary">기본값 복원</button> <span role="status"></span>'
   const q=s=>panel.querySelector(s)
+  q('.bot-styles').insertAdjacentHTML('beforebegin',`
+   <fieldset class="office-themes"><legend>KIKI AI Office 테마</legend>
+    <button type="button" data-theme-choice="night"><span aria-hidden="true"></span>야간 관제실</button>
+    <button type="button" data-theme-choice="hercules"><span aria-hidden="true"></span>허큘리스 그린</button>
+   </fieldset>
+   <p>사무실에만 적용됩니다. 허큘리스 그린은 녹색 픽셀과 주사선을 사용합니다. 장애 경고는 두 테마 모두 빨간색으로 표시합니다.</p>
+   <strong>에이전트 아이콘</strong>`)
+  const themes=panel.querySelectorAll('[data-theme-choice]')
+  for(const button of themes)button.onclick=()=>{
+   options.officeTheme=button.dataset.themeChoice
+   save()
+   document.dispatchEvent(new Event('kiki-office-select'))
+  }
   function sync(){
+   for(const b of themes)b.setAttribute('aria-pressed',String(b.dataset.themeChoice===options.officeTheme))
    panel.querySelectorAll('[data-skin]').forEach((n,i)=>n.setAttribute('aria-pressed',String(i===options.style)))
    q('[name=animate]').checked=options.animate
    for(const prop of ['speed','size'])q('[name='+prop+']').value=options[prop]
@@ -87,6 +104,6 @@
   view.querySelector('p').after(panel);sync()
  }
  apply()
- window.botStudio={bot,roles,names,refresh:container=>container.querySelectorAll('.kiki-bot').forEach(paint)}
+ window.botStudio={bot,roles,names,glyphs,preferences:()=>({...options,colors:options.colors.slice()}),refresh:container=>container.querySelectorAll('.kiki-bot').forEach(paint)}
  settings()
 })();

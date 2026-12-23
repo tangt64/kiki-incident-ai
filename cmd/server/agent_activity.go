@@ -34,11 +34,12 @@ type agentActivityRegistry struct {
 }
 
 type agentDiscussionStatus struct {
+	IncidentID   string   `json:"incident_id,omitempty"`
 	Participants []string `json:"participants"`
 	Speaker      string   `json:"speaker"`
 }
 
-func (a *agentActivityRegistry) beginDiscussion(roles []string) (func(string), func()) {
+func (a *agentActivityRegistry) beginDiscussion(incidentID string, roles []string) (func(string), func()) {
 	if a == nil {
 		return func(string) {}, func() {}
 	}
@@ -47,7 +48,7 @@ func (a *agentActivityRegistry) beginDiscussion(roles []string) (func(string), f
 	if a.discussions == nil {
 		a.discussions = make(map[string]agentDiscussionStatus)
 	}
-	a.discussions[id] = agentDiscussionStatus{Participants: append([]string(nil), roles...)}
+	a.discussions[id] = agentDiscussionStatus{IncidentID: incidentID, Participants: append([]string(nil), roles...)}
 	a.mu.Unlock()
 	return func(role string) {
 			a.mu.Lock()

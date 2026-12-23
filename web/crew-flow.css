@@ -1,0 +1,77 @@
+#conversation-panel .conversation-head{flex-wrap:wrap}
+#conversation-panel #conversation-show-flow{margin-left:auto;border:1px solid var(--ops-line);border-radius:8px;min-height:32px;padding:4px 9px;background:var(--ops-surface);box-shadow:none;color:var(--ops-accent);font-size:12px}
+#conversation-panel #conversation-show-flow:hover{border-color:currentColor}
+#crew-room .bot-room:not([data-view=flow]) .crew-flow,
+#crew-room .bot-room.closed .crew-flow,
+#crew-room [data-view=flow] :is(.room-caption,.room-scene){display:none}
+#crew-room .crew-flow{
+ --cf-blue:#174ed0;--cf-mute:#536782;--cf-soft:#f1f6ff;--cf-ok:#007b72;--cf-warn:#a34b00;
+ color:var(--ops-text);font-size:13px;line-height:1.55;padding:0 14px 14px;min-width:0;text-align:left
+}
+html[data-theme=night] #crew-room .crew-flow{--cf-blue:#95bcff;--cf-mute:#b6c6dc;--cf-soft:#1a3150;--cf-ok:#65e5cf;--cf-warn:#ffd494}
+#crew-room .crew-flow :is(.cf-head,.cf-top){display:flex;align-items:center;gap:8px;min-height:32px;flex-wrap:wrap}
+#crew-room .cf-top{padding:8px 0;border-top:1px solid var(--ops-line);color:var(--cf-blue)}
+#crew-room .cf-top span{border-radius:6px;padding:2px 8px;background:var(--cf-soft);font-size:12px;font-weight:650}
+#crew-room .crew-flow time{font-size:12px;font-variant-numeric:tabular-nums;color:var(--cf-mute);margin-left:auto;white-space:nowrap;flex:none}
+#crew-room .cf-cast{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:1220px;margin:0 auto}
+#crew-room .cf-person{
+ display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+ position:relative;box-sizing:border-box;min-width:0;width:100%;height:auto;min-height:0;gap:3px;margin:0;
+ border-radius:14px;border:1px solid transparent;padding:6px 0 9px;box-shadow:none;
+ color:inherit;background:none;overflow:visible;white-space:normal;line-height:1.5;transform:none
+}
+#crew-room .cf-person:is(:hover,.cf-speaker){background:var(--cf-soft)}
+#crew-room .cf-person[aria-pressed=true]{border-color:var(--cf-blue)}
+#crew-room .cf-person strong{font-size:clamp(14px,1.85cqi,20px);font-weight:750}
+#crew-room .cf-speech{
+ position:relative;font-size:clamp(12px,1.45cqi,14px);line-height:1.45;font-weight:550;max-width:94%;
+ margin-bottom:4px;padding:5px 10px;min-height:3.8em;box-sizing:border-box;text-align:left;
+ border:1px solid var(--ops-line);border-radius:11px;background:var(--ops-surface);color:var(--cf-mute);
+ display:flex;align-items:center;overflow-wrap:anywhere
+}
+#crew-room .cf-speech>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#crew-room .cf-speech:has(>span:empty){visibility:hidden}
+#crew-room .cf-speaker .cf-speech{border-color:#89acff;color:var(--cf-blue)}
+#crew-room .cf-speaker .cf-speech::after{content:"";position:absolute;bottom:-6px;left:calc(50% - 5px);width:9px;height:9px;transform:rotate(45deg);background:var(--ops-surface);border-right:1px solid #89acff;border-bottom:1px solid #89acff}
+#crew-room .cf-robot{display:block;width:83%;max-width:220px;height:auto;aspect-ratio:226/168;flex:none}
+#crew-room .cf-status{color:var(--cf-mute);font-size:clamp(12px,1.42cqi,15px);font-weight:550}
+#crew-room .cf-status:before{content:"";display:inline-block;width:.62em;height:.62em;background:#abb8ce;border-radius:50%;margin-right:6px}
+#crew-room .cf-person[data-state=focus] .cf-status{color:var(--cf-blue)}
+#crew-room .cf-person[data-state=done] .cf-status{color:var(--cf-ok)}
+#crew-room .cf-person[data-state=wait] .cf-status,
+#crew-room :is([data-phase=failed],[data-phase=hold]) :is(.cf-pass,.cf-speaker .cf-status){color:var(--cf-warn)}
+#crew-room .cf-person:not([data-state=""]) .cf-status:before{background:currentColor}
+#crew-room .cf-arrow{position:absolute;z-index:1;top:50%;left:calc(100% + 6px);transform:translate(-50%,-50%);width:24%;height:auto;pointer-events:none;overflow:visible}
+#crew-room .cf-person:last-child .cf-arrow,#crew-room .cf-person:not(.cf-from) .cf-arrow,#crew-room .cf-from .cf-arrow>path{display:none}
+#crew-room .cf-spark{transform:translate(31px,12px)}
+html[data-bot-motion=on] #crew-room .bot-room:not(.economy) .cf-moving .cf-from .cf-spark{animation:cf-send .84s ease-in-out infinite}
+@keyframes cf-send{0%{transform:translate(3px,12px)}100%{transform:translate(53px,12px)}}
+#crew-room .cf-pass{padding:7px 0 12px;color:var(--cf-blue);text-align:center;font-weight:650}
+#crew-room .cf-info{display:grid;grid-template-columns:1.2fr 1fr;gap:12px}
+#crew-room .cf-info>div{min-width:0;border-top:1px solid var(--ops-line);padding:10px 6px 0}
+#crew-room .cf-head strong{font-size:16px}
+#crew-room .cf-head button{margin:0 0 0 auto;background:transparent;border:none;box-shadow:none;color:var(--cf-blue);font-size:13px;padding:4px 6px;min-height:32px}
+#crew-room .cf-head button:hover{text-decoration:underline}
+#crew-room .cf-timeline ol{list-style:none;padding:0;margin:4px 0;color:var(--cf-mute)}
+#crew-room .cf-timeline li{display:flex;gap:9px;align-items:flex-start;position:relative;padding:6px 0;font-size:13px}
+#crew-room .cf-face{width:36px;height:36px;padding:3px;border-radius:50%;background:var(--cf-soft);flex:none}
+#crew-room .cf-timeline li div{min-width:0}
+#crew-room .cf-timeline b{color:var(--ops-text);margin-right:6px}
+#crew-room .cf-timeline small{color:var(--cf-blue);white-space:nowrap}
+#crew-room .cf-timeline span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#crew-room .cf-proof dl{display:grid;grid-template-columns:auto 1fr;margin:8px 0;line-height:1.55}
+#crew-room .cf-proof :is(dt,dd){border-bottom:1px solid var(--ops-line);padding:5px 10px;margin:0;min-width:0}
+#crew-room .cf-proof dt{background:var(--cf-soft);font-weight:650}
+#crew-room .cf-proof p{color:var(--cf-mute);font-size:13px;margin:6px 0;max-height:8em;overflow:auto;white-space:pre-line}
+@container (max-width: 599px){
+ #crew-room .crew-flow{padding:0 7px 10px}
+ #crew-room .cf-cast{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #crew-room .cf-arrow{left:calc(100% + 3px)}
+ #crew-room .cf-info{grid-template-columns:minmax(0,1fr);gap:6px}
+ #crew-room .cf-speech{padding:5px 6px}
+ #crew-room .cf-timeline li{gap:5px}
+ #crew-room .cf-timeline time{font-size:11px}
+ #crew-room .cf-top{gap:4px}
+ #crew-room .cf-head strong{font-size:14px}
+ #crew-room .office-tools div button{white-space:nowrap;padding:4px 2px;min-width:0}
+}
