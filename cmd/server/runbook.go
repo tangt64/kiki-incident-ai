@@ -122,8 +122,13 @@ func (s *runbookService) command(ctx context.Context, incident core.Incident, mo
 	args = append(args, playbook, "--extra-vars", string(mustJSON(map[string]string{"demo_unit": incident.Unit})))
 	cmd := exec.CommandContext(ctx, s.bin, args...)
 	cmd.Env = append(os.Environ(), "ANSIBLE_HOST_KEY_CHECKING=True")
-	if s.credentials != nil && s.credentials.get(incident.Host).Password != "" {
-		cmd.Env = append(cmd.Env, "SSHPASS="+s.credentials.get(incident.Host).Password)
+	if s.credentials != nil {
+		credential := s.credentials.get(incident.Host)
+		if credential.Password != "" {
+			cmd.Env = append(cmd.Env, "SSHPASS="+credential.Password)
+		} else if credential.IdentityFile != "" {
+			cmd.Env = append(cmd.Env, "ANSIBLE_PRIVATE_KEY_FILE="+credential.IdentityFile)
+		}
 	}
 	return cmd
 }
