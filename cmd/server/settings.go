@@ -79,7 +79,7 @@ func (s *llmSettings) test(ctx context.Context) llmTestStatus {
 	config := s.get()
 	started := time.Now()
 	status := llmTestStatus{State: "success"}
-	_, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: s.key()}).Ask(ctx, "연결 확인에 짧게 답하세요.", "설정 페이지의 연결 테스트입니다.", nil)
+	_, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: s.key(), Admit: s.interactiveGate("investigator")}).Ask(ctx, "연결 확인에 짧게 답하세요.", "설정 페이지의 연결 테스트입니다.", nil)
 	status.CheckedAt = time.Now().UTC()
 	status.LatencyMS = time.Since(started).Milliseconds()
 	if err != nil {

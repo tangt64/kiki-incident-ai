@@ -41,6 +41,15 @@ func (c Client) GenerateAutomationProject(ctx context.Context, engine, prompt, e
 		v.CheckRedirect = client.CheckRedirect
 		client = &v
 	}
+	if c.Admit != nil {
+		limited, release, gateErr := c.Admit(ctx)
+		if gateErr != nil {
+			return AutomationProjectDraft{}, gateErr
+		}
+		defer release()
+		ctx = limited
+		req = req.WithContext(limited)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return AutomationProjectDraft{}, errors.New("Local LLM 연결 또는 응답 시간이 초과됐습니다")

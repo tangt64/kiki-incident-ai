@@ -34,7 +34,7 @@ func proofGoal(i core.Incident) string {
 }
 
 func proofCovers(i core.Incident) bool {
-	if len(i.Evidence) == 0 || proofGoal(i) == "" {
+	if len(i.Evidence) == 0 || proofGoal(i) == "" || i.ArchivedEvidenceCount != 0 || len(i.EvidenceArchives) > 0 || len(i.ClusterEvidence) > 0 {
 		return false
 	}
 	for _, e := range i.Evidence {

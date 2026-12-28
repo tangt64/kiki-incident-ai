@@ -50,6 +50,40 @@ func TestRoutineTelemetry(t *testing.T) {
 		t.Fatal("monitor")
 	}
 }
+func TestValidationLatencyCurrentAndHistorical(t *testing.T) {
+	for _, historical := range []bool{true, false} {
+		s, err := Open(t.TempDir() + "/db.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := s.RegisterNode("h", "192.0.2.1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strings.Repeat("a", 64)
+		scope := &ValidationScope{Pod: strings.Repeat("f", 64), IDs: []string{id}}
+		if !historical {
+			s.SetValidation(n.Host, n.Address, scope)
+		}
+		for _, cid := range []string{id, strings.Repeat("b", 64)} {
+			s.state.Events = append(s.state.Events, Event{ID: newID("evt"), Host: n.Host, NodeID: n.ID, Unit: "user@123.service", Command: "conmon", Container: cid, Time: time.Now(), Source: "ssh-journal:h", Severity: "error", Message: `{"event":"http.slow","status":200,"method":"GET","path":"/","duration_ms":700}`})
+		}
+		if count, err := s.Correlate(); count != 2 || err != nil {
+			t.Fatal(count, err)
+		}
+		s.SetValidation(n.Host, n.Address, scope)
+		for range 2 {
+			if count, err := s.Correlate(); count != 0 || err != nil {
+				t.Fatal(count, err)
+			}
+			for _, i := range s.List() {
+				if !IsLatency(i) || len(i.Evidence) != 1 || (i.Evidence[0].Container == id) != (i.Environment == "validation") || strings.Count(i.Title, "검증 환경") > 1 || i.Status != "open" {
+					t.Fatal(i.Key, i.Environment)
+				}
+			}
+		}
+	}
+}
 func TestContainerTaskIsolation(t *testing.T) {
 	s, err := Open(t.TempDir() + "/test.json")
 	if err != nil {

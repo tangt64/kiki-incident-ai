@@ -25,6 +25,7 @@ type targetQuery struct {
 	Unit       string                `json:"unit,omitempty"`
 	Child      string                `json:"child,omitempty"`
 	Mount      bool                  `json:"mount,omitempty"`
+	Latency    string                `json:"latency,omitempty"`
 	At         int64                 `json:"at"`
 	Hash       string                `json:"hash"`
 	Scope      string                `json:"scope"`
@@ -49,6 +50,9 @@ var containerRef = regexp.MustCompile(`\b(?:libpod-|container[ :=]+)([0-9a-f]{64
 
 func targetSignals(i core.Incident) (string, targetQuery) {
 	q := targetQuery{Unit: i.Unit, Child: core.UserChild(i)}
+	if core.IsLatency(i) {
+		q.Latency = observedTarget(i).Container
+	}
 	if inspectUnitPattern.MatchString(i.Unit) {
 		q.Units = []string{i.Unit}
 	}
@@ -260,4 +264,56 @@ func validationFor(ctx context.Context, node string, bundle observabilityBundle)
 		return &v, true
 	}
 	return nil, true
+}
+
+func (c *conversationCoordinator) verifyPAM(ctx context.Context, n core.NodeStatus, g []core.Incident, p automationConfig) string {
+	const hold = "PAM 세션 종료·사용자 버스·최근 3분 무재발 확인 필요"
+	allowed := func() bool {
+		v := c.automation.get()
+		if !v.Enabled || v.Mode != "autonomous" || !v.NonSystemd || !v.policyAuthorized() || v.PolicyVersion != p.PolicyVersion {
+			return false
+		}
+		for _, i := range g {
+			if !core.IsPAMReleaseFailure(i) || v.allows(i, time.Now()) != nil || time.Since(i.LastSeen) < 3*time.Minute {
+				return false
+			}
+			for _, e := range i.Evidence {
+				if e.SessionUnit != "" {
+					item := i
+					item.Unit = e.SessionUnit
+					if v.allows(item, time.Now()) != nil {
+						return false
+					}
+				}
+			}
+		}
+		return true
+	}
+	if !allowed() || c.runbooks == nil || c.runbooks.credentials == nil {
+		return hold
+	}
+	a, cred, err := liveDemoTarget(c.store, c.runbooks.credentials, n.Host)
+	if err != nil || a != n.Address {
+		return hold
+	}
+	sub, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	checked := time.Now().UTC()
+	args := []string{"sudo", "-n", "python3", "-I", "-c", "'import base64;exec(base64.b64decode(\"" + base64.StdEncoding.EncodeToString([]byte(targetProbe)) + "\"))'", "verify-pam"}
+	out, err := obsSSHCommand(sub, observabilityBundle{Address: a, credential: cred}, args...).Output()
+	var sessions []string
+	if err != nil || json.Unmarshal(out, &sessions) != nil || len(sessions) == 0 {
+		return hold
+	}
+	active := map[string]bool{}
+	for _, u := range sessions {
+		if !scopeName.MatchString(u) {
+			return hold
+		}
+		active[u] = true
+	}
+	if sub.Err() != nil || !allowed() || c.store.ClosePAMGroup(n, g, checked, active) != nil {
+		return hold
+	}
+	return "PAM 세션 종료 검증 완료"
 }

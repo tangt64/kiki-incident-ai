@@ -142,7 +142,12 @@ func (s *llmSettings) acquire(ctx context.Context, role string, low bool) (conte
 			b.delayed[role]++
 			delayed = true
 		}
-		if len(b.slots) < cap(b.slots) && (!hot || len(b.slots) == 0) && b.first(hot) == w {
+		limit := cap(b.slots)
+		if g := s.health.GPU; g != nil && time.Since(g.At) >= 0 && time.Since(g.At) < 45*time.Second &&
+			(g.Percent >= 80 || g.Total > 0 && g.Used*100 >= g.Total*90) {
+			limit = 1
+		}
+		if len(b.slots) < limit && b.first(hot) == w {
 			b.slots <- struct{}{}
 			b.calls[role]++
 			b.peak = max(b.peak, len(b.slots))

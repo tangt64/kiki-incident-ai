@@ -16,6 +16,7 @@ type incidentSummary struct {
 	AnalysisFresh    bool     `json:"analysis_fresh"`
 	SummaryOnly      bool     `json:"summary_only"`
 	LiveDemo         bool     `json:"live_demo"`
+	ReviewGroup      string   `json:"review_group,omitempty"`
 	OperationalScope string   `json:"operational_scope"`
 	ScopeReason      string   `json:"scope_reason"`
 }
@@ -83,6 +84,9 @@ func registerIncidentList(mux *http.ServeMux, s *core.Store) {
 		for _, v := range items {
 			item := summarizeIncident(v)
 			item.OperationalScope, item.ScopeReason = core.IncidentScopeForNode(v, registered[v.Host], time.Now().UTC())
+			if item.OperationalScope == "review" && core.IsPAMReleaseFailure(v) {
+				item.ReviewGroup = "pam-release"
+			}
 			result = append(result, item)
 		}
 		respond(w, http.StatusOK, result)

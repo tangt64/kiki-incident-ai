@@ -66,6 +66,15 @@ func (c Client) Ask(ctx context.Context, question, evidence string, history []Ch
 	if client == nil {
 		client = &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
+	if c.Admit != nil {
+		limited, release, gateErr := c.Admit(ctx)
+		if gateErr != nil {
+			return "", gateErr
+		}
+		defer release()
+		ctx = limited
+		req = req.WithContext(limited)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err

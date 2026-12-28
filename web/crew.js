@@ -101,5 +101,9 @@ async function refresh(){
  }catch{if(id===epoch){data=null;lastStamp=''}}
  finally{busy=false;if(id===epoch)draw();else if(view&&!document.hidden)refresh()}
 }
-window.addEventListener('hashchange',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,3000);refresh();
+window.addEventListener('hashchange',refresh);document.addEventListener('visibilitychange',refresh);setInterval(()=>{
+ if(document.hidden)return;
+ if(data&&!data.active&&!data.waiting&&!data.discussion?.length&&Date.now()-lastUpdate<8500&&data.events.every(e=>Date.now()-Date.parse(e.At)>30000))return;
+ refresh();
+},3000);refresh();
 })();

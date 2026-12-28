@@ -39,13 +39,14 @@ type Event struct {
 }
 
 type Evidence struct {
-	Process   string    `json:"process,omitempty"`
-	Container string    `json:"container,omitempty"`
-	Severity  string    `json:"severity,omitempty"`
-	EventID   string    `json:"event_id"`
-	Time      time.Time `json:"time"`
-	Message   string    `json:"message"`
-	Source    string    `json:"source"`
+	SessionUnit string    `json:"session_unit,omitempty"`
+	Process     string    `json:"process,omitempty"`
+	Container   string    `json:"container,omitempty"`
+	Severity    string    `json:"severity,omitempty"`
+	EventID     string    `json:"event_id"`
+	Time        time.Time `json:"time"`
+	Message     string    `json:"message"`
+	Source      string    `json:"source"`
 }
 
 type Feedback struct {
@@ -75,6 +76,9 @@ type AutomaticRepairStep struct {
 }
 
 type Incident struct {
+	UserSignalSource        string               `json:"user_signal_source,omitempty"`
+	CauseChecks             []CauseReview        `json:"cause_checks,omitempty"`
+	CauseCheckedAt          time.Time            `json:"cause_checked_at,omitempty"`
 	Environment             string               `json:"environment,omitempty"`
 	TaskRefs                map[string]string    `json:"container_task_refs,omitempty"`
 	Resource                *ResourceOutcome     `json:"resource_lifecycle,omitempty"`
@@ -474,6 +478,7 @@ func (s *Store) IsNodeRemoved(host string) bool {
 }
 
 type Store struct {
+	monitor              monitorIndex
 	validation           map[string]ValidationScope
 	slot                 string
 	previous             os.FileInfo
@@ -515,16 +520,56 @@ func Open(path string) (*Store, error) {
 	if err := s.interruptServiceRecoveries(); err != nil {
 		return nil, err
 	}
+	s.publishMonitorLocked()
 	return s, nil
 }
 
 var deltaSave func(*Store) error
 
-func (s *Store) save() error {
-	if deltaSave != nil && os.Getenv("KIKI_DELTA_SAVE") == "1" {
-		return deltaSave(s)
+// ReleaseStaging only unlinks the previous inode from our last atomic exchange.
+// Other stores, abandoned writes and the published database are never swept.
+func (s *Store) ReleaseStaging() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.releaseStagingLocked()
+}
+
+func (s *Store) releaseStagingLocked() error {
+	name, expected := s.slot, s.previous
+	s.slot, s.previous = "", nil
+	if name == "" || expected == nil || filepath.Dir(name) != filepath.Dir(s.path) ||
+		!strings.HasPrefix(filepath.Base(name), ".incident-block-") {
+		return nil
 	}
-	return s.saveFull()
+	info, err := os.Lstat(name)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	live, err := os.Lstat(s.path)
+	if err != nil {
+		return err
+	}
+	if !live.Mode().IsRegular() || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 ||
+		!os.SameFile(info, expected) || os.SameFile(info, live) || info.Size() != expected.Size() || !info.ModTime().Equal(expected.ModTime()) {
+		return nil
+	}
+	return os.Remove(name)
+}
+
+func (s *Store) save() error {
+	var err error
+	if deltaSave != nil && os.Getenv("KIKI_DELTA_SAVE") == "1" {
+		err = deltaSave(s)
+	} else {
+		err = s.saveFull()
+	}
+	if err == nil {
+		s.publishMonitorLocked()
+	}
+	return err
 }
 func (s *Store) saveFull() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0700); err != nil {
@@ -772,7 +817,13 @@ func (s *Store) Correlate() (int, error) {
 	}
 	for i, v := range s.state.Incidents {
 		if v.Status != "resolved" {
+			if scope, ok := s.validation[v.Host+"|"+v.NodeID]; ok && IsLatency(v) {
+				scope.classifyLatency(&s.state.Incidents[i], time.Now())
+			}
 			key := v.Key
+			if IsPAMReleaseFailure(v) {
+				key = v.Host + "|pam-login-release"
+			}
 			if child := UserChild(v); child != "" {
 				key = v.Host + "|" + v.Unit + "|user-unit|" + child
 			}
@@ -795,20 +846,51 @@ func (s *Store) Correlate() (int, error) {
 		if e.Unit == "" {
 			key = e.Host + "|" + e.Source
 		}
+		session := ""
 		title := "Issue on " + key
+		if e.Unit == "" && e.NodeID != "" && scopedMount(Evidence{Source: e.Source, Process: e.Command, Container: e.Container, Severity: e.Severity, Message: e.Message}) {
+			key += "|selinux-cgroup2"
+			title = "SELinux cgroup2 마운트 충돌 · " + e.Host
+		}
+		if e.NodeID != "" && transientScope.MatchString(e.Unit) && pamEvidence(Evidence{Process: e.Command, Source: e.Source, Message: e.Message}) {
+			key = e.Host + "|pam-login-release"
+			session = e.Unit
+			title = "PAM 로그인 세션 해제 권한 오류 · " + e.Host
+		}
+		env := ""
 		if latency[pos] {
+			if v := s.validation[e.Host+"|"+e.NodeID]; userManager.MatchString(e.Unit) && time.Now().Before(v.Until) &&
+				containerUID.MatchString(e.Container) && v.Match(Evidence{EventID: e.ID, Time: e.Time, Process: e.Command, Source: e.Source, Container: e.Container}) == e.Container {
+				env = "validation"
+			}
 			key += "|" + e.Container + "|http-latency"
 			title = "HTTP 응답 지연 · 성공 응답 · " + e.Host + " · " + e.Unit
+			if env == "validation" {
+				title = "검증 환경 · " + title
+			}
 			e.Unit = ""
 			e.Severity = "warning"
 		}
-		env := ""
 		if v := s.validation[e.Host+"|"+e.NodeID]; userManager.MatchString(e.Unit) && time.Now().Before(v.Until) {
 			if id := v.Match(Evidence{EventID: e.ID, Time: e.Time, Process: e.Command, Source: e.Source, Container: e.Container}); id != "" {
 				env = "validation"
 				key = validationKey(e.Host, v.Pod, id)
 				title = validationTitle(e.Host, id)
 				e.Unit = ""
+			}
+		}
+		if env == "" && e.Unit == labManager && key == e.Host+"|"+e.Unit && e.Host == "www.terminal-lab.kr" {
+			x := Evidence{EventID: e.ID, Time: e.Time, Message: e.Message, Source: e.Source, Severity: e.Severity, Process: e.Command, Container: e.Container}
+			loki := x.Source == "loki:"+e.Host && x.Process == "" && x.Container == ""
+			code := domainCode(x, loki, strings.TrimSpace(e.Message))
+			if code != "" {
+				follow := userKey(Incident{Host: e.Host}, code)
+				if pos, exists := index[follow+"\x00"+e.NodeID]; exists {
+					active := s.state.Incidents[pos]
+					if userScope(active) && (loki || x.Source == active.UserSignalSource) {
+						e.Unit, key = "", follow
+					}
+				}
 			}
 		}
 		i, ok := index[key+"\x00"+e.NodeID]
@@ -824,7 +906,14 @@ func (s *Store) Correlate() (int, error) {
 		}
 		v := &s.state.Incidents[i]
 		v.AgentReview = nil
-		v.Evidence = append(v.Evidence, Evidence{EventID: e.ID, Time: e.Time, Message: e.Message, Source: e.Source, Severity: e.Severity, Process: e.Command, Container: e.Container})
+		if userScope(*v) {
+			// 읽기 전용 검증을 마친 다른 원인은 같은 근거 집합일 때만 재사용한다.
+			preserveUserChecks(v, e)
+		} else {
+			v.CauseChecks = nil
+		}
+		v.CauseCheckedAt = time.Time{}
+		v.Evidence = append(v.Evidence, Evidence{SessionUnit: session, EventID: e.ID, Time: e.Time, Message: e.Message, Source: e.Source, Severity: e.Severity, Process: e.Command, Container: e.Container})
 		seen[e.ID] = true
 		if e.Time.After(v.LastSeen) {
 			v.LastSeen = e.Time
@@ -1231,5 +1320,7 @@ var monitorAlert = regexp.MustCompile("(?i)\\b(error|err|failed|failure|fatal|cr
 
 func RoutineMonitorLog(source, msg, severity string) bool {
 	msg = strings.TrimSpace(msg)
-	return severity == "error" && strings.HasPrefix(source, "ssh-journal:") && monitorInfo.MatchString(msg) && !strings.ContainsAny(msg, "\n\r") && !monitorAlert.MatchString(msg)
+	return severity == "error" && strings.HasPrefix(source, "ssh-journal:") && (monitorInfo.MatchString(msg) || alloyReport.MatchString(msg)) && !strings.ContainsAny(msg, "\n\r") && !monitorAlert.MatchString(msg)
 }
+
+var alloyReport = regexp.MustCompile(`^ts=[0-9T:Z.+-]+ level=info msg="(usage report sent with success"|reporting Alloy stats" date=[0-9T:Z.+-]+)$`)

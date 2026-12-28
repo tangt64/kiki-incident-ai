@@ -26,6 +26,8 @@ import (
 	"kiki-incident-ai/internal/investigator"
 )
 
+var buildVersion = "v1.0.0-beta.4"
+
 func main() {
 	appCtx, stopApp := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopApp()
@@ -77,6 +79,11 @@ func main() {
 	if err := s.CompactEvidence(); err != nil {
 		log.Fatalf("evidence archive migration: %v", err)
 	}
+	defer func() {
+		if err := s.ReleaseStaging(); err != nil {
+			log.Printf("incident staging cleanup: %v", err)
+		}
+	}()
 	if err := s.ApplyEventRetention(); err != nil {
 		log.Printf("event archive retention: %v", err)
 	}
@@ -177,7 +184,7 @@ func main() {
 		if config.URL == "" {
 			return "", errors.New("Local LLM 미설정")
 		}
-		return (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).Diagnose(ctx, next, []core.Incident{previous})
+		return (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key(), Admit: llm.interactiveGate("investigator")}).Diagnose(ctx, next, []core.Incident{previous})
 	}
 	runbooks.register(mux)
 	runbooks.registerRemediation(mux, token)
@@ -234,32 +241,7 @@ func main() {
 	}
 	defer analysisQueue.Close()
 	monitor.AnalysisQueue = analysisQueue
-	monitor.AnalyzerSnapshot = func() agent.Analyzer {
-		config := llm.get()
-		client := investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}
-		return agent.Analyzer{Model: config.Model, Version: discussionVersion(config), Analyze: func(ctx context.Context, incident core.Incident) (string, error) {
-			finish := activities.begin("observer", "analysis", "노드 근거의 비동기 Local LLM 진단", activities.targets([]string{incident.Host}))
-			related := []core.Incident{}
-			for _, item := range s.List() {
-				if item.Host == incident.Host && item.Status == "resolved" && core.RAGKnowledgeIndex(item) >= 0 {
-					related = append(related, item)
-					if len(related) >= 5 {
-						break
-					}
-				}
-			}
-			ctx, release, err := llm.acquire(ctx, "investigator", false)
-			if err != nil {
-				finish(err)
-				return "", err
-			}
-			defer release()
-			llm.countAttempt("node")
-			answer, err := client.Diagnose(ctx, incident, related)
-			finish(err)
-			return answer, err
-		}}
-	}
+	monitor.AnalyzerSnapshot = func() agent.Analyzer { return nodeAnalyzer(s, llm, activities) }
 	registerServiceProfiles(mux, s, analysisQueue, serviceObservations)
 	registerServiceGoalPlans(mux, serviceRecovery, analysisQueue, llm)
 	universalRuntime, err := newUniversalRuntime(path+".universal.json", serviceObservations, clusters, automation, llm)
@@ -434,7 +416,7 @@ func main() {
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
 		evidence := askContext(s, input.Question) + daybreak.evidence(input.Question)
-		answer, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).Ask(ctx, input.Question, evidence, input.History)
+		answer, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key(), Admit: llm.interactiveGate("investigator")}).Ask(ctx, input.Question, evidence, input.History)
 		llm.recordInference(config, err)
 		if err != nil {
 			log.Printf("LLM question failed: %v", err)
@@ -672,7 +654,7 @@ func main() {
 			related, _ := s.Retrieve(v.ID)
 			ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 			defer cancel()
-			diagnosis, llmErr := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).Diagnose(ctx, v, related)
+			diagnosis, llmErr := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key(), Admit: llm.interactiveGate("investigator")}).Diagnose(ctx, v, related)
 			llm.recordInference(config, llmErr)
 			if llmErr == nil {
 				v, err = s.SetDiagnosis(v.ID, diagnosis)
@@ -752,7 +734,9 @@ func main() {
 		}
 		respond(w, 200, map[string]string{"status": "saved"})
 	})
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { respond(w, 200, map[string]string{"status": "ok", "version": "v1.0.0-beta.3"}) })
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, 200, map[string]string{"status": "ok", "version": buildVersion})
+	})
 	mux.Handle("/", http.FileServer(http.Dir("web")))
 	server := &http.Server{Addr: addr, Handler: compressAPI(apiAccess(token, tokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

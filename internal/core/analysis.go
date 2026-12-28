@@ -13,6 +13,7 @@ type ObservationRef struct {
 }
 
 type AnalysisJob struct {
+	IncidentSignal        string           `json:"incident_signal,omitempty"`
 	ServiceProfileID      string           `json:"service_profile_id,omitempty"`
 	ServiceProfileVersion string           `json:"service_profile_version,omitempty"`
 	ServiceObservationID  string           `json:"service_observation_id,omitempty"`
@@ -217,7 +218,22 @@ func (s *Store) AnalysisInputsCurrent(job AnalysisJob) bool {
 	return s.analysisObservationsCurrentLocked(job)
 }
 
+// Allow 120s of GPU admission plus 150s inference only across matching scheduled samples.
+const signalContinuityLimit = 5 * time.Minute
+
 func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
+	if job.Kind == "discussion" && job.IncidentID != "" && job.IncidentSignal != "" {
+		found := false
+		for _, v := range s.state.Incidents {
+			if v.ID == job.IncidentID {
+				found = v.DiscussionSignal() == job.IncidentSignal
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
 	if job.Kind == "service-goal" {
 		v := s.recoveryViewLocked(job.ServiceProfileID, time.Now().UTC())
 		return v.Profile.ID != "" && v.Profile.Version == job.ServiceProfileVersion && v.Observation.ID == job.ServiceObservationID
@@ -247,9 +263,9 @@ func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
 				}
 			}
 			if v.ID == job.ObservationID {
-				return j == latestNodeIndex(s.state.Inspections, v.Host) || (v.Trigger == "scheduled" && v.NodeID != "" && v.AnalysisTarget != "" && time.Since(v.At) <= 3*time.Minute && !v.At.After(time.Now().Add(time.Minute)))
+				return j == latestNodeIndex(s.state.Inspections, v.Host) || (v.Trigger == "scheduled" && v.NodeID != "" && v.AnalysisTarget != "" && time.Since(v.At) <= signalContinuityLimit && !v.At.After(time.Now().Add(time.Minute)))
 			}
-			if v.Trigger != "scheduled" || v.NodeID == "" || v.AnalysisTarget == "" || job.ConfigVersion == "" || time.Since(v.At) > 3*time.Minute || v.At.After(time.Now().Add(time.Minute)) {
+			if v.Trigger != "scheduled" || v.NodeID == "" || v.AnalysisTarget == "" || job.ConfigVersion == "" || time.Since(v.At) > signalContinuityLimit || v.At.After(time.Now().Add(time.Minute)) {
 				return false
 			}
 		}
@@ -266,6 +282,12 @@ func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
 		if s.state.RemovedNodes[ref.Host] {
 			return false
 		}
+		if job.Kind == "discussion" && job.ConfigVersion != "" && job.SignalVersion != "" {
+			if !s.discussionObservationCurrentLocked(ref) {
+				return false
+			}
+			continue
+		}
 		found := false
 		for i := len(s.state.Inspections) - 1; i >= 0; i-- {
 			if s.state.Inspections[i].Host == ref.Host {
@@ -278,6 +300,49 @@ func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
 		}
 	}
 	return true
+}
+
+// 정기 점검이 토론을 앞질러도 원래 표본부터 모든 중간 표본이 같은
+// 등록 노드, 주소, 증상을 가리킬 때만 발언을 게시한다. 실행 승인은 별도다.
+func (s *Store) discussionObservationCurrentLocked(ref ObservationRef) bool {
+	now := time.Now()
+	var signal string
+	for n := len(s.state.Inspections) - 1; n >= 0; n-- {
+		v := s.state.Inspections[n]
+		if v.Host != ref.Host {
+			continue
+		}
+		if !s.matchesNodeIDLocked(ref.Host, v.NodeID) || now.Sub(v.At) > signalContinuityLimit || v.At.After(now.Add(time.Minute)) {
+			return false
+		}
+		if signal == "" && v.AnalysisTarget != "" {
+			matched := false
+			for _, node := range s.state.RegisteredNodes {
+				if node.Host == v.Host && node.ID == v.NodeID && digestJSON(node.Address) == v.AnalysisTarget {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				return false
+			}
+		}
+		if signal == "" && v.ID == ref.ID {
+			return true
+		}
+		if v.NodeID == "" || v.AnalysisTarget == "" || v.Trigger != "scheduled" && !(v.ID == ref.ID && v.Trigger == "manual") {
+			return false
+		}
+		current := v.AnalysisSignal()
+		if signal != "" && signal != current {
+			return false
+		}
+		if v.ID == ref.ID {
+			return true
+		}
+		signal = current
+	}
+	return false
 }
 
 func latestNodeIndex(checks []NodeInspection, host string) int {

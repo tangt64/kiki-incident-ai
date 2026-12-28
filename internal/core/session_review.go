@@ -197,3 +197,76 @@ func (s *Store) observationLocked(i Incident, address string, obs *RuntimeObserv
 	}
 	return invalid
 }
+
+// IsPAMReleaseFailure recognizes only unmixed records. This is never proof of recovery.
+func IsPAMReleaseFailure(i Incident) bool {
+	if i.Demo || i.NodeID == "" || i.SecurityRule != nil || i.ClusterProvider != "" || !transientScope.MatchString(i.Unit) || len(i.Evidence) == 0 || i.ArchivedEvidenceCount != 0 || len(i.EvidenceArchives) > 0 || len(i.ClusterEvidence) > 0 || len(i.RunbookRuns) > 0 {
+		return false
+	}
+	for _, e := range i.Evidence {
+		if !pamEvidence(e) {
+			return false
+		}
+	}
+	return true
+}
+
+func pamEvidence(e Evidence) bool {
+	return (e.Process == "sd-pam" || e.Process == "(sd-pam)") && strings.HasPrefix(e.Source, "ssh-journal:") && strings.TrimSpace(e.Message) == "pam_systemd(login:session): Failed to release session: Access denied"
+}
+
+// Commit the verified cohort once, preserving every incident and its original evidence.
+func (s *Store) ClosePAMGroup(n NodeStatus, group []Incident, checked time.Time, active map[string]bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now().UTC()
+	invalid := errors.New("세션 해제 검증 대상 또는 근거 변경")
+	if checked.After(now) || now.Sub(checked) > time.Minute || active == nil || n.NodeID == "" || !s.matchesNodeIDLocked(n.Host, n.NodeID) {
+		return invalid
+	}
+	valid := false
+	for _, r := range s.state.RegisteredNodes {
+		if r.Host == n.Host && r.Address == n.Address && n.Address != "" {
+			valid = true
+		}
+	}
+	if !valid {
+		return invalid
+	}
+	expected := map[string]Incident{}
+	for _, i := range group {
+		expected[i.ID] = i
+	}
+	old := map[int]Incident{}
+	for j, v := range s.state.Incidents {
+		if v.Host != n.Host || v.NodeID != n.NodeID || v.Status == "resolved" || !IsPAMReleaseFailure(v) {
+			continue
+		}
+		i, ok := expected[v.ID]
+		if !ok || v.Status != i.Status || v.Unit != i.Unit || !v.LastSeen.Equal(i.LastSeen) || len(i.Evidence) != len(v.Evidence) || v.LastSeen.IsZero() || checked.Sub(v.LastSeen) < 3*time.Minute || active[v.Unit] || (v.Status != "open" && v.Status != "analyzed") {
+			return invalid
+		}
+		for _, e := range v.Evidence {
+			if e.SessionUnit != "" && (!transientScope.MatchString(e.SessionUnit) || active[e.SessionUnit]) {
+				return invalid
+			}
+		}
+		old[j] = v
+	}
+	if len(old) != len(group) || len(old) == 0 {
+		return invalid
+	}
+	for j, v := range old {
+		v.Status = "resolved"
+		v.VerifiedAt = &now
+		v.AgentReview = &SessionReview{Action: "close", At: now, CheckedAt: checked, LastSeen: v.LastSeen, Model: "systemd-user-bus", Cause: "pam-login-release", Reason: "사용자 버스 직접 조회 성공 · 대상 세션 종료 및 최근 3분간 PAM 해제 오류 미발생 확인"}
+		s.state.Incidents[j] = v
+	}
+	if err := s.save(); err != nil {
+		for j, v := range old {
+			s.state.Incidents[j] = v
+		}
+		return err
+	}
+	return nil
+}

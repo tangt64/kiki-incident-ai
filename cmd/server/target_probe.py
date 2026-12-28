@@ -119,9 +119,16 @@ def user_states():
     uid = os.getenv("SUDO_UID", "")
     if not re.fullmatch("[1-9][0-9]{0,8}", uid):
         return {}
-    data = read("systemctl", "--user", "-M", uid+"@.host", "show", "--all", "--no-pager",
-                "--property=Id,Result,ActiveState,Transient,ExecMainStatus", "*.service")
-    return {x.get("Id"): x for x in (props(block) for block in (data or "").split("\n\n"))}
+    gid = os.getenv("SUDO_GID", "")
+    if not re.fullmatch("[0-9]{1,10}", gid):
+        return {}
+    runtime = "/run/user/" + uid
+    data = read("setpriv", "--reuid="+uid, "--regid="+gid, "--clear-groups", "--no-new-privs",
+                "env", "-i", "PATH="+PATH, "LC_ALL=C", "XDG_RUNTIME_DIR="+runtime,
+                "DBUS_SESSION_BUS_ADDRESS=unix:path="+runtime+"/bus",
+                "systemctl", "--user", "show", "--all", "--no-pager",
+                "--property=Id,Result,ActiveState,Transient,ExecMainStatus,ExecMainExitTimestamp,ActiveEnterTimestamp", "*.service")
+    return {x["Id"]: x for x in (props(block) for block in (data or "").split("\n\n")) if x.get("Id")}
 
 
 def user_check(unit, child):
@@ -253,9 +260,45 @@ def service_proof(unit, running, stamp, validation=None):
     return ""
 
 
+def mount_origin(raw, digest):
+    # 시간 상관관계는 조사 단서다. 자동 조치나 종결 권한을 부여하지 않는다.
+    events = list(rows(raw))
+    hit = [int(r["__REALTIME_TIMESTAMP"]) for r in events if r.get("_TRANSPORT") == "kernel"
+           and isinstance(r.get("MESSAGE"), str) and hashlib.sha256(r["MESSAGE"].strip().encode()).hexdigest() == digest]
+    if len(hit) != 1:
+        return ""
+    correlated = {}
+    for row in events:
+        service, cid = row.get("_SYSTEMD_USER_UNIT", ""), row.get("PODMAN_ID", "")
+        if row.get("_COMM") != "podman" or not UNIT.fullmatch(service) or not CID.fullmatch(cid):
+            continue
+        delta = int(row["__REALTIME_TIMESTAMP"])-hit[0]
+        event = row.get("PODMAN_EVENT")
+        if (event == "create" and -500000 <= delta < 0) or (event == "init" and 0 < delta <= 500000):
+            correlated.setdefault((service, cid), set()).add(event)
+    candidates = [unit for (unit, cid), seen in correlated.items() if len(seen) == 2]
+    return candidates[0] if len(candidates) == 1 else ""
+
+
+def latency_detail(cid):
+    if not CID.fullmatch(cid):
+        return ""
+    raw = read("journalctl", "-q", "--since=-15min", "-n", "801", "-o", "json",
+               "--output-fields=MESSAGE", "_COMM=conmon", "CONTAINER_ID_FULL="+cid)
+    if raw is None:
+        return "최근 지연 기록 조회 불가"
+    data = list(rows(raw))
+    if len(data) != len(raw.splitlines()) or len(data) > 800:
+        return "최근 지연 기록 일부 누락 · 재검증 필요"
+    count = sum(isinstance(r.get("MESSAGE"), str) and r["MESSAGE"].strip() == "[perf] slow-api {" for r in data)
+    return "같은 컨테이너 최근 15분 slow-api %d건 · 경로별 응답 시간 별도 확인" % count
+
+
 def functional(req, running):
     unit = req.get("unit", "")
     stamp = int(req["at"])
+    if req.get("latency"):
+        return latency_detail(req["latency"])
     if unit == "rsyslog.service":
         return delivery()
     if unit.startswith("user@"):
@@ -333,7 +376,7 @@ def probe(request):
     for req in request[:32]:
         stamp = int(req["at"])
         raw = read("journalctl", "--no-pager", "--quiet", "-n", "150", "-o", "json",
-                   "--output-fields=MESSAGE,_SYSTEMD_UNIT,_COMM,CONTAINER_ID_FULL",
+                   "--output-fields=MESSAGE,_SYSTEMD_UNIT,_COMM,CONTAINER_ID_FULL,_TRANSPORT,_SYSTEMD_USER_UNIT,PODMAN_ID,PODMAN_EVENT",
                    "--since=@%d" % (stamp-3), "--until=@%d" % (stamp+4))
         names, comms, ids = set(req.get("units") or []), set(), set(req.get("ids") or [])
         matches = 0
@@ -371,6 +414,10 @@ def probe(request):
         owners = sorted(comm for comm, services in processes.items() if services & names)[:6]
         try:
             detail = functional(req, running)
+            if req.get("mount"):
+                candidate = mount_origin(raw, req.get("hash"))
+                if candidate:
+                    detail += " · 생성과 초기화 사이에 경고가 관측된 작업 " + candidate
         except (ValueError, TypeError, OSError, KeyError):
             detail = "기능 확인 불가"
         proof = ""
@@ -387,5 +434,108 @@ def probe(request):
     return result
 
 
-if __name__ == "__main__":
+def verify_pam():
+    if not user_states():
+        return None
+    sessions = read("loginctl", "list-sessions", "--no-legend", "--no-pager")
+    if not sessions or not all(len(line.split()) >= 3 for line in sessions.splitlines()):
+        return None
+    recent = read("journalctl", "-q", "--since=-3min", "-n", "1", "-o", "json", "--no-pager")
+    if not recent or not json.loads(recent).get("__CURSOR"):
+        return None
+    failures = read("journalctl", "-q", "--since=-3min", "-o", "cat", "--no-pager", "_COMM=(sd-pam)", "_COMM=sd-pam")
+    if failures is None or "Failed to release session" in failures:
+        return None
+    return ["session-"+line.split()[0]+".scope" for line in sessions.splitlines()]
+
+
+def observed_checks(items):
+    import pwd
+    uid, gid = os.getenv("SUDO_UID", ""), os.getenv("SUDO_GID", "")
+    if not uid.isdigit() or not gid.isdigit() or int(uid) == 0:
+        return {}
+    boot_id = open("/proc/sys/kernel/random/boot_id").read().strip()
+    def user(*cmd):
+        return read("setpriv", "--reuid="+uid, "--regid="+gid, "--clear-groups", "--no-new-privs",
+                    "env", "-i", "PATH="+PATH, "LC_ALL=C", "TZ=UTC", "HOME="+pwd.getpwuid(int(uid)).pw_dir,
+                    "XDG_RUNTIME_DIR=/run/user/"+uid, "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"+uid+"/bus", *cmd)
+    states = user_states()
+    inventory = {}
+    for line in (user("podman", "ps", "-a", "--no-trunc", "--format", "{{.ID}} {{.Names}} {{.Status}}") or "").splitlines():
+        parts = line.split(None, 2)
+        if len(parts)==3 and CID.fullmatch(parts[0]):
+            inventory[parts[0]]=parts[1:]
+    good = {name:key for key,(name,status) in inventory.items() if status.startswith("Up ") and status.endswith("(healthy)")}
+    timers = user("systemctl", "--user", "list-units", "--all", "--no-legend", "--plain", "*.timer")
+    pam = verify_pam()
+    accepted = None
+    if any(v.get("Kind") in ("root-denied", "reset") for v in items.values()):
+        try:
+            accepted = ssh_window()
+        except (ValueError, KeyError, TypeError, OSError):
+            pass
+    ok = {}
+    def check(q):
+        unit,child,cid,kind,stamp=(q[k] for k in ("Unit","Child","Container","Kind","At"))
+        if kind in ("timer","child") and unit!="user@"+uid+".service":
+            return
+        if kind in ("root-denied", "reset"):
+            return ssh_proof(q, accepted, pam)
+        if kind == "loki-query":
+            return loki_proof(q)
+        if kind == "timer" and cid not in inventory and timer_retired(user, child, cid, stamp, states, inventory, good, timers):
+            return "retired"
+        if kind=="child":
+            st=states.get(child,{})
+            if st.get("Result")!="success" or st.get("ExecMainStatus")!="0":
+                return
+            key={"inactive":"ExecMainExitTimestamp","active":"ActiveEnterTimestamp"}.get(st.get("ActiveState"))
+            if not key:
+                return
+            dt=datetime.datetime.strptime(st[key],"%a %Y-%m-%d %H:%M:%S UTC").replace(tzinfo=datetime.timezone.utc).timestamp()
+            if stamp<dt<=time.time():
+                return "success"
+        if kind in ("timer","latency") and cid in inventory:
+            name,status=inventory[cid]
+            if (kind=="latency" and name=="terminal-lab-app" and good.get(name)==cid and
+                    q.get("RouteSince",0)>0 and unit=="user@"+uid+".service"):
+                return route_proof(user,good,cid,q["RouteSince"],stamp)
+            if kind=="timer":
+                if timers is None or child[:-8]+".timer" in timers or child in states:
+                    if child in states and states[child].get("Result")=="success" and states[child].get("ActiveState")=="inactive" and good.get(name)==cid and timers and child[:-8]+".timer" in timers:
+                        return cid
+                    return
+            match=re.fullmatch(r"(.+)-(?:(?:pre|before-?)[a-zA-Z0-9_.-]+|olddrs)",name)
+            if match and (status.startswith("Exited (0) ") or status=="Created (reset)") and match[1] in good:
+                return good[match[1]]
+        if kind=="session" and pam and unit not in pam:
+            return "gone"
+        if kind=="dbus" and pam and read("systemctl","is-active","dbus-broker.service")=="active\n":
+            log=read("journalctl","-q","-u","dbus-broker.service","--since=-30min","-o","cat")
+            if log is not None and "ReleaseSession" not in log:
+                return "clear"
+        if kind=="bridge" and pam and re.fullmatch(r"run-u[0-9]+\.service",unit):
+            hist=read("journalctl","-q","-u",unit,"--since=@"+str(stamp-3),"--until=@"+str(stamp+3),"-o","cat")
+            if hist and "Started systemd-stdio-bridge " in hist and unit+": Failed with result" in hist and read("systemctl","show","-p","LoadState","--value",unit)=="not-found\n":
+                return "ended"
+        if kind=="cache" and cache_check(stamp).startswith("DNF 장애 이후 정상 종료"):
+            return "cache"
+        if kind=="monitor":
+            names=set((read("podman","ps","--format","{{.Names}}") or "").splitlines())
+            if names.issuperset(ENDPOINTS) and all(readiness(n) for n in ENDPOINTS):
+                return "ready"
+    for key,q in items.items():
+        try:
+            result=check(q)
+            if result:
+                ok[key]=boot_id+":"+result
+        except (ValueError,KeyError,TypeError,OSError,IndexError,http.client.HTTPException):
+            continue
+    return ok
+
+if __name__ == "__main__" and sys.argv[1] == "reconcile":
+    print(json.dumps(observed_checks(json.loads(base64.b64decode(sys.argv[2])))))
+elif __name__ == "__main__" and sys.argv[1] == "verify-pam":
+    print(json.dumps(verify_pam()))
+elif __name__ == "__main__":
     print(json.dumps(probe(json.loads(base64.b64decode(sys.argv[1])))))

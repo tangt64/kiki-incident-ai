@@ -43,6 +43,8 @@ func (v *NodeInspection) BindAnalysisTarget(address string) {
 	}
 }
 
+const SSHFailureObservation = "SSH 확인: 서비스 failed 상태 · 자율 복구 사전 관측"
+
 // AnalysisSignal separates changes in operational conditions from measurement
 // jitter. It is only a scheduling hint, never an authorization or evidence ID.
 func (v NodeInspection) AnalysisSignal() string {
@@ -66,6 +68,10 @@ func (v NodeInspection) AnalysisSignal() string {
 	}
 	units := map[string]bool{}
 	for _, e := range v.Evidence {
+		// 자체 재확인 기록은 별도 증상이 아니다. 실제 systemd 관측은 비교한다.
+		if e.Source == "autopilot-ssh" && e.Message == SSHFailureObservation {
+			continue
+		}
 		units["source:"+e.Source] = true
 		if e.Source == "prometheus" || e.Source == "procfs" || e.Source == "cpu-inspection" {
 			continue
@@ -81,6 +87,25 @@ func (v NodeInspection) AnalysisSignal() string {
 	}
 	sort.Strings(names)
 	return digestJSON(append(signals, names...))
+}
+
+// 같은 실패를 확인한 systemd 표본은 토론에서만 중복을 접는다.
+// 외부 journal 이벤트와 실행·승인 변경은 동일 문구라도 새 근거다.
+func (v Incident) DiscussionSignal() string {
+	signals := []string{v.ID, v.NodeID, v.Host, v.Unit, v.Status, v.Environment, v.ApprovedBy, v.AutopilotPolicyVersion, v.AutoApprovedFingerprint, digestJSON(v.RunbookRuns)}
+	seen := map[string]bool{}
+	for _, e := range v.Evidence {
+		if e.Source == "systemd" && e.EventID == "" || e.Source == "autopilot-ssh" && e.Message == SSHFailureObservation {
+			e.Time, e.EventID = time.Time{}, ""
+			key := digestJSON(e)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		}
+		signals = append(signals, digestJSON(e))
+	}
+	return digestJSON(signals)
 }
 
 func (s *Store) RecentNodeEvidence(host string, limit int) []Evidence {

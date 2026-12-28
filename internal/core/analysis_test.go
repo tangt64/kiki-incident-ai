@@ -58,7 +58,7 @@ func TestAnalysisUpdatesOnlyItsSnapshotAndIgnoresRemovedNodes(t *testing.T) {
 }
 
 func TestScheduledSignalContinuity(t *testing.T) {
-	for _, scenario := range []string{"same", "error", "address", "manual", "service", "changed-back", "threshold", "config"} {
+	for _, scenario := range []string{"same", "waiting", "expired", "error", "address", "manual", "service", "changed-back", "threshold", "config"} {
 		t.Run(scenario, func(t *testing.T) {
 			s, err := Open(filepath.Join(t.TempDir(), "state.json"))
 			if err != nil {
@@ -66,6 +66,11 @@ func TestScheduledSignalContinuity(t *testing.T) {
 			}
 			s.RegisterNode("node", "192.0.2.10")
 			v := NodeInspection{Trigger: "scheduled", Host: "node", At: time.Now(), Status: "normal", Metrics: map[string]float64{"cpu_percent": 12}, Evidence: []Evidence{{Source: "ssh-journal:node", Message: "New session 21"}}}
+			if scenario == "waiting" {
+				v.At = time.Now().Add(-4 * time.Minute)
+			} else if scenario == "expired" {
+				v.At = time.Now().Add(-6 * time.Minute)
+			}
 			v.BindAnalysisTarget("192.0.2.10")
 			first, err := s.SaveInspection(v)
 			if err != nil {
@@ -76,6 +81,7 @@ func TestScheduledSignalContinuity(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.StartAnalysis(job.ID)
+			v.At = time.Now()
 			v.Metrics = map[string]float64{"cpu_percent": 18}
 			v.Evidence = []Evidence{{Source: "ssh-journal:node", Message: "New session 27"}}
 			switch scenario {
@@ -103,7 +109,7 @@ func TestScheduledSignalContinuity(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := s.Inspections("node", 1)[0]
-			if got.AIUsed != (scenario == "same") || got.Metrics["cpu_percent"] != v.Metrics["cpu_percent"] {
+			if got.AIUsed != (scenario == "same" || scenario == "waiting") || got.Metrics["cpu_percent"] != v.Metrics["cpu_percent"] {
 				t.Fatal(got)
 			}
 		})

@@ -19,8 +19,13 @@ func (c *conversationCoordinator) prepareRecovery(ctx context.Context, inspectio
 	if !p.Enabled || p.Paused || !p.policyAuthorized() {
 		return
 	}
-	local := *c
-	local.sweep = &recoverySweep{ctx: ctx, cache: map[string]cachedAdvice{}}
+	// 독립 검토에는 새 작업 이력을 사용한다. 실행 중인 crew의 잠금과 슬라이스를 복사하지 않는다.
+	local := conversationCoordinator{
+		sweep:         &recoverySweep{ctx: ctx, cache: map[string]cachedAdvice{}},
+		monitorStatus: c.monitorStatus, autopilot: c.autopilot, activities: c.activities, agents: c.agents,
+		store: c.store, runbooks: c.runbooks, automation: c.automation, llm: c.llm,
+		respond: c.respond, analysisQueue: c.analysisQueue, discussionInterval: c.discussionInterval,
+	}
 	local.sweepPass(ctx, p, "all", inspections)
 }
 func (c *conversationCoordinator) prepareAssessed(ctx context.Context, p automationConfig, i core.Incident, decision core.ResponseDecision) {
@@ -53,7 +58,7 @@ func (c *conversationCoordinator) prepareAssessed(ctx context.Context, p automat
 	}
 	if decision.Need == "required" && decision.ServiceState == "failed" {
 		// This is a fresh observed fact, not an invented fault or an LLM claim.
-		line, _ := json.Marshal(map[string]string{"_HOSTNAME": i.Host, "UNIT": i.Unit, "PRIORITY": "3", "MESSAGE": "SSH 확인: 서비스 failed 상태 · 자율 복구 사전 관측", "__REALTIME_TIMESTAMP": time.Now().UTC().Format(time.RFC3339Nano)})
+		line, _ := json.Marshal(map[string]string{"_HOSTNAME": i.Host, "UNIT": i.Unit, "PRIORITY": "3", "MESSAGE": core.SSHFailureObservation, "__REALTIME_TIMESTAMP": time.Now().UTC().Format(time.RFC3339Nano)})
 		if _, err := c.store.Ingest(strings.NewReader(string(line)), "autopilot-ssh", i.Host, 1); err != nil {
 			c.say(round, "auditor", i.Host, i.ID, "SSH 근거 저장 실패: "+err.Error())
 			return

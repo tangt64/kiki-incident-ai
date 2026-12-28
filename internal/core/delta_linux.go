@@ -81,8 +81,7 @@ func saveBlocks(s *Store) error {
 			}
 		}
 		if f == nil {
-			os.Remove(s.slot)
-			s.slot = ""
+			_ = s.releaseStagingLocked()
 		}
 	}
 	if f == nil {

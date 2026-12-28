@@ -65,12 +65,12 @@ func openAutomationCode(path string, store *core.Store, llm *llmSettings) (*auto
 	}
 	s.generate = func(ctx context.Context, engine, prompt, environment, incident string) (investigator.AutomationDraft, string, error) {
 		cfg := llm.get()
-		draft, err := (investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: llm.key()}).GenerateAutomation(ctx, engine, prompt, environment, incident)
+		draft, err := (investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: llm.key(), Admit: llm.interactiveGate("proposer")}).GenerateAutomation(ctx, engine, prompt, environment, incident)
 		return draft, cfg.Model, err
 	}
 	s.generateProject = func(ctx context.Context, engine, prompt, environment, incident string) (investigator.AutomationProjectDraft, string, error) {
 		cfg := llm.get()
-		draft, err := (investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: llm.key()}).GenerateAutomationProject(ctx, engine, prompt, environment, incident)
+		draft, err := (investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: llm.key(), Admit: llm.interactiveGate("proposer")}).GenerateAutomationProject(ctx, engine, prompt, environment, incident)
 		return draft, cfg.Model, err
 	}
 	return s, nil

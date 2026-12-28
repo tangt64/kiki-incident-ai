@@ -140,7 +140,7 @@ func TestKubernetesClusterDiscovery(t *testing.T) {
 		w.Write([]byte(`{"items":[{"metadata":{"name":"worker-1","uid":"uid-1"},"status":{"addresses":[{"type":"InternalIP","address":"10.1.2.3"}],"conditions":[{"type":"Ready","status":"True"}]}},{"metadata":{"name":"worker-2","uid":"uid-2"},"status":{"conditions":[{"type":"Ready","status":"False"}]}}]}`))
 	}))
 	defer server.Close()
-	nodes, err := (cloudCluster{Provider: "kubernetes", Endpoint: server.URL, Token: "read-token"}).discover(t.Context())
+	nodes, err := (cloudCluster{Provider: "kubernetes", Endpoint: server.URL, Token: "read-token"}).discover(context.Background())
 	if err != nil || len(nodes) != 2 || nodes[0].Status != "ready" || nodes[0].Address != "10.1.2.3" || nodes[1].Status != "not_ready" {
 		t.Fatalf("nodes=%+v err=%v", nodes, err)
 	}

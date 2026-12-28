@@ -205,6 +205,7 @@ schema_config:
 }
 
 loki.source.journal "local" {
+  max_age = "5m"
   forward_to = [loki.write.local.receiver]
   labels = { job = "journal" }
   relabel_rules = loki.relabel.journal.rules
@@ -214,6 +215,18 @@ loki.relabel "journal" {
   rule {
     source_labels = ["__journal__systemd_unit"]
     target_label = "unit"
+  }
+  rule {
+    source_labels = ["unit"]
+    regex = "session-[0-9]+[.]scope"
+    target_label = "unit"
+    replacement = "session.scope"
+  }
+  rule {
+    source_labels = ["unit"]
+    regex = "run-u[0-9]+[.]service"
+    target_label = "unit"
+    replacement = "run-transient.service"
   }
 }
 `

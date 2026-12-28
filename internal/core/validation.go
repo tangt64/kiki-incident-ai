@@ -32,6 +32,25 @@ func (v ValidationScope) Match(e Evidence) string {
 }
 
 func validationKey(host, pod, id string) string { return host + "|validation|" + pod + "|" + id }
+
+// 지연 이벤트는 수집 중 Unit을 비우므로 원래 키와 모든 근거의 컨테이너를 함께 대조한다.
+func (v ValidationScope) classifyLatency(i *Incident, now time.Time) {
+	if !now.Before(v.Until) || !IsLatency(*i) || i.Environment != "" || i.NodeID == "" || len(i.Evidence) == 0 ||
+		i.ArchivedEvidenceCount != 0 || len(i.EvidenceArchives) > 0 || len(i.ClusterEvidence) > 0 || i.Demo || i.SecurityRule != nil || i.Resource != nil || i.ClusterProvider != "" || len(i.RunbookRuns) > 0 {
+		return
+	}
+	parts := strings.Split(i.Key, "|")
+	if len(parts) != 4 || parts[0] != i.Host || !userManager.MatchString(parts[1]) || !containerUID.MatchString(parts[2]) {
+		return
+	}
+	for _, e := range i.Evidence {
+		if v.Match(e) != parts[2] {
+			return
+		}
+	}
+	i.Environment = "validation"
+	i.Title = "검증 환경 · " + i.Title
+}
 func validationTitle(host, id string) string {
 	return "검증 환경 · " + host + " · " + id[:min(12, len(id))]
 }

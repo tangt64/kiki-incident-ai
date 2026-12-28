@@ -17,10 +17,12 @@ import (
 )
 
 type Client struct {
-	Endpoint string
-	Model    string
-	APIKey   string
-	HTTP     *http.Client
+	CompactNode bool
+	Endpoint    string
+	Model       string
+	APIKey      string
+	HTTP        *http.Client
+	Admit       func(context.Context) (context.Context, func(), error)
 }
 
 func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []core.Incident) (string, error) {
@@ -61,6 +63,11 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 			{"role": "user", "content": userPrompt},
 		},
 	}
+	if c.CompactNode {
+		request["max_tokens"] = 360
+		messages := request["messages"].([]map[string]string)
+		messages[0]["content"] = strings.Replace(messages[0]["content"], "각각 1~2문장으로 구분하세요.", "각 항목은 짧은 한 줄로 작성하고 전체 200자 이내로 요약하세요. 반복 설명은 생략하세요.", 1)
+	}
 	if disableThinking(model) {
 		request["chat_template_kwargs"] = map[string]bool{"enable_thinking": false}
 		request["messages"].([]map[string]string)[1]["content"] = "/no_think\n" + userPrompt
@@ -81,6 +88,15 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 	if client == nil {
 		client = &http.Client{Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
+	if c.Admit != nil {
+		limited, release, gateErr := c.Admit(ctx)
+		if gateErr != nil {
+			return "", gateErr
+		}
+		defer release()
+		ctx = limited
+		req = req.WithContext(limited)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
@@ -92,6 +108,7 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 	var result struct {
 		Usage   usageCount `json:"usage"`
 		Choices []struct {
+			Finish  string `json:"finish_reason"`
 			Message struct {
 				Content string `json:"content"`
 			} `json:"message"`
@@ -103,6 +120,9 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 	result.Usage.record(ctx)
 	if len(result.Choices) == 0 || strings.TrimSpace(result.Choices[0].Message.Content) == "" {
 		return "", errors.New("LLM returned no diagnosis")
+	}
+	if c.CompactNode && result.Choices[0].Finish == "length" {
+		return "", errors.New("노드 진단 응답 길이 초과로 중단")
 	}
 	return strings.TrimSpace(result.Choices[0].Message.Content), nil
 }

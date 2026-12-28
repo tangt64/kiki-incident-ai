@@ -39,6 +39,7 @@ type sweepState struct {
 }
 type recoverySweep struct {
 	mu               sync.Mutex
+	consulting       map[string]time.Time
 	state            sweepState
 	ctx              context.Context
 	vector           *knowledge.Service
@@ -126,6 +127,9 @@ func evidenceBarrier(i core.Incident, observing bool) string {
 	return ""
 }
 func groupKey(i core.Incident) string {
+	if core.IsPAMReleaseFailure(i) {
+		return i.Host + "\x00" + i.NodeID + "\x00pam-release"
+	}
 	if i.Unit == "" || i.SecurityRule != nil || i.ClusterProvider != "" || i.Demo {
 		return i.ID
 	}
@@ -154,6 +158,10 @@ func (s *recoverySweep) guard(i core.Incident) string {
 	return ""
 }
 func (c *conversationCoordinator) startSweep(mode string, checks []core.NodeInspection) error {
+	return c.startReview(mode, checks, false)
+}
+
+func (c *conversationCoordinator) startReview(mode string, checks []core.NodeInspection, scheduled bool) error {
 	s := c.sweep
 	p := c.automation.get()
 	if !p.Enabled || p.Paused || !p.policyAuthorized() {
@@ -167,10 +175,14 @@ func (c *conversationCoordinator) startSweep(mode string, checks []core.NodeInsp
 	s.state.Running = true
 	s.state.Mode = mode
 	s.mu.Unlock()
-	go c.sweepPass(s.ctx, p, mode, checks)
+	go c.runReview(s.ctx, p, mode, checks, scheduled)
 	return nil
 }
 func (c *conversationCoordinator) sweepPass(ctx context.Context, p automationConfig, mode string, checks []core.NodeInspection) {
+	c.runReview(ctx, p, mode, checks, false)
+}
+
+func (c *conversationCoordinator) runReview(ctx context.Context, p automationConfig, mode string, checks []core.NodeInspection, scheduled bool) {
 	s := c.sweep
 	defer func() { s.mu.Lock(); s.state.Running = false; s.state.Finished = time.Now().UTC(); s.mu.Unlock() }()
 	nodes := map[string]core.NodeStatus{}
@@ -227,6 +239,9 @@ func (c *conversationCoordinator) sweepPass(ctx context.Context, p automationCon
 	batch := &discoveryBatch{groups: map[string][]core.Incident{}, seen: map[string]bool{}, facts: map[string]*targetFacts{}}
 	for _, key := range chosen {
 		for _, item := range groups[key] {
+			if core.IsPAMReleaseFailure(item) {
+				continue
+			}
 			if item.Observation == nil || !inspectUnitPattern.MatchString(item.Unit) || item.Unit == "rsyslog.service" || item.Unit == "podman-restart.service" || strings.HasPrefix(item.Unit, "user@") || strings.HasPrefix(item.Unit, "systemd-coredump@") {
 				batch.groups[item.Host] = append(batch.groups[item.Host], item)
 			}
@@ -242,7 +257,13 @@ func (c *conversationCoordinator) sweepPass(ctx context.Context, p automationCon
 		}
 	}
 	s.state = state
+	for id := range s.consulting {
+		if _, ok := state.Rows[id]; !ok {
+			delete(s.consulting, id)
+		}
+	}
 	s.mu.Unlock()
+	verified := map[string]bool{}
 	for _, k := range chosen {
 		if ctx.Err() != nil {
 			return
@@ -258,11 +279,51 @@ func (c *conversationCoordinator) sweepPass(ctx context.Context, p automationCon
 		row.Reason = "정책과 현재 상태 확인 중"
 		s.state.Rows[row.ID] = row
 		s.mu.Unlock()
-		c.reviewGroup(ctx, p, g, nodes[g[0].Host], checks, mode, batch)
+		host := g[0].Host
+		if !verified[host] && (mode == "all" || mode == "review") {
+			verified[host] = true
+			c.reconcileObserved(ctx, current, nodes[host], checks, all, mode)
+		}
+		remaining := []core.Incident{}
+		for _, entry := range g {
+			if live, ok := c.store.Get(entry.ID); ok && live.Status == "resolved" {
+				reason := "검증 완료"
+				if live.AgentReview != nil {
+					reason = live.AgentReview.Reason
+				}
+				s.record(recoveryReview{ID: entry.ID, Owner: g[0].ID, Stage: "closed", Reason: reason})
+			} else {
+				remaining = append(remaining, entry)
+			}
+		}
+		if len(remaining) > 0 {
+			c.reviewGroup(ctx, p, remaining, nodes[host], checks, mode, batch)
+		}
 	}
 	if mode == "all" && time.Now().After(s.nextResourceScan) {
 		s.nextResourceScan = time.Now().Add(15 * time.Minute)
 		c.scanResources(ctx, p, nodes)
+	}
+	// 수동 재평가에서는 실행하지 않는다. 이번 정기 회차가 완료된 뒤에만
+	// 현재 정책과 각 대상의 최신 SSH 근거로 실행 후보를 선택한다.
+	if scheduled && mode == "all" && ctx.Err() == nil {
+		current := c.automation.get()
+		if current.Enabled && !current.Paused && current.PolicyVersion == p.PolicyVersion {
+			c.coordinate(ctx, "scheduled", checks)
+			for id, row := range s.snapshot().Rows {
+				if row.Stage != "assessed" {
+					continue
+				}
+				if incident, ok := c.store.Get(id); ok && incident.Status == "resolved" {
+					s.mu.Lock()
+					row.Stage, row.Reason, row.At = "closed", "SSH 복구 검증 후 자동 종결", time.Now().UTC()
+					s.state.Rows[id] = row
+					s.state.Closed++
+					delete(s.consulting, id)
+					s.mu.Unlock()
+				}
+			}
+		}
 	}
 }
 func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationConfig, g []core.Incident, n core.NodeStatus, checks []core.NodeInspection, mode string, batch *discoveryBatch) {
@@ -324,6 +385,11 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 		v.Reason = "3분 이내 노드 점검 근거 대기"
 		return
 	}
+	if core.IsPAMReleaseFailure(i) {
+		v.Stage = "review"
+		v.Reason = c.verifyPAM(ctx, n, g, p)
+		return
+	}
 	if p.NonSystemd && p.policyAuthorized() && !batch.seen[i.Host] && len(batch.groups[i.Host]) > 0 {
 		batch.discover(ctx, c, n, i, scope)
 	}
@@ -361,7 +427,11 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 					continue
 				}
 				summary := batch.discover(ctx, c, n, item, scope)
-				reasons[item.ID] = batch.reviewSession(ctx, c, n, item, p, summary)
+				if hint := reviewHint(item); hint != "" {
+					reasons[item.ID] = hint
+				} else {
+					reasons[item.ID] = batch.reviewSession(ctx, c, n, item, p, summary)
+				}
 			}
 			done(ctx.Err())
 			if reasons[i.ID] != "" {

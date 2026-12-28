@@ -52,7 +52,7 @@ func (s *runbookService) registerRecoveryDraft(mux *http.ServeMux, root string, 
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 		defer cancel()
-		draft, err := (investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: llm.key()}).Ask(ctx, "검증된 해결 지식 초안으로 조치와 검증 결과만 한국어로 짧게 정리해 주세요. 원인이나 구체적인 명령은 추측하지 마세요.", facts, nil)
+		draft, err := (investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: llm.key(), Admit: llm.interactiveGate("proposer")}).Ask(ctx, "검증된 해결 지식 초안으로 조치와 검증 결과만 한국어로 짧게 정리해 주세요. 원인이나 구체적인 명령은 추측하지 마세요.", facts, nil)
 		if err != nil {
 			http.Error(w, "Local LLM 요약에 실패했습니다. 직접 작성할 수 있습니다.", 502)
 			return

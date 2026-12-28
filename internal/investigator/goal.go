@@ -84,6 +84,15 @@ reason MUST be the exact ASCII ID from reason_options[decision].id. NEVER return
 		copy.CheckRedirect = client.CheckRedirect
 		client = &copy
 	}
+	if c.Admit != nil {
+		limited, release, gateErr := c.Admit(ctx)
+		if gateErr != nil {
+			return core.GoalPlan{}, gateErr
+		}
+		defer release()
+		ctx = limited
+		req = req.WithContext(limited)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return core.GoalPlan{}, err

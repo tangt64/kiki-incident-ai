@@ -144,3 +144,22 @@ func TestCrewMeter(t *testing.T) {
 		t.Fatal(err, s.budget.tokens)
 	}
 }
+func TestWarmGPUCapsParallelInference(t *testing.T) {
+	t.Setenv("INCIDENT_AGENT_PARALLEL", "3")
+	for _, sample := range []*gpuSample{{Percent: 81}, {Used: 91, Total: 100}} {
+		s := &llmSettings{}
+		sample.At = time.Now()
+		s.health.GPU = sample
+		_, release, err := s.acquire(context.Background(), "observer", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+		_, _, err = s.acquire(ctx, "investigator", false)
+		cancel()
+		release()
+		if err != context.DeadlineExceeded {
+			t.Fatal("expected serial inference under elevated GPU load", err)
+		}
+	}
+}

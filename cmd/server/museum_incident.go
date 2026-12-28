@@ -95,7 +95,7 @@ func (s *museumService) registerIncidentRoutes(mux *http.ServeMux) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
-		client := investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: s.llm.key()}
+		client := investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: s.llm.key(), Admit: s.llm.interactiveGate("proposer")}
 		answer, err := recommendMuseum(ctx, client, incident, candidates)
 		if err != nil {
 			http.Error(w, "Local LLM 추천을 확인하지 못했습니다. 템플릿을 직접 선택할 수 있습니다.", 502)

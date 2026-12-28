@@ -163,11 +163,22 @@ registered:
 
 func (c *conversationCoordinator) round(ctx context.Context, trigger string, inspections []core.NodeInspection) {
 	if c.sweep != nil {
-		// 직전 주기 검토를 실행에 사용하고 다음 회차는 감시를 막지 않도록 별도 처리한다.
+		if trigger == "scheduled" {
+			p := c.automation.get()
+			if p.Enabled && !p.Paused && p.policyAuthorized() {
+				// 겹친 주기는 기존 심사에 맡긴다. 이전 심사로 실행하지 않는다.
+				_ = c.startReview("all", append([]core.NodeInspection(nil), inspections...), true)
+				return
+			}
+		}
 		defer c.startSweep("all", append([]core.NodeInspection(nil), inspections...))
 	} else {
 		c.prepareRecovery(ctx, inspections)
 	}
+	c.coordinate(ctx, trigger, inspections)
+}
+
+func (c *conversationCoordinator) coordinate(ctx context.Context, trigger string, inspections []core.NodeInspection) {
 	if c.automation != nil && c.automation.get().Burst && c.automation.get().Enabled && !c.automation.get().Paused && c.automation.get().Mode != "observe" {
 		c.burstRound(ctx, trigger, inspections)
 		return
@@ -213,11 +224,15 @@ func (c *conversationCoordinator) executeCandidate(ctx context.Context, roundID 
 		coordination = "자동 실행 보류 · " + auditErr.Error()
 	}
 	c.sayWithSource(roundID, "autopilot", candidate.Host, candidate.ID, coordination, "coordination", "")
+	discussing := c.discuss(ctx, roundID, inspections, candidate, plan, auditErr)
+	if auditErr == nil && discussing && c.awaitScheduledAdvice(candidate, inspections) {
+		c.sayWithSource(roundID, "autopilot", candidate.Host, candidate.ID, "Local LLM 의견 수렴 중 · 다음 정기 점검에서 SSH 상태와 실행 조건을 다시 확인합니다.", "coordination", "")
+		return
+	}
 	prioritizeRepair := (c.automation.get().prioritize() || c.automation.get().Mode == "autonomous") && auditErr == nil
 	if prioritizeRepair {
-		c.sayWithSource(roundID, "autopilot", candidate.Host, candidate.ID, "장애 복구 우선 · 실행 조건을 충족한 대상의 복구를 추가 LLM 토론보다 먼저 진행합니다. 사전 점검·감사·승인과 실행 후 검증을 유지합니다.", "coordination", "")
+		c.sayWithSource(roundID, "autopilot", candidate.Host, candidate.ID, "장애 복구 우선 · 승인과 SSH 근거를 확인했습니다. 사전 점검과 실행 후 검증을 진행합니다.", "coordination", "")
 	}
-	c.discuss(ctx, roundID, inspections, candidate, plan, auditErr)
 	say("observer", "", "", observerText)
 	proposal := fmt.Sprintf("검사 에이전트의 장애 판단에 동의합니다. %s의 %s에 사전 점검·재시작·active 검증 Playbook을 제안합니다. %s", candidate.Host, candidate.Unit, plan.RepairReason)
 	if plan.Kind == "managed-duplicate-retire" {

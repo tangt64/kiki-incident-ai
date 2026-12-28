@@ -43,6 +43,17 @@ func registerServiceRecovery(mux *http.ServeMux, runtime *serviceRecoveryRuntime
 		respond(w, 200, map[string]any{"execution_enabled": runtime.provider.enabled, "scheduler": runtime.engine.Status(), "attempts": store.ServiceRecoveryAttempts("", 20)})
 	})
 	mux.HandleFunc("GET /api/service-profiles/{id}/recovery", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("view") == "monitor" {
+			w.Header().Set("Cache-Control", "no-store")
+			data, ok := store.MonitorJSON(r.PathValue("id"))
+			if !ok {
+				http.Error(w, "profile not found", 404)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(data))
+			return
+		}
 		v := store.ServiceRecoveryView(r.PathValue("id"))
 		if v.Profile.ID == "" {
 			http.Error(w, "profile not found", 404)

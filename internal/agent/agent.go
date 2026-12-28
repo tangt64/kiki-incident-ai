@@ -29,6 +29,7 @@ type Analyzer struct {
 	Model   string
 	Version string
 	Analyze AnalyzeFunc
+	Admit   func(context.Context, bool) (context.Context, func(), error)
 }
 
 type NodeObservation struct {

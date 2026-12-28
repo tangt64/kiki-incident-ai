@@ -99,7 +99,7 @@ func registerServiceGoalPlans(mux *http.ServeMux, runtime *serviceRecoveryRuntim
 				return current.Profile.Version == p.Version && current.Observation.ID == o.ID && discussionVersion(llm.get()) == version
 			},
 			Run: func(ctx context.Context) (core.AnalysisResult, error) {
-				plan, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key()}).PlanServiceGoal(ctx, p, o)
+				plan, err := (investigator.Client{Endpoint: config.URL, Model: config.Model, APIKey: llm.key(), Admit: llm.interactiveGate("proposer")}).PlanServiceGoal(ctx, p, o)
 				if err != nil {
 					return core.AnalysisResult{}, err
 				}
