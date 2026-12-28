@@ -124,10 +124,10 @@ def user_states():
         return {}
     runtime = "/run/user/" + uid
     data = read("setpriv", "--reuid="+uid, "--regid="+gid, "--clear-groups", "--no-new-privs",
-                "env", "-i", "PATH="+PATH, "LC_ALL=C", "XDG_RUNTIME_DIR="+runtime,
+                "env", "-i", "PATH="+PATH, "LC_ALL=C", "TZ=UTC", "XDG_RUNTIME_DIR="+runtime,
                 "DBUS_SESSION_BUS_ADDRESS=unix:path="+runtime+"/bus",
                 "systemctl", "--user", "show", "--all", "--no-pager",
-                "--property=Id,Result,ActiveState,Transient,ExecMainStatus,ExecMainExitTimestamp,ActiveEnterTimestamp", "*.service")
+                "--property=Id,Result,ActiveState,Type,ExecMainStartTimestamp,Transient,ExecMainStatus,ExecMainExitTimestamp,ActiveEnterTimestamp", "*.service")
     return {x["Id"]: x for x in (props(block) for block in (data or "").split("\n\n")) if x.get("Id")}
 
 
@@ -475,6 +475,7 @@ def observed_checks(items):
         except (ValueError, KeyError, TypeError, OSError):
             pass
     ok = {}
+    audit_cache = {}
     def check(q):
         unit,child,cid,kind,stamp=(q[k] for k in ("Unit","Child","Container","Kind","At"))
         if kind in ("timer","child") and unit!="user@"+uid+".service":
@@ -485,6 +486,8 @@ def observed_checks(items):
             return loki_proof(q)
         if kind == "timer" and cid not in inventory and timer_retired(user, child, cid, stamp, states, inventory, good, timers):
             return "retired"
+        if kind=="latency" and unit=="user@"+uid+".service" and q.get("Routes") and cid not in inventory and inventory:
+            return deployment_proof(user,uid,cid,stamp,q["Routes"],good,audit_cache)
         if kind=="child":
             st=states.get(child,{})
             if st.get("Result")!="success" or st.get("ExecMainStatus")!="0":
@@ -493,10 +496,17 @@ def observed_checks(items):
             if not key:
                 return
             dt=datetime.datetime.strptime(st[key],"%a %Y-%m-%d %H:%M:%S UTC").replace(tzinfo=datetime.timezone.utc).timestamp()
+            if st.get("Type")=="oneshot":
+                started=datetime.datetime.strptime(st["ExecMainStartTimestamp"],"%a %Y-%m-%d %H:%M:%S UTC").replace(tzinfo=datetime.timezone.utc).timestamp()
+                if stamp<started<=dt<=time.time() and st.get("ActiveState")=="inactive":
+                    return "oneshot"
+                return
             if stamp<dt<=time.time():
                 return "success"
         if kind in ("timer","latency") and cid in inventory:
             name,status=inventory[cid]
+            if kind=="latency" and good.get(name)==cid and q.get("Routes") and route_samples(cid,stamp,q["Routes"]):
+                return "timing:"+cid
             if (kind=="latency" and name=="terminal-lab-app" and good.get(name)==cid and
                     q.get("RouteSince",0)>0 and unit=="user@"+uid+".service"):
                 return route_proof(user,good,cid,q["RouteSince"],stamp)

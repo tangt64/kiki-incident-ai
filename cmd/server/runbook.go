@@ -160,6 +160,14 @@ func (s *runbookService) runWithPlaybookPolicy(ctx context.Context, incident cor
 	if mode == "execute" && (!s.execution || incident.Status != "approved" || incident.ApprovedBy == "") {
 		return core.RunbookRun{}, errors.New("실행 설정과 담당자 승인이 필요합니다")
 	}
+	if mode == "execute" && mixedService(incident) && resources(incident).any() {
+		if s.mixedEndpoint(incident) == "" {
+			return core.RunbookRun{}, errors.New(mixedHold)
+		}
+		if note := resources(incident).probe(ctx, core.GeneratedTask{Host: incident.Host, Unit: incident.Unit, IncidentID: incident.ID}, s.remoteTask, true); note != "" {
+			return core.RunbookRun{}, errors.New(note)
+		}
+	}
 	inventoryContent, err := s.inventoryFor(incident)
 	if err != nil {
 		return core.RunbookRun{}, err

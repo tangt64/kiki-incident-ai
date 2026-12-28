@@ -15,6 +15,21 @@ function cast(speaker,next,participants,workers){
  }
  return seats.map((role,i)=>role||idle[i])
 }
+// 좌석을 고정해 발언자가 바뀌어도 같은 구성원은 같은 자리에서 대화한다.
+const pods=[['observer','librarian'],['investigator','proposer'],['autopilot','auditor'],['executor','daybreak'],['verifier','curator']]
+const desks=[[199,401],[358,365],[547,267],[870,398],[698,441]]
+const table=[[335,430],[412,351],[571,346],[693,391],[558,523]]
+function studioCast(priority){
+ const slots=Array(5)
+ for(const role of new Set(priority)){
+  if(!roles.includes(role))continue
+  let i=pods.findIndex(pair=>pair.includes(role))
+  if(slots[i])i=slots.findIndex(x=>!x)
+  if(i<0)break
+  slots[i]=role
+ }
+ return pods.map(([fallback],i)=>slots[i]||fallback)
+}
 function office(room){
  const q=s=>room.querySelector(s)
  const monitor=document.createElement('div')
@@ -67,7 +82,7 @@ function office(room){
  scene.className='ko-scene'
  scene.innerHTML=`<div class="ko-stage">
   <svg class="ko-art" preserveAspectRatio="none" viewBox="0 0 800 368" aria-hidden="true"></svg>
-  <svg class="ko-pass" aria-hidden="true" viewBox="0 0 800 368"><path class="ko-stream"/><path class="ko-tip"/></svg>
+  <svg class="ko-pass" preserveAspectRatio="none" aria-hidden="true" viewBox="0 0 800 368"><path class="ko-stream"/><path class="ko-tip"/></svg>
   <div class="ko-cast"></div><div class="ko-say" role="status"><strong></strong><span></span></div>
  </div><div class="ko-info"><b></b><span></span><time></time><button type="button" class="ko-expand" hidden aria-expanded="false" aria-controls="office-transcript">전문</button></div>
  <div id="office-transcript" hidden></div>`
@@ -93,6 +108,7 @@ function office(room){
   const retro=officeTheme==='hercules'
   if(scene.dataset.palette!==officeTheme){
    scene.dataset.palette=officeTheme
+   q('.ko-art').setAttribute('viewBox',retro?'0 0 800 368':'0 0 1040 680')
    q('.ko-art').innerHTML=art.room(retro)
   }
   const nextSkin=officeTheme+style+colors.join('')
@@ -137,7 +153,10 @@ function office(room){
   previousEvent=key
   const animated=!filtered&&!pending&&!replay?.finished
   const working=r=>animated&&!waiting(r)&&(running.includes(r)||discussion&&r===speaker)
-  const seats=cast(speaker,next,participants,running)
+  const studio=preferences().officeTheme!=='hercules'
+  const seats=studio?studioCast(discussion&&participants.length<=5&&participants.includes(speaker)?[...participants,...running]:[speaker,next,...participants,...running]):cast(speaker,next,participants,running)
+  const meeting=studio&&discussion&&!pending
+  scene.classList.toggle('ko-meeting',!!meeting)
   const positions=new Map()
   build()
   const players=q('.ko-cast')
@@ -145,9 +164,20 @@ function office(room){
   for(const [i,role] of seats.entries()){
    const el=actors.get(role),talking=role===speaker,peer=role===next
    const workingNow=working(role)
-   const x=workingNow&&!discussion?[162,400,638][i]:[209,400,591][i]
+   const attending=meeting&&(talking||participants.includes(role))
+   const [sx,sy]=(attending?table:desks)[i]
+   const x=studio?sx*800/1040:workingNow&&!discussion?[162,400,638][i]:[209,400,591][i]
    positions.set(role,x)
    el.style.left=(x/8)+'%'
+   el.style.top=studio?(sy/6.8)+'%':''
+   if(studio&&el.parentNode!==players&&attending&&animated){
+    el.style.left=desks[i][0]/10.4+'%'
+    el.style.top=desks[i][1]/6.8+'%'
+    players.append(el)
+    void el.offsetWidth
+    el.style.left=x/8+'%'
+    el.style.top=sy/6.8+'%'
+   }
    el.classList.toggle('ko-speaker',talking)
    el.classList.toggle('ko-peer',peer)
    el.classList.toggle('ko-listen',!!discussion&&participants.includes(role)&&!talking)
@@ -171,6 +201,13 @@ function office(room){
   scene.classList.toggle('ko-passing',!!next&&!!animated)
   scene.classList.toggle('ko-wait',!!pending)
   pass(positions.get(speaker),positions.get(next))
+  if(studio&&next&&speaker){
+   const coords=r=>desks[seats.indexOf(r)].map((v,i)=>v*(i?368/680:800/1040))
+   const [a,b]=coords(speaker),[c,d]=coords(next),dir=Math.sign(c-a)
+   const start=a+dir*43,end=c-dir*43
+   q('.ko-stream').setAttribute('d',`M${start} ${b-24} C${start} ${b-94} ${end} ${d-94} ${end} ${d-24}`)
+   q('.ko-tip').setAttribute('d',`M${end-7} ${d-36}l7 12 7 -12`)
+  }
   stage.style.setProperty('--speaker-x',((positions.get(speaker)??400)/8)+'%')
   bubble.classList.toggle('ko-quiet',!speaker)
   set(status,state)

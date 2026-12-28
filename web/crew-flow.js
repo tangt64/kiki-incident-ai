@@ -215,7 +215,7 @@ function crewFrames(room,show){
   const related=arrivals.filter(e=>(e.Incident||'')===latest.id)
   const transfers=related.filter(hand)
   const passes=(transfers.length?transfers:related.filter(e=>e!==latest.event&&roles.includes(e.Role))).slice(-3)
-  if(!passes.length||!latest.event||latest.discussion||room.classList.contains('closed')||document.hidden||
+  if(latest.resolved||!passes.length||!latest.event||latest.discussion||room.classList.contains('closed')||document.hidden||
      room.classList.contains('economy')||document.documentElement.dataset.botMotion!=='on'){
    show(latest);return
   }

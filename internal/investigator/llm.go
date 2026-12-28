@@ -66,7 +66,7 @@ func (c Client) Diagnose(ctx context.Context, incident core.Incident, related []
 	if c.CompactNode {
 		request["max_tokens"] = 360
 		messages := request["messages"].([]map[string]string)
-		messages[0]["content"] = strings.Replace(messages[0]["content"], "각각 1~2문장으로 구분하세요.", "각 항목은 짧은 한 줄로 작성하고 전체 200자 이내로 요약하세요. 반복 설명은 생략하세요.", 1)
+		messages[0]["content"] = strings.Replace(messages[0]["content"], "각각 1~2문장으로 구분하세요.", "각 항목은 짧은 한 줄로 작성하고 전체 120자 이내로 요약하세요. 제목과 반복 설명은 생략하세요.", 1)
 	}
 	if disableThinking(model) {
 		request["chat_template_kwargs"] = map[string]bool{"enable_thinking": false}

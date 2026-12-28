@@ -161,3 +161,124 @@ def route_proof(user,good,cid,first,last):
     if not result or not re.fullmatch(r"200 0[.][0-9]+",result):
         return
     return "route:"+hashlib.sha256((raw+" ".join(live)).encode()).hexdigest()
+
+def route_samples(cid, stamp, routes):
+    """Only consume recorded requests. Never replay a URL or send credentials."""
+    now = time.time()
+    if not CID.fullmatch(cid) or not routes or stamp > now - 900:
+        return False
+    raw = read("journalctl", "-q", "--since=-15min", "--no-pager", "-n", "1001",
+               "-o", "json", "--output-fields=MESSAGE", "CONTAINER_ID_FULL=" + cid)
+    if not raw or len(raw.splitlines()) > 1000:
+        return False
+    samples = {key: set() for key in routes}
+    for line in raw.splitlines():
+        row = json.loads(line)
+        message = row.get("MESSAGE")
+        if not isinstance(message, str) or "slow-api" in message:
+            return False
+        if not message.startswith("{"):
+            continue
+        request = json.loads(message)
+        if not isinstance(request, dict):
+            return False
+        key = hashlib.sha256((str(request.get("method"))+" "+str(request.get("path"))).encode()).hexdigest()
+        if key not in samples:
+            continue
+        when = int(row["__REALTIME_TIMESTAMP"])/1e6
+        if not stamp < when <= now or now-when > 900:
+            return False
+        if type(request.get("status")) != int or not 200 <= request["status"] < 300:
+            return False
+        if type(request.get("ms")) not in (int,float) or not 0 <= request["ms"] < 1000:
+            return False
+        if not isinstance(request.get("requestId"),str) or not request["requestId"]:
+            return False
+        samples[key].add(request["requestId"])
+    return all(len(ids) >= 3 for ids in samples.values())
+
+def audited_replacement(events,cid,stamp,good,now):
+    removed=[(t,n) for t,n,i,e in events if i==cid and e=="remove"]
+    if len(removed)!=1:
+        return
+    deleted,name=removed[0]
+    current=good.get(name,"")
+    if not re.fullmatch(r"terminal-lab-app(?:-2)?(?:-[a-z0-9-]+)?",name) or not CID.fullmatch(current) or current==cid:
+        return
+    created=[t for t,n,i,e in events if n==name and i==current and e=="create"]
+    started=[t for t,n,i,e in events if n==name and i==current and e=="start"]
+    if len(created)==1 and started and 0<stamp<deleted<=created[0]<=min(started)<=max(started)<now-900:
+        return name,current
+
+def proxy_metrics(logs,routes,now):
+    samples={key:set() for key in routes}
+    for raw in logs:
+        if not raw or len(raw.splitlines())>3000:
+            return False
+        for line in raw.splitlines():
+            row=json.loads(line)
+            msg=row["MESSAGE"]
+            if not isinstance(msg,str):
+                return False
+            if " portal_app/" not in msg:
+                continue
+            m=re.search(r' portal_app/(portal1|portal2) (\d+/\d+/\d+/\d+/\d+) (\d{3}) .* "([A-Z]+) (/[^ ]*) HTTP/[\d.]+"$',msg)
+            if not m or not 0<=now-int(row["__REALTIME_TIMESTAMP"])/1e6<=900:
+                return False
+            server,times,status,method,path=m.groups()
+            key=hashlib.sha256((method+" "+path).encode()).hexdigest()
+            if key in samples:
+                if not 200<=int(status)<300 or max(map(int,times.split("/")))>=1000:
+                    return False
+                samples[key].add(msg)
+    return bool(samples) and all(len(v)>=3 for v in samples.values())
+
+def deployment_proof(user,uid,cid,stamp,routes,good,cache):
+    if not CID.fullmatch(cid) or not routes:
+        return
+    if "events" not in cache:
+        cache["events"]=[]
+        raw=read("journalctl","-q","--since=-30days","--no-pager","-n","5001","-o","json",
+                 "--output-fields=PODMAN_ID,PODMAN_NAME,PODMAN_EVENT","_UID="+uid,"_COMM=podman",
+                 "PODMAN_TYPE=container","PODMAN_EVENT=create","PODMAN_EVENT=start","PODMAN_EVENT=remove")
+        if raw and len(raw.splitlines())<=5000:
+            rows=[json.loads(line) for line in raw.splitlines()]
+            cache["events"]=[(int(r["__REALTIME_TIMESTAMP"])/1e6,r["PODMAN_NAME"],r["PODMAN_ID"],r["PODMAN_EVENT"]) for r in rows]
+    match=audited_replacement(cache["events"],cid,stamp,good,time.time())
+    if not match:
+        return
+    name,current=match
+    identity=cid+current
+    if route_samples(current,stamp,routes):
+        return "deploy:"+hashlib.sha256(identity.encode()).hexdigest()
+    proxies=["terminal-lab-proxy-a","terminal-lab-proxy-b"]
+    if not all(good.get(n) for n in proxies) or name=="terminal-lab-app":
+        return
+    if "live" not in cache:
+        cache["live"]=None
+        apps=sorted(n for n in good if re.fullmatch(r"terminal-lab-app-[a-z0-9-]+",n))
+        if len(apps)!=2:
+            return
+        fmt='{{.Name}} {{.Id}} {{.Pod}} {{.State.StartedAt.Unix}} {{range .Config.Env}}{{if eq (index (split . "=") 0) "PORT"}}{{.}}{{end}}{{end}}'
+        raw=user("podman","inspect","--format",fmt,*apps,*proxies)
+        pods,ports,names=set(),set(),set()
+        for line in (raw or "").splitlines():
+            n,i,pod,started,*extra=line.split()
+            if good.get(n)!=i or not CID.fullmatch(pod) or not 0<int(started)<time.time()-900:
+                return
+            pods.add(pod)
+            names.add(n)
+            if n in apps:
+                if len(extra)!=1:
+                    return
+                ports.add(extra[0])
+        if names!=set(apps+proxies) or len(pods)!=1 or ports!={"PORT=14000","PORT=14001"}:
+            return
+        live=[portal_proxy(user,n) for n in proxies]
+        if not all(live):
+            return
+        logs=[read("journalctl","-q","--since=-15min","-n","3001","--no-pager","-o","json",
+                   "--output-fields=MESSAGE","CONTAINER_ID_FULL="+good[n]) for n in proxies]
+        cache["live"]=(raw+" ".join(live),logs)
+    if cache["live"] and proxy_metrics(cache["live"][1],routes,time.time()):
+        return "deploy:"+hashlib.sha256((identity+cache["live"][0]).encode()).hexdigest()

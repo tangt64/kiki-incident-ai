@@ -108,6 +108,31 @@ def gone(fn=user,st=ts,inventory={},tim=timers):
 assert gone() and not gone(st=time.time()) and not gone(tim='') and not gone(inventory={cid:'up'})
 assert not gone(fn=lambda *args:None)
 assert not gone(fn=lambda *args:'')
+original_read=read
+def sample(i,ms=90):
+    return json.dumps({'__REALTIME_TIMESTAMP':int(time.time()*1e6)-1000000,'MESSAGE':json.dumps({'method':'GET','path':'/ok','requestId':str(i),'ms':ms,'status':200})})
+key=hashlib.sha256(b'GET /ok').hexdigest()
+read=lambda *args:chr(10).join(sample(i) for i in range(3))
+assert route_samples(cid,ts,[key])
+assert not route_samples(cid,ts,[key,'other'])
+read=lambda *args:chr(10).join([sample(1),sample(2),sample(3,1500)])
+assert not route_samples(cid,ts,[key])
+now=int(time.time())
+app='terminal-lab-app-blue'
+events=[(now-1900,app,cid,'remove'),(now-1800,app,known,'create'),(now-1700,app,known,'start')]
+assert audited_replacement(events,cid,now-2000,{app:known},now)==(app,known)
+assert not audited_replacement(events[1:],cid,now-2000,{app:known},now)
+assert not audited_replacement(events,cid,now-1800,{app:known},now)
+assert not audited_replacement(events,cid,now-2000,{},now)
+def log(i,status=200):
+    return json.dumps({'MESSAGE':str(i)+' portal_app/portal1 0/0/1/3/5 '+str(status)+' 50 "GET /ok HTTP/1.1"','__REALTIME_TIMESTAMP':(now-1)*1000000})
+logs=[log(1),log(2),log(3)]
+assert proxy_metrics(logs,[key],now)
+assert not proxy_metrics(logs+[log(4,503)],[key],now)
+assert not proxy_metrics(logs[:2],[key],now)
+assert not proxy_metrics(logs+[log(4).replace('/5 ','/1000 ')],[key],now)
+assert not proxy_metrics(logs,[key,'other'],now)
+read=original_read
 def trace(event, delta, token=cid):
     return {'_COMM':'podman','PODMAN_ID':token,'PODMAN_EVENT':event,'_SYSTEMD_USER_UNIT':'observer.service','__REALTIME_TIMESTAMP':1000000+delta}
 raw=[trace('create',-10000),{'_TRANSPORT':'kernel','MESSAGE':'test','__REALTIME_TIMESTAMP':1000000},trace('init',1100)]

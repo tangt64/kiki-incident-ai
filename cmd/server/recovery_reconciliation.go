@@ -101,6 +101,16 @@ func (c *conversationCoordinator) revalidatePastIncident(ctx context.Context, i 
 		return "정상 상태 재검증 보류"
 	}
 	proof := ""
+	if mixedService(i) {
+		if second.ServiceState != "active" {
+			return mixedHold
+		}
+		note, ok := c.runbooks.mixedProof(ctx, i, core.GeneratedTask{IncidentID: i.ID, Host: i.Host, Unit: i.Unit}, c.runbooks.remoteTask)
+		if !ok {
+			return note
+		}
+		proof = " · " + note
+	}
 	if i.Unit == "logrotate.service" {
 		if second.Source != "ssh-systemd" || second.ServiceState != "inactive" || !c.runbooks.rotationProof(ctx, i, second.Address) {
 			return "로그 순환 설정 검사 및 장애 이후 정상 실행 근거 필요"
@@ -124,6 +134,9 @@ func (c *conversationCoordinator) revalidatePastIncident(ctx context.Context, i 
 	second.Reason = "과거 실행 상태 장애 재검증 완료 · 두 번의 SSH 점검에서 " + second.ServiceState + " 정상 상태를 확인했습니다."
 	second.Reason += proof
 	second.NextAction = "완료 이력 확인 · 애플리케이션 기능은 별도 점검"
+	if mixedService(i) {
+		second.NextAction = "systemd 및 등록 HTTP 검사 완료 · " + resources(i).labels()
+	}
 	if err := c.store.ReconcileObservedRecovery(i.ID, second); err == nil {
 		c.sayWithSource("revalidate-"+i.ID, "auditor", i.Host, i.ID, second.Reason+" 복구 명령을 실행한 기록과 구분하여 관측 복구로 저장했습니다.", "verification", "")
 		return ""

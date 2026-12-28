@@ -37,7 +37,7 @@ func assessServiceResponse(v core.Incident, address string, values map[string]st
 		}
 		return d
 	}
-	if (incidentSignal(v) == "service-failed" || (runtimeFailureEvidence(v) && incidentSignal(v) == "unknown")) && result == "success" && (active == "active" || (active == "inactive" && values["Type"] == "oneshot")) {
+	if (mixedService(v) || incidentSignal(v) == "service-failed" || (runtimeFailureEvidence(v) && incidentSignal(v) == "unknown")) && result == "success" && (active == "active" || (active == "inactive" && values["Type"] == "oneshot")) {
 		d.Need = "unnecessary"
 		d.Runbook = "none"
 		d.Reason = "현재 서비스 상태와 Result=success를 확인했습니다. 이 로그만으로 재시작·복구 스크립트를 실행할 필요는 없습니다."

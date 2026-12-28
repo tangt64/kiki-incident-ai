@@ -21,27 +21,12 @@ function defs(){
 }
 const ceramic='url(#crew-flow-ceramic)',glass='url(#crew-flow-glass)',steel='url(#crew-flow-steel)'
 function helmet(i){
- const [main,shine,shadow]=colors[i],tone='url(#crew-flow-c'+i+')'
- const hood=i===4
- const antenna=path('M71 35L66 19')+dot(65,15,8,tone)+ellipse(63,12,2.8,2,'#ffffffc9')
- const outer=hood?path('M79 27C49 26 27 59 17 85C9 107 37 124 69 125C114 128 145 109 141 81C137 53 112 26 79 27Z',tone)+gloss('M34 63Q47 40 62 36'): ''
- const shell=path('M'+(hood?'47 88C47 64 67 46 95 45C121 44 139 61 138 87C137 112 111 119 86 119C62 119 47 109 47 88Z':
-  '25 81C25 53 47 35 77 33C110 30 136 50 136 81C136 107 113 119 82 119C51 119 25 106 25 81Z'),ceramic)
- const top=i===4?'':path('M26 79C22 56 47 27 80 27Q121 26 134 65Q104 40 66 51Q44 56 35 82Z',tone)+gloss('M37 62Q45 43 68 37')
- const strip= i===6?
-    path('M20 77C21 46 48 26 78 26Q122 27 133 58Q118 51 80 66Q51 75 43 68L31 82Z',tone)+path('M44 68Q71 68 93 55Q126 40 144 61Q150 75 138 73Q120 55 93 64Q56 79 44 68','#196ad6')+path('M89 37L85 41L88 45L93 41Q95 49 88 49L82 55L79 52L85 46Q82 39 89 37Z',paper,'none')+gloss('M43 46Q51 38 65 34'):
-    i===5?path('M23 84C20 47 50 27 81 28Q124 29 134 73L129 83C127 53 107 36 81 36Q37 37 30 81Z',tone):top
- const ears=hood?'':ellipse(30,84,16,19,tone,ink)+ellipse(29,84,11.2,15,i===6?ceramic:main,shadow,1.5)+gloss('M21 83Q21 76 26 73')
- const visor=path('M58 84C58 66 72 59 95 58C118 56 129 64 129 82C129 100 112 106 92 106Q58 107 58 84Z',glass,'#24304b',1.6)
- const eyes=part('eyes',rect(76,75,9,15,5,'#b8f8ff','none')+rect(107,74,9,15,5,'#b8f8ff','none')+dot(79,78,2.5,paper,'none')+dot(110,77,2.5,paper,'none'))
- const happy=part('happy',path('M74 85Q80 69 87 85M104 84Q110 68 117 84','none','#bdfaff',5)+path('M75 82Q80 72 85 81M105 81Q110 71 115 80','none',paper,2))
- const wink=part('mouth',ellipse(96,93,3.5,1.8,'#c2fbff'))
- const glasses=i===2?rect(67,70,26,23,9,'#66e1cd22','#98ebcc',2.3)+rect(99,70,25,23,9,'#66e1cd22','#98ebcc',2.3)+path('M93 79Q96 76 99 79','none','#96eac9',2):''
+ const expression='<g data-p="happy" opacity="0"><path d="M23 33q5-11 11 0m12 0q5-11 11 0" fill="none" stroke="#ffdf27" stroke-width="3" /></g>'+part('mouth',ellipse(40,39,2,1.5,'#46ebbc'))
+ const face=window.botStudio.catFace(colors[i][1],'cf-eyes',expression)
+ const glasses=i===2?rect(49,69,29,24,9,'#66e1cd22','#98ebcc',2.3)+rect(89,69,29,24,9,'#66e1cd22','#98ebcc',2.3)+path('M78 79Q83 76 89 79','none','#96eac9',2):''
  const mic=i===0||i===1?path('M34 97Q37 114 65 110')+rect(61,105,15,8,4,ink):''
- const emblem=i===3?path('M80 30L83 37L90 39L83 41L80 48L77 41L70 39L77 37Z',paper,'none'):
-  i===8?path('M66 37L79 43L92 37M69 32L79 36L89 32','none',paper,3):
-  i===9?path('M73 30H87V46L80 42L73 46Z',paper,'none'):''
- return antenna+outer+shell+strip+ears+visor+eyes+happy+wink+glasses+mic+emblem
+ return '<g transform="translate(15 27) scale(1.72)">'+face+'</g>'+mic+glasses
+
 }
 function workstation(i){
  const [a,b,z]=colors[i],coat='url(#crew-flow-c'+i+')',check=path('M157 135l5 4 10 -11','none','#fff',3.7)
@@ -98,8 +83,8 @@ function motion(parts,i,active,complete,now,reduced,waiting){
  const blink=live&&cycle(3.3)>.957
  show('eyes',smile?0:1);show('happy',smile?1:0)
  show('mouth',active&&(!reduced||!smile)?1:0)
- P('mouth',move(0,93)+' scale(1 '+(1+pace*.46)+') '+move(0,-93))
- P(smile?'happy':'eyes',move(0,82)+' scale(1 '+(blink?.1:1)+') '+move(0,-82))
+ P('mouth',move(0,39)+' scale(1 '+(1+pace*.46)+') '+move(0,-39))
+ P(smile?'happy':'eyes',move(0,32)+' scale(1 '+(blink?.1:1)+') '+move(0,-32))
  P('head',turn(pace*3.8,81,112)+' '+move(0,-Math.abs(pace)*2))
  P('body',move(0,-Math.abs(pace)))
  P('hand',live&&!stillHand?move(i===5||i===7?3*wave(6):0,(i===5||i===7?4:2.3)*wave(10)):'')

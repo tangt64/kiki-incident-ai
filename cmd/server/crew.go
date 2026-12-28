@@ -172,10 +172,16 @@ func discussionRecipient(messages []core.AgentMessage, index int) string {
 		return ""
 	}
 	next := map[string]string{"observer": "proposer", "proposer": "auditor"}[m.Role]
+	if m.Role == "observer" && strings.HasPrefix(m.Text, "재검토 · ") {
+		next = "auditor"
+	}
 	if next == "" {
 		return ""
 	}
 	for _, other := range messages[index+1:] {
+		if other.Source == "llm" && m.Role == "proposer" && other.Role == "observer" && strings.HasPrefix(other.Text, "재검토 · ") && other.IncidentID == m.IncidentID && other.RoundID == m.RoundID && other.ContextHash == m.ContextHash {
+			return "observer"
+		}
 		if other.Source == "llm" && other.Role == next && other.IncidentID == m.IncidentID &&
 			other.RoundID == m.RoundID && other.ContextHash == m.ContextHash {
 			return next

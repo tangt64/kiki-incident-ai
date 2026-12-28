@@ -130,6 +130,9 @@ func groupKey(i core.Incident) string {
 	if core.IsPAMReleaseFailure(i) {
 		return i.Host + "\x00" + i.NodeID + "\x00pam-release"
 	}
+	if i.Unit == "" && i.NodeID != "" && i.Environment == "" && !i.Demo && i.SecurityRule == nil && i.ClusterProvider == "" && i.Key != "" && strings.HasPrefix(i.Key, i.Host+"|") && !strings.Contains(i.Key, "|loki:") {
+		return i.Host + "\x00" + i.NodeID + "\x00signal:" + i.Key
+	}
 	if i.Unit == "" || i.SecurityRule != nil || i.ClusterProvider != "" || i.Demo {
 		return i.ID
 	}
@@ -361,6 +364,9 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 					row.Reason = "기능 검사 · " + f.Detail + " · " + row.Reason
 				}
 			}
+			if row.Owner != row.ID && row.Stage != "closed" {
+				row.Reason += " · 동일 대상 대표 장애 " + row.Owner
+			}
 			s.record(row)
 		}
 	}()
@@ -429,6 +435,9 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 				summary := batch.discover(ctx, c, n, item, scope)
 				if hint := reviewHint(item); hint != "" {
 					reasons[item.ID] = hint
+					if item.Environment != "validation" && !core.IsLatency(item) && core.SessionClass(item) == "" {
+						reasons[item.ID] = batch.reviewSession(ctx, c, n, item, p, hint)
+					}
 				} else {
 					reasons[item.ID] = batch.reviewSession(ctx, c, n, item, p, summary)
 				}
@@ -462,7 +471,12 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 		v.Reason = "점검 도중 대상 주소 변경"
 		return
 	}
-	if mode == "all" && p.Mode == "autonomous" && s.museum.advanceAlternative(ctx, i, d, &v) {
+	if mixedService(i) && c.runbooks.mixedEndpoint(i) == "" {
+		v.Stage = "hold"
+		v.Reason = mixedHold
+		return
+	}
+	if mode == "all" && p.Mode == "autonomous" && !mixedService(i) && s.museum.advanceAlternative(ctx, i, d, &v) {
 		c.hand(i.ID, "auditor", "", v.Stage, v.Reason, time.Time{})
 		return
 	}

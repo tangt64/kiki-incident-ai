@@ -78,6 +78,9 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 		cfg := c.llm.get()
 		client = investigator.Client{Endpoint: cfg.URL, Model: cfg.Model, APIKey: c.llm.key(), HTTP: &http.Client{Timeout: 150 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 		request = func(ctx context.Context, role, facts, prior string) (string, error) {
+			started := time.Now()
+			ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
+			defer cancel()
 			ctx, release, err := c.llm.acquire(ctx, role, true)
 			if err != nil {
 				return "", err
@@ -87,7 +90,17 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 				return "", errors.New("대기 중 토론 근거 변경")
 			}
 
-			return client.Ask(ctx, discussionPrompt(role), facts+prior, nil)
+			prompt := discussionPrompt(role)
+			if role == "observer" && strings.HasPrefix(prior, "\n[재검토]") {
+				prompt = discussionPrompt("recheck")
+			}
+			if mixedService(incident) {
+				prompt += " 각 independent_checks 항목별로 관찰과 가설을 구분하고 자원 부족과 서비스 실패의 인과관계에 반례를 제시하세요. systemd 유닛 실패와 HTTP 응답 오류의 원인·영향·검증을 별도로 검토하세요. 두 신호의 인과관계는 미확인입니다. 다른 역할의 발언은 앞선 의견 원문에서만 인용하세요."
+			}
+			waited := time.Since(started)
+			result, err := client.Debate(ctx, prompt, facts+prior)
+			log.Printf("discussion role=%s wait_ms=%d inference_ms=%d failed=%t", role, waited.Milliseconds(), (time.Since(started) - waited).Milliseconds(), err != nil)
+			return result, err
 		}
 	}
 	refs := []core.ObservationRef{}
@@ -139,7 +152,9 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 			defer endDiscussion()
 			opinions := map[string]string{}
 			messages := []core.AgentMessage{}
-			for _, role := range builtins {
+			for turn := 0; turn < len(builtins); turn++ {
+				role := builtins[turn]
+				recheck := role == "observer" && turn > 0
 				if err := beforeRole(ctx); err != nil {
 					return core.AnalysisResult{}, err
 				}
@@ -147,11 +162,21 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 				if role == "proposer" {
 					prior = "\n앞서 검사 에이전트가 말한 의견: " + opinions["observer"]
 				}
-				if role == "auditor" {
+				if recheck || role == "auditor" {
 					prior = "\n앞서 검사 에이전트가 말한 의견: " + opinions["observer"] + "\n앞서 조치 에이전트가 말한 의견: " + opinions["proposer"]
 				}
+				if recheck {
+					prior = "\n[재검토]" + prior
+				}
+				if role == "auditor" && opinions["recheck"] != "" {
+					prior += "\n검사 담당 재검토: " + opinions["recheck"]
+				}
 				speak(role)
-				finish := c.activities.begin(role, "analysis", map[string]string{"observer": "노드 근거 평가", "proposer": "노드별 복구 제안 검토", "auditor": "노드 근거·제안·승인 조건 감사"}[role], targets)
+				action := map[string]string{"observer": "노드 근거 평가", "proposer": "노드별 복구 제안 검토", "auditor": "노드 근거·제안·승인 조건 감사"}[role]
+				if recheck {
+					action = "조치 의견의 반론과 원본 근거 대조"
+				}
+				finish := c.activities.begin(role, "analysis", action, targets)
 				answer, err := request(ctx, role, evidence, prior)
 				finish(err)
 				if err != nil {
@@ -162,19 +187,37 @@ func (c *conversationCoordinator) queueDiscussion(ctx context.Context, round str
 					return core.AnalysisResult{}, errors.New("model returned an empty discussion")
 				}
 				if role == "auditor" {
-					if index := strings.Index(answer, "자동 실행"); index >= 0 {
-						answer = strings.TrimSpace(answer[:index])
+					for _, marker := range []string{"자동 실행", "실패 기준", "성공 기준"} {
+						if index := strings.Index(answer, marker); index >= 0 {
+							answer = strings.TrimSpace(answer[:index])
+						}
+					}
+					if answer == "" {
+						answer = "[보류] 별도 검토 근거 부족"
 					}
 					answer = strings.TrimRight(answer, " \n\t,.") + ". " + policy
+					if mixedService(incident) {
+						answer += " 시스템 검증: 동일 서비스 정상 복귀와 등록 HTTP 검사 2회 성공 모두 필요합니다. " + resources(incident).labels()
+					} else if plan.Kind == "service-restart-review" {
+						answer += " 시스템 검증: 동일 서비스의 정상 복귀를 확인하지 못하면 자동 종결하지 않습니다."
+					}
 				}
-				opinions[role] = answer
+				if recheck {
+					opinions["recheck"] = answer
+					answer = "재검토 · " + answer
+				} else {
+					opinions[role] = answer
+				}
+				if role == "proposer" && needsRecheck(answer) {
+					builtins = []string{"observer", "proposer", "observer", "auditor"}
+				}
 				messages = append(messages, core.AgentMessage{RoundID: round, Role: role, Host: incident.Host, IncidentID: incident.ID, Text: answer, ContextHash: contextHash})
 			}
 			for _, spec := range custom {
 				if err := beforeRole(ctx); err != nil {
 					return core.AnalysisResult{}, err
 				}
-				prior := "\n검사 의견: " + opinions["observer"] + "\n조치 의견: " + opinions["proposer"] + "\n감사 의견: " + opinions["auditor"]
+				prior := "\n검사 재검토: " + opinions["recheck"] + "\n검사 의견: " + opinions["observer"] + "\n조치 의견: " + opinions["proposer"] + "\n감사 의견: " + opinions["auditor"]
 				child, stop := context.WithTimeout(ctx, 180*time.Second)
 				speak(spec.ID)
 				finish := c.activities.begin(spec.ID, "analysis", "사용자 에이전트의 노드 근거·협업 의견 검토", targets)

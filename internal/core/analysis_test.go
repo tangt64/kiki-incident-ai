@@ -115,3 +115,18 @@ func TestScheduledSignalContinuity(t *testing.T) {
 		})
 	}
 }
+
+func TestLokiRotationPreservesScheduledAnalysis(t *testing.T) {
+	v := NodeInspection{Host: "node", Evidence: []Evidence{{Source: "loki", Message: "GET /health 200 request A"}}}
+	before := v.AnalysisSignal()
+	v.Evidence[0].Message = "GET /health 200 request B"
+	if v.AnalysisSignal() != before {
+		t.Fatal("routine traffic invalidated analysis")
+	}
+	for _, msg := range []string{"error in API", "warn disk pressure", "slow-api detected", "HTTP/1.1\" 503"} {
+		v.Evidence[0].Message = msg
+		if v.AnalysisSignal() == before {
+			t.Fatalf("missed %q", msg)
+		}
+	}
+}

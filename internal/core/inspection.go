@@ -35,7 +35,7 @@ type NodeInspection struct {
 	Uncertainty           string             `json:"uncertainty,omitempty"`
 }
 
-var materialJournal = regexp.MustCompile(`(?i)\b(fail(ed|ure)?|error|denied|fatal|panic|critical|timeout|unavailable|refused|oom|invalid|segfault|corrupt|killed|warning|degraded|HTTP/[^ ]+" [45][0-9]{2})\b`)
+var materialJournal = regexp.MustCompile(`(?i)\b(fail(ed|ure)?|error|denied|fatal|panic|critical|timeout|unavailable|refused|oom|invalid|segfault|corrupt|killed|warn(ing)?|degraded|exception|slow-api|avc: *denied|[45][0-9]{2} (error|bad|service)|HTTP/[^ ]+" [45][0-9]{2})\b`)
 
 func (v *NodeInspection) BindAnalysisTarget(address string) {
 	if address != "" {
@@ -76,7 +76,7 @@ func (v NodeInspection) AnalysisSignal() string {
 		if e.Source == "prometheus" || e.Source == "procfs" || e.Source == "cpu-inspection" {
 			continue
 		}
-		if (strings.Contains(e.Source, "journal") || strings.HasPrefix(e.Source, "loki:")) && (e.Severity == "" || e.Severity == "info") && !materialJournal.MatchString(e.Message) {
+		if (strings.Contains(e.Source, "journal") || e.Source == "loki" || strings.HasPrefix(e.Source, "loki:")) && (e.Severity == "" || e.Severity == "info") && !materialJournal.MatchString(e.Message) {
 			continue
 		}
 		units[digestJSON([]string{e.Source, e.Severity, e.Message, e.Process, e.Container})] = true

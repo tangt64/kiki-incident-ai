@@ -43,7 +43,7 @@ func (c *conversationCoordinator) inferSession(ctx context.Context, cfg llmConfi
 	case "close":
 		prompt += "과거 sudo 인증 실패입니다. 이전 부팅의 세션 종료, 동일 계정 SSH와 비대화형 sudo 정상, 수집된 30일 내 재발 없음이 모두 참이면 해당 세션만 close로 종결하고 아니면 hold입니다. 과거 개별 명령의 성공은 판단하지 마세요."
 	default:
-		prompt += "관측된 증상만 요약하고 확인되지 않은 부팅 시점, 서비스 중단, 시스템 장애나 현재 영향을 추측하지 마세요. decision은 hold로 유지하세요."
+		prompt += "실패 의존성과 프로세스 소속을 대조하여 가능한 원인 하나와 이를 판별할 추가 읽기 전용 검사 하나를 제시하고 확인되지 않은 부팅 시점, 서비스 중단, 시스템 장애나 현재 영향을 추측하지 마세요. decision은 hold로 유지하세요."
 	}
 	result, err := client.Ask(sub, prompt+` JSON 객체 {"cause":"한국어 추론","decision":"판단값"} 하나만 출력하세요.`, input, nil)
 	if err != nil {
@@ -114,6 +114,12 @@ func (b *discoveryBatch) reviewSession(ctx context.Context, c *conversationCoord
 	}
 	label, _ := targetSignals(i)
 	facts := map[string]any{"function_check": f.Detail, "signal": label, "allowed": allowed, "journal_matches": f.Matches, "systemd": f.States, "dependency_failures": len(f.Deps), "container_matches": len(f.Containers)}
+	if kind == "" && allowed == "hold" {
+		facts["processes"] = f.Comm
+		facts["unit_candidates"] = f.Related
+		facts["failed_dependencies"] = f.Deps
+		facts["evidence_count"] = len(i.Evidence) + i.ArchivedEvidenceCount
+	}
 	if kind != "" {
 		facts["previous_boot_session_ended"] = ended
 		facts["no_collected_recurrence_30d"] = quiet
@@ -122,7 +128,7 @@ func (b *discoveryBatch) reviewSession(ctx context.Context, c *conversationCoord
 		facts["same_account_ssh_noninteractive_sudo_ok"] = auth
 	}
 	raw, _ := json.Marshal(facts)
-	key := fmt.Sprintf("%x", sha256.Sum256([]byte("review-v2"+i.NodeID+n.Address+p.PolicyVersion+cfg.URL+cfg.Model+string(raw))))
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte("review-v3"+i.NodeID+n.Address+p.PolicyVersion+cfg.URL+cfg.Model+string(raw))))
 	if old := i.AgentReview; old != nil && old.Fingerprint == key && old.LastSeen.Equal(i.LastSeen) && time.Since(old.At) < 24*time.Hour {
 		return summary + " · " + old.Reason
 	}

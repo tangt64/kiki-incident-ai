@@ -98,7 +98,11 @@ func (s *runbookService) verifyTask(ctx context.Context, t core.GeneratedTask) (
 		if isLiveDemoTrainingIncident(incident) {
 			err = s.store.VerifyLiveDemo(incident.ID, v.State)
 		} else {
-			err = s.store.VerifyService(incident.ID, v.State, fmt.Sprintf("%s · %s 실행 성공 · SSH 상태 2회 및 journal 조회 확인 · %s", t.Unit, t.Engine, v.State))
+			details := fmt.Sprintf("%s · %s 실행 성공 · SSH 상태 2회 및 journal 조회 확인 · %s", t.Unit, t.Engine, v.State)
+			if mixedService(incident) {
+				details += " · 등록 HTTP 경로 2xx 2회 검증 · " + resources(incident).labels()
+			}
+			err = s.store.VerifyServiceSnapshot(incident, v.State, details)
 		}
 		if err == nil {
 			err = s.store.ResolveTaskParents(t.ID)
@@ -184,6 +188,11 @@ func (s *runbookService) observeTaskRecovery(ctx context.Context, t core.Generat
 			v.Recovered = false
 			v.Details += "\n서비스 또는 로컬 HTTP 요청 추가 검증 실패 · 장애 완료 보류"
 		}
+	}
+	if current, ok := s.store.Get(t.IncidentID); ok && mixedService(current) && err == nil && journalErr == nil && v.State == "active" {
+		note, passed := s.mixedProof(ctx, current, t, read)
+		v.Recovered = v.Recovered && passed
+		v.Details += "\n" + note
 	}
 	v.At = time.Now().UTC()
 	return v, operationSample, err

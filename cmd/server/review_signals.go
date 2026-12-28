@@ -38,6 +38,24 @@ func checkedObservation(q observedQuery, first, second string) string {
 	if q.Kind == "root-denied" && a != "denied" || q.Kind == "reset" && !resetScope.MatchString(a) {
 		return ""
 	}
+	if q.Kind == "latency" && strings.HasPrefix(a, "deploy:") {
+		if len(q.Routes) == 0 || !fullContainer.MatchString(q.Container) || !fullContainer.MatchString(strings.TrimPrefix(a, "deploy:")) {
+			return ""
+		}
+		return "Podman 삭제·동일 이름 재배포 이력과 정상 대체 앱 확인 · 각 경로 최근 성공 3건 이상, 1초 미만 두 차례 검증"
+	}
+	if q.Kind == "latency" && strings.HasPrefix(a, "timing:") {
+		if len(q.Routes) == 0 || !fullContainer.MatchString(q.Container) || a != "timing:"+q.Container {
+			return ""
+		}
+		return "동일 인스턴스·경로별 최근 성공 요청 3건 이상, 응답 1초 미만 · 두 차례 확인"
+	}
+	if q.Kind == "child" && a != "success" && a != "oneshot" {
+		return ""
+	}
+	if q.Kind == "child" && a == "oneshot" {
+		return "동일 사용자 일회성 작업의 후속 실행 성공과 종료 코드 0을 두 차례 확인"
+	}
 	if q.Kind == "timer" && a == "retired" {
 		return reviewNotes["retired"]
 	}

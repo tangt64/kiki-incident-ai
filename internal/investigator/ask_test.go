@@ -36,3 +36,18 @@ func TestAskRejectsRemotePlainHTTP(t *testing.T) {
 		t.Fatal("remote HTTP accepted")
 	}
 }
+
+func TestDebateBudgetAndTruncation(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req["max_tokens"] != float64(192) {
+			t.Errorf("bad debate budget: %v", err)
+		}
+		w.Write([]byte("{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"partial\"}}]}"))
+	}))
+	defer server.Close()
+	c := Client{Endpoint: server.URL + "/v1/chat/completions"}
+	if v, err := c.Debate(context.Background(), "inspect", "facts"); err == nil || v != "" {
+		t.Fatal("truncated conclusion accepted")
+	}
+}

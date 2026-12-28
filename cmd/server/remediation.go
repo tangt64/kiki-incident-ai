@@ -109,6 +109,14 @@ func remediationFor(incident core.Incident, service *runbookService) (remediatio
 	plan.Reason = "이 장애에 검증된 자동 복구 절차가 없습니다. 상태와 최근 journal을 수집합니다."
 	plan.Playbook = fmt.Sprintf("---\n- name: Inspect incident service\n  hosts: %s\n  gather_facts: false\n  tasks:\n    - name: Read service status\n      ansible.builtin.command:\n        argv: [systemctl, status, '--no-pager', %s]\n      changed_when: false\n      failed_when: false\n      check_mode: false\n    - name: Read recent journal\n      ansible.builtin.command:\n        argv: [journalctl, -u, %s, -n, '50', '--no-pager']\n      changed_when: false\n      failed_when: false\n      check_mode: false\n", yamlString(incident.Host), yamlString(unit), yamlString(unit))
 	plan.ShellScript = fmt.Sprintf("#!/bin/sh\nset -eu\nunit='%s'\nsystemctl status --no-pager \"$unit\" || true\njournalctl -u \"$unit\" -n 50 --no-pager || true\n", unit)
+	if mixedService(incident) {
+		d := incident.ResponseDecision
+		if noRepair || service.mixedEndpoint(incident) == "" || d == nil || d.Source != "ssh-systemd" || d.ServiceState != "failed" || d.Need != "required" {
+			plan.Reason = mixedHold
+			return plan, nil
+		}
+		plan.Signal = "service-failed"
+	}
 	if noRepair {
 		plan.Reason = incident.ResponseDecision.Reason
 		return plan, nil

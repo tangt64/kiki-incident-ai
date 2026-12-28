@@ -2,16 +2,20 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"kiki-incident-ai/internal/core"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
 
 type observedQuery struct {
-	RouteSince                   int64 `json:",omitempty"`
+	Routes                       []string `json:",omitempty"`
+	RouteSince                   int64    `json:",omitempty"`
 	Kind, Unit, Child, Container string
 	At                           int64
 	Peers                        []string `json:",omitempty"`
@@ -78,9 +82,44 @@ func observedTarget(i core.Incident) (q observedQuery) {
 	}
 	return
 }
-func matchingProof(s *core.Store, i core.Incident, q observedQuery) bool {
+func recoveryRoutes(rows []core.Evidence) []string {
+	seen := map[string]bool{}
+	method := ""
+	paths := 0
+	for _, e := range rows {
+		m := strings.TrimSpace(e.Message)
+		if strings.HasPrefix(m, "method: '") {
+			method = strings.TrimSuffix(strings.TrimPrefix(m, "method: '"), "',")
+			continue
+		}
+		if strings.HasPrefix(m, "path: '") {
+			if method == "" || !strings.HasSuffix(m, "',") {
+				return nil
+			}
+			path := strings.TrimSuffix(strings.TrimPrefix(m, "path: '"), "',")
+			seen[fmt.Sprintf("%x", sha256.Sum256([]byte(method+" "+path)))] = true
+			paths++
+			if len(seen) > 24 {
+				return nil
+			}
+		}
+		method = ""
+	}
+	if paths*10 != len(rows) {
+		return nil
+	}
+	var out []string
+	for key := range seen {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func matchingProof(s *core.Store, i core.Incident, q observedQuery, target ...*observedQuery) bool {
+	var history []core.Evidence
 	total := len(i.Evidence) + i.ArchivedEvidenceCount
-	if total == 0 || total > 2400 || len(i.ClusterEvidence) > 0 {
+	if total == 0 || total > 2400 && (q.Kind != "latency" || total > 6000) || len(i.ClusterEvidence) > 0 {
 		return false
 	}
 	switch q.Kind {
@@ -153,7 +192,13 @@ func matchingProof(s *core.Store, i core.Incident, q observedQuery) bool {
 				return false
 			}
 		}
+		if q.Kind == "latency" {
+			history = append(history, rows...)
+		}
 		offset += len(rows)
+	}
+	if len(history) == total && len(target) == 1 {
+		target[0].Routes = recoveryRoutes(history)
 	}
 	if q.Kind == "timer" {
 		return trustedChild && lastSystemd.After(lastLegacy)
@@ -201,11 +246,14 @@ func (c *conversationCoordinator) reconcileObserved(ctx context.Context, p autom
 				continue
 			}
 		}
-		if !matchingProof(c.store, i, q) {
+		if !matchingProof(c.store, i, q, &q) {
 			continue
 		}
 		if q.Kind == "latency" && time.Since(i.LastSeen) > time.Hour && core.HistoricalRoute(i, n.Address) {
 			q.RouteSince = i.FirstSeen.Unix()
+			q.Unit = strings.Split(i.Key, "|")[1]
+		}
+		if q.Kind == "latency" {
 			q.Unit = strings.Split(i.Key, "|")[1]
 		}
 		queries[i.ID] = q

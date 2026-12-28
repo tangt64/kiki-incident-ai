@@ -104,12 +104,12 @@ def loki_proof(q):
 
 
 def timer_retired(user, child, cid, stamp, states, inventory, good, timers):
-    if not CID.fullmatch(cid) or not re.fullmatch(cid+r"-[a-f0-9]{16}\.service", child) or time.time()-stamp < 86400:
+    if not CID.fullmatch(cid) or not re.fullmatch(cid+r"-(?:[a-f0-9]{16}|[1-9a-f][a-f0-9]{14})\.service", child) or time.time()-stamp < 86400:
         return False
     timer = child[:-8]+".timer"
     if not states or not good or not timers or cid in inventory or child in states or cid in timers:
         return False
-    if any(x.get("ActiveState") == "failed" for x in states.values()):
+    if any(states.get(x,{}).get("ActiveState") == "failed" for x in ("podman.service","podman.socket")):
         return False
     # 정상 작동하는 같은 사용자의 Podman 검사 체계와 대상의 폐기를 모두 대조한다.
     peers = re.findall(r"^([a-f0-9]{64})-[a-f0-9]{16}\.timer\s+loaded\s+active\s+waiting\s+.*podman healthcheck", timers, re.M)

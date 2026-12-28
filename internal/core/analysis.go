@@ -177,6 +177,16 @@ func (s *Store) FinishAnalysis(id, state string, result AnalysisResult, detail s
 		}
 		if !current || !latest || !s.analysisObservationsCurrentLocked(job) {
 			v.State = "stale"
+			if job.Kind == "node" && v.Error == "" {
+				switch {
+				case !current:
+					v.Error = "분석 설정 또는 요청 변경"
+				case !latest:
+					v.Error = "같은 노드의 새 분석 요청으로 대체"
+				default:
+					v.Error = "노드 상태·근거 또는 점검 유효 시간 변경"
+				}
+			}
 		}
 		for j := range v.Messages {
 			m := &v.Messages[j]

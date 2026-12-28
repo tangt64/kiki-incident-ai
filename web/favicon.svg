@@ -1,16 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 344 362" role="img" aria-labelledby="title desc">
-  <title id="title">KIKI OS</title>
-  <desc id="desc">KIKI OS 공식 워드마크의 원본 캐릭터 심벌</desc>
-  <g id="mascot" transform="translate(18 25)">
-    <rect x="0" y="0" width="295" height="295" rx="72" fill="#071b43"/>
-    <path d="M53 270v18c0 13 10 23 23 23h29c12 0 22-10 22-22v-8M176 281v8c0 12 10 22 22 22h29c13 0 23-10 23-23v-18" fill="#071b43"/>
-    <rect x="35" y="47" width="225" height="187" rx="37" fill="#ffca16"/>
-    <rect x="84" y="90" width="29" height="69" rx="14" fill="#071b43"/>
-    <rect x="182" y="90" width="29" height="69" rx="14" fill="#071b43"/>
-    <circle cx="69" cy="183" r="17" fill="#ffa526"/>
-    <circle cx="226" cy="183" r="17" fill="#ffa526"/>
-    <path d="M116 183c19 30 44 30 63 0" fill="none" stroke="#071b43" stroke-width="16" stroke-linecap="round"/>
-    <circle cx="215" cy="257" r="12" fill="#ffca16"/>
-    <circle cx="249" cy="257" r="12" fill="#ffca16"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><title>KIKI Incident AI</title>
+<path fill="#28355e" stroke="#0b1226" stroke-width="1.5" stroke-linejoin="round" d="M5 15 4 2Q4 0 12 5H20Q28 0 28 2L27 15Z"/>
+<path fill="#46ebbc" d="M6 4 10 6 6 8ZM26 4 22 6 26 8Z"/>
+<rect x="7" y="6" width="18" height="9" rx="4" fill="#0b1226"/><path fill="#ffdf27" d="M10 8h4v4h-4zM18 8h4v4h-4z"/>
+<rect x="1" y="14" width="30" height="17" rx="4" fill="#fff0da" stroke="#0b1226" stroke-width="2"/>
+<rect x="4" y="17" width="24" height="11" rx="2" fill="#12172c"/>
+<path d="M6 23h5l3-4 3 7 3-4h6" fill="none" stroke="#ff654f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>

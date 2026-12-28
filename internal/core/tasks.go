@@ -263,6 +263,14 @@ func (s *Store) LinkTaskParent(id, parent string) error {
 	return errors.New("task not found")
 }
 func (s *Store) VerifyService(id, state, details string) error {
+	i, ok := s.Get(id)
+	if !ok {
+		return errors.New("incident not found")
+	}
+	return s.VerifyServiceSnapshot(i, state, details)
+}
+func (s *Store) VerifyServiceSnapshot(snapshot Incident, state, details string) error {
+	id := snapshot.ID
 	if state != "active" && state != "oneshot-success" {
 		return errors.New("service is not active")
 	}
@@ -272,6 +280,9 @@ func (s *Store) VerifyService(id, state, details string) error {
 		v := &s.state.Incidents[i]
 		if v.ID != id {
 			continue
+		}
+		if !snapshot.LastSeen.Equal(v.LastSeen) || snapshot.NodeID != v.NodeID || snapshot.Unit != v.Unit || snapshot.Host != v.Host || len(snapshot.Evidence) != len(v.Evidence) || snapshot.ArchivedEvidenceCount != v.ArchivedEvidenceCount {
+			return errors.New("incident changed during verification")
 		}
 		if v.Status != "approved" || v.ApprovedBy == "" {
 			return errors.New("approved incident required")
