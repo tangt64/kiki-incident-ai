@@ -38,6 +38,7 @@ type sweepState struct {
 	Rows     map[string]recoveryReview `json:"rows"`
 }
 type recoverySweep struct {
+	alerts           *handoffService
 	mu               sync.Mutex
 	consulting       map[string]time.Time
 	state            sweepState
@@ -325,6 +326,9 @@ func (c *conversationCoordinator) runReview(ctx context.Context, p automationCon
 					delete(s.consulting, id)
 					s.mu.Unlock()
 				}
+			}
+			if ctx.Err() == nil {
+				s.alerts.offer(s, current)
 			}
 		}
 	}

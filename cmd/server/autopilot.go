@@ -200,6 +200,9 @@ func registerAutopilot(mux *http.ServeMux, root string, s *core.Store, settings 
 		http.Error(w, "administrator token required", 403)
 		return false
 	}
+	if len(coordinators) > 0 && coordinators[0] != nil {
+		registerEscalation(mux, coordinators[0])
+	}
 	mux.HandleFunc("GET /api/autopilot", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		active := runtime.status()
@@ -213,6 +216,16 @@ func registerAutopilot(mux *http.ServeMux, root string, s *core.Store, settings 
 			data["monitor"] = coordinators[0].monitorStatus()
 			if f := coordinators[0].sweep; f != nil {
 				data["sweep"] = f.snapshot()
+				if root != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Incident-Token")), []byte(root)) == 1 {
+					status := f.alerts.status()
+					data["handoff"] = status
+					data["handoff_items"] = status.Items
+				} else if actor := museumActor(r); actor.Role == "operator" {
+					if status := f.alerts.forActor(actor); len(status.Items) > 0 {
+						data["handoff"] = status
+						data["handoff_items"] = status.Items
+					}
+				}
 			}
 		}
 		if r.URL.Query().Get("view") != "overview" {

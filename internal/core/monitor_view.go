@@ -3,11 +3,30 @@ package core
 import (
 	"encoding/json"
 	"sync/atomic"
+	"time"
 )
 
 // 공개 모니터용 마지막 저장본이다. 복구 승인·실행은 항상 원본을 잠그고 다시 검사한다.
 type monitorIndex struct {
 	ptr atomic.Pointer[map[string]string]
+	ops atomic.Pointer[operationsReadView]
+}
+
+// Only committed monitoring fields, never plans, evidence or approval inputs.
+type AnalysisStat struct {
+	Kind, State, ConfigVersion, Error string
+	StartedAt, FinishedAt             time.Time
+}
+type operationsReadView struct {
+	nodes []NodeInspection
+	stats []AnalysisStat
+}
+
+func (s *Store) AnalysisStats() []AnalysisStat {
+	if v := s.monitor.ops.Load(); v != nil {
+		return append([]AnalysisStat(nil), v.stats...)
+	}
+	return nil
 }
 
 func (s *Store) MonitorJSON(id string) (string, bool) {
@@ -75,4 +94,11 @@ func (s *Store) publishMonitorLocked() {
 		}
 	}
 	s.monitor.ptr.Store(&next)
+	jobs := s.state.AnalysisJobs
+	stats := make([]AnalysisStat, 0, min(500, len(jobs)))
+	for i := len(jobs) - 1; i >= 0 && len(stats) < 500; i-- {
+		j := &jobs[i]
+		stats = append(stats, AnalysisStat{j.Kind, j.State, j.ConfigVersion, j.Error, j.StartedAt, j.FinishedAt})
+	}
+	s.monitor.ops.Store(&operationsReadView{nodes: s.watchLocked(), stats: stats})
 }

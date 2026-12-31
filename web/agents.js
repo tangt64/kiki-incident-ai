@@ -58,6 +58,10 @@ async function loadDiscussionIndicators(){
  const timer=setTimeout(()=>request.abort(),5000);
  try{
   const response=await fetch('/api/agents/discussion-status',{headers:authHeaders(),signal:request.signal,cache:'no-store'});
+  if(response.status===202){
+   if(isAuthenticated()&&!document.hidden)showDiscussionDelay(true);
+   return;
+  }
   if(!response.ok)throw Error('discussion status unavailable');
   const rounds=await response.json();
   if(!isAuthenticated()||document.hidden){renderDiscussionIndicators([]);return}

@@ -91,7 +91,9 @@ func readJSONValue(dec *json.Decoder, v reflect.Value) error {
 		v.Set(reflect.MakeSlice(v.Type(), 0, 0))
 		for dec.More() {
 			item := reflect.New(v.Type().Elem()).Elem()
-			if e := readJSONValue(dec, item); e != nil {
+			// Stream one record at a time. encoding/json caches its field
+			// metadata, avoiding per-field tokenization on large histories.
+			if e := dec.Decode(item.Addr().Interface()); e != nil {
 				return e
 			}
 			v.Set(reflect.Append(v, item))

@@ -1,12 +1,25 @@
 <p align="center"><img src="web/logo.svg" width="96" height="96" alt="KIKI Incident AI"></p>
 
-# KIKI OS Incident AI · v1.0.0-beta.4
+# KIKI OS Incident AI · v1.0.0-beta.5
 
 **Local LLM 기반 Linux 노드 장애 진단·복구와 검증 지식 검색 플랫폼**
 
 > 비공식 사전 검토본입니다. 정식 릴리스·장기 지원 버전이 아닙니다. 새 환경에서는 격리된 시험 노드로 먼저 확인하세요.
 
 **공개 소스 · 비공식 사전 검토본**입니다. 2026-11-12 사용자 요청에 따라 Gitea와 GitHub를 공개합니다. 정식 릴리스·릴리스 태그를 발행하지 않습니다. [공개 범위와 이력 점검](docs/public-unofficial-20261112.md)을 확인하세요.
+
+## 무중단 배포와 관제 API 성능
+
+비공식 운영 빌드 `v1.0.0-beta.5-read-9f947a802c99`에서 저장 중에도 마지막으로 저장된 관제 요약을 읽을 수 있습니다. 서버 내부 Nginx를 경유해 같은 인증과 요청 간격으로 각 API를 변경 전후 30회씩 측정했습니다.
+
+| 일반 운영 조회 | 변경 전 중앙값 | 변경 후 중앙값 | 변경 후 95백분위 |
+|---|---:|---:|---:|
+| 에이전트 상태 | 1,309.4 ms | 3.4 ms | 7.7 ms |
+| 노드 관제 | 1,309.0 ms | 3.0 ms | 6.6 ms |
+
+배포 중 Nginx가 첫 화면을 직접 제공하고, 임시 읽기 전용 서버가 세션을 확인하고 관제 스냅샷을 제공합니다. 쓰기 요청은 백엔드가 준비될 때까지 대기할 수 있습니다. 마지막 배포에서 외부 요청 632건과 Nginx 기록을 대조했고 502·499는 없었습니다.
+
+[배포 절차와 롤백](docs/container.md#nginx와-podman-단일-인스턴스-교체) · [단계별 검증과 측정 원자료](docs/rollout-monitor-20261231.md) · [버전 이력](VERSIONS.md)
 
 ## KIKI AI Office
 
@@ -94,7 +107,7 @@ LLM은 설정 화면에서 OpenAI 호환 채팅 API 주소와 모델명을 지�
 - [main 통합·기본 브랜치 변경](docs/main-integration-20261101.md)
 - [주 저장소와 비공식 브랜치의 관계](docs/source-repositories.md)
 - [두 저장소 개별 푸시·버전 브랜치·복구](docs/git-mirror-recovery.md)
-- [컨테이너 실행](docs/container.md)
+- [컨테이너 실행](docs/container.md) · [Nginx와 Podman 배포 전환 및 롤백](docs/container.md#nginx와-podman-단일-인스턴스-교체)
 - [Qdrant·공통 검색·터미널랩 연결](docs/vector-knowledge.md)
 - [관리자 RAG 지식 관리](docs/rag-administration.md)
 - [로고](docs/branding.md)

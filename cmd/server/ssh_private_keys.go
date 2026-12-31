@@ -26,6 +26,10 @@ func sshEncryptionKey() ([]byte, error) {
 }
 
 func encryptSSHPrivateKey(host, value string) (string, error) {
+	return encryptStoredSecret(host, value)
+}
+
+func encryptStoredSecret(host, value string) (string, error) {
 	key, err := sshEncryptionKey()
 	if err != nil {
 		return "", err
@@ -47,6 +51,10 @@ func encryptSSHPrivateKey(host, value string) (string, error) {
 }
 
 func decryptSSHPrivateKey(host, value string) ([]byte, error) {
+	return decryptStoredSecret(host, value)
+}
+
+func decryptStoredSecret(host, value string) ([]byte, error) {
 	if !strings.HasPrefix(value, "v1:") {
 		return nil, errors.New("지원하지 않는 SSH 키 저장 형식")
 	}

@@ -99,7 +99,7 @@ func (m *Manager) Status() Status {
 		status.AnalysisQueue = m.AnalysisQueue.Status()
 		status.AIConfigVersion = m.analyzer().Version
 		status.NodeOutcomes = map[string]int{}
-		for _, job := range m.Store.AnalysisJobs(500) {
+		for _, job := range m.Store.AnalysisStats() {
 			if job.State == "running" && !job.StartedAt.IsZero() && (status.OldestAIStartedAt.IsZero() || job.StartedAt.Before(status.OldestAIStartedAt)) {
 				status.OldestAIStartedAt = job.StartedAt
 			}
@@ -178,7 +178,7 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Host < nodes[j].Host })
 	m.mu.Lock()
 	m.fleetCount = len(nodes)
-	m.Store.SetObservationFreshness(m.inspectionFreshnessLocked())
+	fresh := m.inspectionFreshnessLocked()
 	if len(nodes) > 25 {
 		offset := m.roundOffset % len(nodes)
 		batch := make([]core.NodeStatus, 0, 25)
@@ -189,6 +189,7 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 		nodes = batch
 	}
 	m.mu.Unlock()
+	m.Store.SetObservationFreshness(fresh)
 	metrics := []collector.NodeMetrics{}
 	var metricErr error
 	if m.Prometheus.Endpoint != "" {

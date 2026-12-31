@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kiki-incident-ai/internal/core"
@@ -35,6 +36,7 @@ type Queue struct {
 	wg        sync.WaitGroup
 	closeDone chan struct{}
 	mu        sync.Mutex
+	view      atomic.Pointer[Status]
 	ctx       context.Context
 	cancel    context.CancelFunc
 	store     *core.Store
@@ -63,6 +65,7 @@ func New(ctx context.Context, store *core.Store, options Options) (*Queue, error
 	}
 	child, cancel := context.WithCancel(ctx)
 	q := &Queue{ctx: child, cancel: cancel, store: store, options: options, wake: make(chan struct{}, options.Workers), changed: make(chan struct{}), closeDone: make(chan struct{})}
+	q.publishLocked()
 	q.wg.Add(options.Workers)
 	for i := 0; i < options.Workers; i++ {
 		go q.worker()
@@ -71,7 +74,7 @@ func New(ctx context.Context, store *core.Store, options Options) (*Queue, error
 	return q, nil
 }
 
-func (q *Queue) notifyLocked() { close(q.changed); q.changed = make(chan struct{}) }
+func (q *Queue) notifyLocked() { q.publishLocked(); close(q.changed); q.changed = make(chan struct{}) }
 
 // Submit coalesces queued work by resource key. An active task is never allowed
 // to publish over a newer request. Submitting never waits for inference.
@@ -110,6 +113,7 @@ func (q *Queue) Submit(task Task) (core.AnalysisJob, error) {
 	}
 	if index < 0 && len(q.pending) >= q.options.Capacity {
 		q.rejected++
+		q.publishLocked()
 		return core.AnalysisJob{}, ErrFull
 	}
 	job, err := q.store.QueueAnalysis(task.Job)
@@ -202,11 +206,20 @@ func (q *Queue) execute(task Task) {
 	}
 }
 
-func (q *Queue) recordError(err error) { q.mu.Lock(); q.lastError = err.Error(); q.mu.Unlock() }
-func (q *Queue) Status() Status {
+func (q *Queue) recordError(err error) {
 	q.mu.Lock()
-	defer q.mu.Unlock()
-	return Status{len(q.pending), q.active, q.options.Capacity, q.options.Workers, q.rejected, q.lastError}
+	q.lastError = err.Error()
+	q.publishLocked()
+	q.mu.Unlock()
+}
+func (q *Queue) publishLocked() {
+	q.view.Store(&Status{len(q.pending), q.active, q.options.Capacity, q.options.Workers, q.rejected, q.lastError})
+}
+func (q *Queue) Status() Status {
+	if v := q.view.Load(); v != nil {
+		return *v
+	}
+	return Status{}
 }
 func (q *Queue) WaitIdle(ctx context.Context) error {
 	for {

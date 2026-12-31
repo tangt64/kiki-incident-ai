@@ -7,6 +7,33 @@ import (
 	"time"
 )
 
+func TestMonitorReadsDuringWrite(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.RegisterNode("node-1", "10.0.0.1")
+	if _, err = s.SaveInspection(NodeInspection{Host: "node-1", At: time.Now(), Status: "critical", Metrics: map[string]float64{"cpu": 42}}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	done := make(chan bool, 1)
+	go func() {
+		r := s.WatchSummaries()
+		r[0].Metrics["cpu"] = 77
+		done <- s.WatchSummaries()[0].Metrics["cpu"] == 42 && len(s.AnalysisStats()) == 0
+	}()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("snapshot modified")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("read blocked by writer")
+	}
+}
+
 func TestWatchSummaryCoversFleetWithoutEvidencePayload(t *testing.T) {
 	s, _ := Open(filepath.Join(t.TempDir(), "state.json"))
 	s.RegisterNode("node-1", "10.0.0.1")

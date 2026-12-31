@@ -26,9 +26,15 @@ import (
 	"kiki-incident-ai/internal/investigator"
 )
 
-var buildVersion = "v1.0.0-beta.4"
+var buildVersion = "v1.0.0-beta.5"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--handover-readonly" {
+		if err := serveHandover(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	appCtx, stopApp := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopApp()
 
@@ -276,6 +282,8 @@ func main() {
 	museum.register(mux)
 	museum.registerIncidentRoutes(mux)
 	conversation.sweep = &recoverySweep{ctx: appCtx, vector: vectorKnowledge, museum: museum, code: automationCode, cache: map[string]cachedAdvice{}}
+	conversation.sweep.alerts = openHandoff(os.Getenv("INCIDENT_HANDOFF_CONFIG_FILE"), path)
+	registerHandoffEditor(mux, conversation, users, path)
 	conversation.registerSweep(mux, token)
 	daybreak.registerInventoryRuns(mux, museum, appCtx)
 	clusters.registerDiagnostics(mux, s)
@@ -748,6 +756,7 @@ func main() {
 	}), users)), ReadHeaderTimeout: 5 * time.Second}
 	installer.startCollection(appCtx)
 	adminMail.start(appCtx)
+	conversation.sweep.alerts.start(appCtx, conversation)
 	storage.start(appCtx)
 	serviceObservations.start(appCtx, agentInterval("INCIDENT_SERVICE_INTERVAL", time.Minute))
 	serviceRecovery.engine.Start(appCtx, agentInterval("INCIDENT_SERVICE_RECOVERY_INTERVAL", time.Minute))

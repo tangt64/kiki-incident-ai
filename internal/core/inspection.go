@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -169,17 +170,37 @@ func (s *Store) Inspections(host string, limit int) []NodeInspection {
 // WatchSummaries returns one compact record per registered node, including uncollected nodes.
 // Evidence and execution output are loaded only when the user opens a node's details.
 func (s *Store) WatchSummaries() []NodeInspection {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	v := s.monitor.ops.Load()
+	if v == nil {
+		return []NodeInspection{}
+	}
+	out := make([]NodeInspection, len(v.nodes))
+	copy(out, v.nodes)
+	for i := range out {
+		out[i].Metrics = maps.Clone(out[i].Metrics)
+	}
+	return out
+}
+func (s *Store) watchLocked() []NodeInspection {
 	latest := map[string]NodeInspection{}
+	ids := make(map[string]string, len(s.state.RegisteredNodes))
+	for _, n := range s.state.RegisteredNodes {
+		ids[n.Host] = n.ID
+	}
 	for i := len(s.state.Inspections) - 1; i >= 0; i-- {
-		v := s.state.Inspections[i]
-		if !s.matchesNodeIDLocked(v.Host, v.NodeID) {
+		if len(latest) == len(ids) {
+			break
+		}
+		row := &s.state.Inspections[i]
+		id, ok := ids[row.Host]
+		if !ok || (id != row.NodeID && (row.NodeID != "" || !s.state.RemovedNodeTimes[row.Host].IsZero())) {
 			continue
 		}
-		if _, ok := latest[v.Host]; ok {
+		if _, ok := latest[row.Host]; ok {
 			continue
 		}
+		v := *row
+		v.Metrics = maps.Clone(v.Metrics)
 		v.EvidenceCount = len(v.Evidence)
 		v.Evidence = nil
 		short := func(text string) string {
