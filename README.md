@@ -1,12 +1,27 @@
 <p align="center"><img src="web/logo.svg" width="96" height="96" alt="KIKI Incident AI"></p>
 
-# KIKI OS Incident AI · v1.0.0-beta.5
+# KIKI Incident AI · v1.0.0-beta.6
 
 **Local LLM 기반 Linux 노드 장애 진단·복구와 검증 지식 검색 플랫폼**
 
 > 비공식 사전 검토본입니다. 정식 릴리스·장기 지원 버전이 아닙니다. 새 환경에서는 격리된 시험 노드로 먼저 확인하세요.
 
 **공개 소스 · 비공식 사전 검토본**입니다. 2026-11-12 사용자 요청에 따라 Gitea와 GitHub를 공개합니다. 정식 릴리스·릴리스 태그를 발행하지 않습니다. [공개 범위와 이력 점검](docs/public-unofficial-20261112.md)을 확인하세요.
+
+저장소와 Go 모듈 이름은 `kiki-incident-ai`이고, 콘솔과 로그인 화면의 브랜드 표기는 **kiki-incident**입니다.
+
+## beta.6
+
+운영에 적용된 소스를 대조하고, 최신 장애 근거에 기반한 복구 승인과 자동 종결 조건을 강화했습니다. [버전 이력](VERSIONS.md) · [P0 리뷰](docs/beta6-p0-review.md) · [운영 배포·검증](docs/beta6-rollout.md)
+
+### Podman 빌드와 실행
+
+Linux에서 아래 명령으로 이미지를 빌드하고 새 컨테이너를 실행합니다. 저장소 외부 환경 파일에 `INCIDENT_API_TOKEN`을 설정하세요. 서비스는 기본적으로 호스트의 `127.0.0.1:8088`에서 수신하고 데이터는 Podman 볼륨에 보존합니다. 기존 운영 인스턴스 교체에는 배포 절차를 사용합니다. [운영 배포 절차](docs/container.md)
+
+```sh
+bash scripts/podman-build.sh
+bash scripts/podman-run.sh /path/to/incident.env
+```
 
 ## 로그인 없이 체험하기
 

@@ -1,4 +1,4 @@
-# KIKI OS Incident AI 버전 이력
+# KIKI Incident AI 버전 이력
 
 최신 버전부터 기록합니다. 날짜와 시각은 한국 표준시 기준입니다.
 
