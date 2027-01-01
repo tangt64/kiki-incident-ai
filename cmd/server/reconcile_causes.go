@@ -34,10 +34,13 @@ var followProbeBody string
 var causeProbe = journalWindow + "\n" + hostProbe + "\n" + managerProbe + "\n" + followProbeBody + "\n" + userProbe + "\n" + causeProbeBody
 
 type hostSample struct {
+	Resume                         int64
 	Follow                         map[string]string
 	Generation, Session            string
 	RetiredApps                    map[string][3]int64
 	Invocation, Routes, Retired    string
+	Migrations                     map[string]int64
+	Backup                         int64
 	Timers                         map[string]int64
 	UserBus, Exits                 bool
 	Minute, Frontend               string
@@ -181,8 +184,18 @@ func (c *conversationCoordinator) reviewCauses(ctx context.Context, p automation
 			continue
 		}
 		rows[i.ID] = parts
-		if h != nil && h.User != "" && (h.Source != "ssh-journal:"+n.Address || i.Host != "www.terminal-lab.kr" || len(h.Pipe) > 64 || len(h.Exits) > 12) {
+		if code := backupChild(i, n.Address); code != "" {
+			h = &core.HostHistory{User: i.Unit, Scoped: true, CPU: -1, Source: "ssh-journal:" + n.Address, Services: []string{code}}
+			if code == "resume" {
+				h.ResumeAt = i.LastSeen.Unix()
+			}
+		}
+		if h != nil && h.User != "" && (h.Source != "ssh-journal:"+n.Address || i.Host != "www.terminal-lab.kr" || len(h.Pipe) > 64) {
 			h = nil
+		}
+		// Over-budget exit checks must not suppress the other independent domains.
+		if h != nil && len(h.Exits) > 12 {
+			h.Exits = nil
 		}
 		if h != nil && h.SessionApp != "" {
 			for _, v := range strings.Split(os.Getenv("INCIDENT_VALIDATION_PODS"), ",") {
@@ -227,6 +240,9 @@ func (c *conversationCoordinator) reviewCauses(ctx context.Context, p automation
 	if len(items) == 0 {
 		return
 	}
+	if mode == "all" {
+		c.reconcilePortalQueue(ctx, n, p, items, history)
+	}
 	start := time.Now().UTC()
 	sub, stop := context.WithTimeout(ctx, 45*time.Second)
 	defer stop()
@@ -269,6 +285,8 @@ func (c *conversationCoordinator) reviewCauses(ctx context.Context, p automation
 		return
 	}
 	proofs := map[string]core.ManagerProof{}
+	jobs := map[string]core.Incident{}
+	notes := map[string]string{}
 	for id, i := range items {
 		if current.allows(i, time.Now()) != nil {
 			delete(items, id)
@@ -278,8 +296,21 @@ func (c *conversationCoordinator) reviewCauses(ctx context.Context, p automation
 		if h := history[id]; h != nil && historyAllowed(i, h, current) {
 			assessHistory(i, h, rows[id], samples[0], samples[1])
 			if proof, ok := managerProof(i, h, samples[0], samples[1], start); ok {
-				proofs[id] = proof
+				if code := backupChild(i, n.Address); code != "" {
+					if backupChecked(code, i.LastSeen, samples[0].History[id], samples[1].History[id]) {
+						jobs[id] = i
+						notes[id] = backupNotes[code]
+						delete(items, id)
+					}
+				} else {
+					proofs[id] = proof
+				}
 			}
+		}
+	}
+	if len(jobs) > 0 {
+		if err := c.store.CloseObserved(n, jobs, notes, start); err != nil {
+			return
 		}
 	}
 	if err := c.store.SaveCauseChecksWithManager(n, items, rows, start, proofs); err != nil {
@@ -303,6 +334,16 @@ func addHistory(history map[string]*core.HostHistory, id string, h *core.HostHis
 
 func historyAllowed(i core.Incident, h *core.HostHistory, p automationConfig) bool {
 	var units []string
+	if h.ResumeAt > 0 {
+		units = append(units, core.UserChild(i))
+	}
+	for _, code := range h.Services {
+		for unit, name := range backupChildren {
+			if code == name {
+				units = append(units, unit)
+			}
+		}
+	}
 	if h.User != "" {
 		if h.Follow != nil {
 			units = append(units, followServices(h.Follow.Code)...)

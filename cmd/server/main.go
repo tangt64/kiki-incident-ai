@@ -26,7 +26,7 @@ import (
 	"kiki-incident-ai/internal/investigator"
 )
 
-var buildVersion = "v1.0.0-beta.5"
+var buildVersion = "v1.0.0-beta.6"
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--handover-readonly" {
@@ -198,7 +198,6 @@ func main() {
 	runbooks.registerGeneratedTasks(mux, token)
 	runbooks.registerRecoveryDraft(mux, token, llm)
 	registerLiveDemoVerification(mux, s, sshCredentials, token)
-	registerChaosDemo(mux, runbooks, activities, token)
 	daybreak, err := openDaybreak(path+".daybreak.json", s, sshCredentials, activities)
 	if err != nil {
 		log.Fatal(err)
@@ -257,6 +256,7 @@ func main() {
 	registerUniversal(mux, universalRuntime, appCtx)
 	universalRuntime.knowledge = vectorKnowledge
 	conversation := &conversationCoordinator{discussionInterval: monitor.AIInterval, analysisQueue: analysisQueue, activities: activities, agents: agentDefinitions, store: s, runbooks: runbooks, automation: automation, llm: llm}
+	registerChaosDemo(mux, runbooks, activities, token, conversation)
 	conversation.monitorStatus = func() any {
 		status := monitor.Status()
 		return agentModelStatus{status, llm.modelHealth(status)}

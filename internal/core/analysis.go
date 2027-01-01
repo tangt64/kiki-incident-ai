@@ -177,7 +177,7 @@ func (s *Store) FinishAnalysis(id, state string, result AnalysisResult, detail s
 		}
 		if !current || !latest || !s.analysisObservationsCurrentLocked(job) {
 			v.State = "stale"
-			if job.Kind == "node" && v.Error == "" {
+			if (job.Kind == "node" || job.Kind == "discussion") && v.Error == "" {
 				switch {
 				case !current:
 					v.Error = "분석 설정 또는 요청 변경"
@@ -230,6 +230,10 @@ func (s *Store) AnalysisInputsCurrent(job AnalysisJob) bool {
 
 // Allow 120s of GPU admission plus 150s inference only across matching scheduled samples.
 const signalContinuityLimit = 5 * time.Minute
+
+// MaxDiscussionContinuity bounds advisory work across consecutive samples.
+// It is never used for node diagnosis or for authorizing recovery.
+const MaxDiscussionContinuity = 7 * time.Minute
 
 func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
 	if job.Kind == "discussion" && job.IncidentID != "" && job.IncidentSignal != "" {
@@ -316,13 +320,21 @@ func (s *Store) analysisObservationsCurrentLocked(job AnalysisJob) bool {
 // 등록 노드, 주소, 증상을 가리킬 때만 발언을 게시한다. 실행 승인은 별도다.
 func (s *Store) discussionObservationCurrentLocked(ref ObservationRef) bool {
 	now := time.Now()
+	newer := now
+	continuous := true
 	var signal string
 	for n := len(s.state.Inspections) - 1; n >= 0; n-- {
 		v := s.state.Inspections[n]
 		if v.Host != ref.Host {
 			continue
 		}
-		if !s.matchesNodeIDLocked(ref.Host, v.NodeID) || now.Sub(v.At) > signalContinuityLimit || v.At.After(now.Add(time.Minute)) {
+		// The shared model may queue behind node inference. Beyond five
+		// minutes, require a fresh sample and a gap-free scheduled chain.
+		gap := newer.Sub(v.At)
+		continuous = continuous && gap >= 0 && gap <= 90*time.Second && v.Trigger == "scheduled" && v.AnalysisTarget != "" && v.NodeID != ""
+		newer = v.At
+		age := now.Sub(v.At)
+		if !s.matchesNodeIDLocked(ref.Host, v.NodeID) || age > MaxDiscussionContinuity || (age > signalContinuityLimit && !continuous) || v.At.After(now.Add(time.Minute)) {
 			return false
 		}
 		if signal == "" && v.AnalysisTarget != "" {

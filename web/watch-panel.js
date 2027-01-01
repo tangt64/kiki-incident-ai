@@ -71,6 +71,11 @@ function renderWatchStatus(status,inspections){
   const usage=watchElement('span','', ' '+gpu.percent+'%');usage.prepend(meter);
   gpuLine.append(usage,watchElement('span','','VRAM '+gpu.used_mib.toLocaleString()+' / '+gpu.total_mib.toLocaleString()+' MiB'),watchElement('span','',gpu.watts+' W'),watchElement('time','',new Date(gpu.at).toLocaleTimeString('ko-KR')));
  }else gpuLine.append(gpu?'측정 지연':'측정값 없음');
+ if(model?.limit){
+ const mean=model.mean_response_ms?(model.mean_response_ms/1000).toFixed(1)+'초':'기록 없음';
+ const load=gpu&&Date.now()-Date.parse(gpu.at)<45000?' · GPU 이동평균 '+model.gpu_mean+'%':'';
+ gpuLine.append(watchElement('span','','추론 '+model.active+'/'+model.limit+' · 대기 '+model.waiting+'건'+load+' · 토론 평균 응답 '+mean+' · 시간 초과 (대기 '+model.wait_timeouts+' / 응답 '+model.model_timeouts+')'));
+ }
  gpuLine.title='모델 PC의 첫 번째 GPU 전체 사용량입니다. 다른 앱도 포함됩니다.';
  const attempts=model?.agent_attempts,load=document.getElementById('watch-model-attempts');
  load.hidden=!attempts||model.connection==='disabled';

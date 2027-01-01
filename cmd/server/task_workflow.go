@@ -189,7 +189,12 @@ func (s *runbookService) observeTaskRecovery(ctx context.Context, t core.Generat
 			v.Details += "\n서비스 또는 로컬 HTTP 요청 추가 검증 실패 · 장애 완료 보류"
 		}
 	}
-	if current, ok := s.store.Get(t.IncidentID); ok && mixedService(current) && err == nil && journalErr == nil && v.State == "active" {
+	if current, ok := s.store.Get(t.IncidentID); ok && mixedService(current) {
+		if !v.Recovered || v.State != "active" {
+			v.Recovered = false
+			v.Details += "\n" + mixedHold
+			return v, operationSample, err
+		}
 		note, passed := s.mixedProof(ctx, current, t, read)
 		v.Recovered = v.Recovered && passed
 		v.Details += "\n" + note

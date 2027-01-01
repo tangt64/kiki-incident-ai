@@ -1,25 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-<title>KIKI Incident AI</title>
-<g stroke="#0b1226" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M175 112Q211 103 198 61" fill="none" stroke-width="16"/><path d="M175 112Q211 103 198 61" fill="none" stroke="#424f88" stroke-width="7"/>
-<g transform="translate(199 48) rotate(23)"><rect x="-15" y="-18" width="30" height="34" rx="4" fill="#39eab4"/><path d="M-8-12v9m8-9v9m8-9v9" stroke="#ffdc37" stroke-width="4"/></g>
-<rect x="39" y="224" width="29" height="16" rx="6" fill="#323b57"/><rect x="187" y="224" width="29" height="16" rx="6" fill="#323b57"/>
-<rect x="21" y="103" width="214" height="129" rx="24" fill="#f4cf9b"/>
-<rect x="21" y="99" width="214" height="128" rx="24" fill="#fff0da"/>
-<path d="M22 151l12 5m-12 9 12 5m-12 9 12 5M51 216l8-7m7 7 8-7m7 7 8-7" stroke-width="4"/>
-<rect x="46" y="129" width="113" height="71" rx="12" fill="#212334"/>
-<path stroke="#ff604b" stroke-width="5.5" fill="none" d="M55 173h17l6-9 6 9h8l11-34 10 50 9-23 6 7h22"/>
-<path d="M138 137l-9 16h18z" fill="#ffdc32" stroke="#ffdc32" stroke-width="3"/><path d="M138 141v5m0 4v.1" stroke-width="2.5"/>
-<g stroke-width="3.5"><rect x="171" y="128" width="11" height="10" rx="3" fill="#39eab4"/><rect x="188" y="128" width="11" height="10" rx="3" fill="#ffdc32"/><rect x="205" y="128" width="11" height="10" rx="3" fill="#ff604b"/>
-<circle cx="194" cy="171" r="22" fill="#ff604b"/><path d="M194 153v5m-17 12h4m26 0h4m-29 13 3-3" fill="none"/><path d="M194 171l9-11" stroke="#fff" stroke-width="5"/>
-<path d="M174 146q19-14 39 0" fill="none" stroke-dasharray="9 7"/>
-<rect x="174" y="202" width="16" height="13" rx="3" fill="#fff"/><rect x="200" y="202" width="16" height="13" rx="3" fill="#fff"/></g>
-<rect x="65" y="77" width="120" height="36" rx="17" fill="#29335d"/>
-<g transform="rotate(-5 124 65)"><path fill="#414f89" d="M65 61Q52 2 94 32Q120 24 144 30Q191 -7 179 58C197 114 51 116 65 61Z"/>
-<path fill="#44ebc0" stroke-width="3.5" d="M74 50Q68 24 90 40ZM154 38Q174 14 170 46Z"/>
-<rect x="77" y="53" width="90" height="37" rx="18" fill="#111421"/>
-<path stroke="#ffe13b" stroke-width="6" stroke-linecap="butt" d="M101 64v7m8-7v7m-8 2v7m8-7v7m26-16v7m8-7v7m-8 2v7m8-7v7"/></g>
-<path d="M114 101l6 4-6 4m12 0h6" stroke="#45f7b2" stroke-width="3.5" fill="none"/>
-<g fill="#414f89"><ellipse cx="82" cy="104" rx="17" ry="15"/><ellipse cx="159" cy="104" rx="17" ry="15"/></g>
-<path d="M76 106v11m10-11v11m68-11v11m10-11v11" stroke-width="3"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <title>KIKI Incident AI</title>
+  <path d="M3 9Q3 3 8 5L21 11H43L56 5Q61 3 61 9V40C61 53 52 59 40 59H24C12 59 3 53 3 40Z" fill="#102c4e" stroke="#7497b8" stroke-width="1.2"/>
+  <path d="M9 12L17 16L9 20ZM55 12L47 16L55 20Z" fill="#56dccd"/>
+  <path d="M21 23V29M43 23V29" stroke="#f4faff" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M11 41H23L28 34L34 49L39 41H53" stroke="#56e6d3" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

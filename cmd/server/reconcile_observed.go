@@ -28,18 +28,21 @@ var timerChild = regexp.MustCompile("^([a-f0-9]{64})-([a-f0-9]{16}|[1-9a-f][a-f0
 var bridgeUnit = regexp.MustCompile("^run-u[0-9]+[.]service$")
 var deniedRelease = regexp.MustCompile("^A security policy denied :[0-9]+[.][0-9]+ to send method call /org/freedesktop/login1:org[.]freedesktop[.]login1[.]Manager[.]ReleaseSession to org[.]freedesktop[.]login1[.]$")
 var reviewNotes = map[string]string{
-	"loki-query":  "동일 Loki 컨테이너의 journal 검색과 최신 로그 전진 확인 · 과거 요청 취소 기록 보존",
-	"root-denied": "과거 root 인증 거부 · 해당 출발지의 직접 로그인 금지 정책, SSH 정상 및 최근 인증 로그 확인 · 보안 이력 보존",
-	"reset":       "원본 SSH 세션 종료 · 동일 출발지의 후속 공개 키 인증과 최근 연결 상태 확인",
-	"retired":     "폐기된 컨테이너 전용 검사 타이머 종료 · 다른 검사 타이머 및 Podman 정상 확인 · 기존 서비스의 복구 여부 별도",
-	"timer":       "컨테이너 상태 검사 정상 복귀 또는 구버전 검사 종료·대체 컨테이너 정상",
-	"child":       "장애 이후 동일 사용자 유닛 정상 실행 확인",
-	"dbus":        "로그인 세션 반환 거부 미재발 · 사용자 버스 정상",
-	"bridge":      "실패한 임시 브리지 종료 · 사용자 버스 직접 조회 성공",
-	"session":     "브리지 세션 종료 및 PAM 오류 미재발",
-	"cache":       "장애 이후 DNF 캐시 갱신 성공 및 타이머 활성",
-	"monitor":     "정상 전송 로그 · 모니터링 4종 응답 검증",
-	"latency":     "해당 구버전 인스턴스 종료 · 대체 컨테이너 정상 (전체 API 성능 판정 제외)",
+	"ssh-write-reset": "단일 SSH 세션의 상대측 연결 초기화 · sshd 설정 검사, 최근 공개키 인증 및 30분 미재발 확인 · 세션 재시작 없음",
+	"timer-recovered": "동기화 시간 초과 이후 동일 타이머의 후속 실행 성공·종료 코드 0 및 최근 실패 없음",
+	"loki-rates":      "Loki ingester 속도 조회 시간 초과 · 동일 컨테이너의 링 정상, 최근 오류 없음 및 journal 검색 결과 전진 확인",
+	"loki-query":      "동일 Loki 컨테이너의 journal 검색과 최신 로그 전진 확인 · 과거 요청 취소 기록 보존",
+	"root-denied":     "과거 root 인증 거부 · 해당 출발지의 직접 로그인 금지 정책, SSH 정상 및 최근 인증 로그 확인 · 보안 이력 보존",
+	"reset":           "원본 SSH 세션 종료 · 동일 출발지의 후속 공개 키 인증과 최근 연결 상태 확인",
+	"retired":         "폐기된 컨테이너 전용 검사 타이머 종료 · 다른 검사 타이머 및 Podman 정상 확인 · 기존 서비스의 복구 여부 별도",
+	"timer":           "컨테이너 상태 검사 정상 복귀 또는 구버전 검사 종료·대체 컨테이너 정상",
+	"child":           "장애 이후 동일 사용자 유닛 정상 실행 확인",
+	"dbus":            "로그인 세션 반환 거부 미재발 · 사용자 버스 정상",
+	"bridge":          "실패한 임시 브리지 종료 · 사용자 버스 직접 조회 성공",
+	"session":         "브리지 세션 종료 및 PAM 오류 미재발",
+	"cache":           "장애 이후 DNF 캐시 갱신 성공 및 타이머 활성",
+	"monitor":         "정상 전송 로그 · 모니터링 4종 응답 검증",
+	"latency":         "해당 구버전 인스턴스 종료 · 대체 컨테이너 정상 (전체 API 성능 판정 제외)",
 }
 
 func observedTarget(i core.Incident) (q observedQuery) {
@@ -57,6 +60,10 @@ func observedTarget(i core.Incident) (q observedQuery) {
 		}
 	case core.UserChild(i) != "":
 		q.Child = core.UserChild(i)
+		// A zero exit on a deferred or dry-run backup is not a recovery.
+		if backupChildren[q.Child] != "" || strings.HasPrefix(q.Child, "tl-v23-freeze-backup-resume-") {
+			return observedQuery{}
+		}
 		if m := timerChild.FindStringSubmatch(q.Child); m != nil {
 			q.Kind = "timer"
 			q.Container = m[1]
@@ -123,7 +130,7 @@ func matchingProof(s *core.Store, i core.Incident, q observedQuery, target ...*o
 		return false
 	}
 	switch q.Kind {
-	case "loki-query", "root-denied", "reset":
+	case "loki-query", "root-denied", "reset", "ssh-write-reset", "timer-recovered", "loki-rates":
 		return specificObservation(i).Kind == q.Kind
 	}
 	trustedChild := false
@@ -233,6 +240,9 @@ func (c *conversationCoordinator) reconcileObserved(ctx context.Context, p autom
 			continue
 		}
 		q := observedTarget(i)
+		if (q.Kind == "ssh-write-reset" || q.Kind == "timer-recovered" || q.Kind == "loki-rates") && i.Evidence[0].Source != "ssh-journal:"+n.Address {
+			continue
+		}
 		if q.Kind == "" {
 			if i.Key == i.Host+"|loki:"+i.Host {
 				unbound = append(unbound, i)
@@ -277,7 +287,7 @@ func (c *conversationCoordinator) reconcileObserved(ctx context.Context, p autom
 		if pass == 1 {
 			delay := time.Second
 			for _, q := range queries {
-				if q.Kind == "loki-query" || q.RouteSince > 0 {
+				if q.Kind == "loki-query" || q.Kind == "loki-rates" || q.RouteSince > 0 {
 					delay = 4 * time.Second
 					break
 				}

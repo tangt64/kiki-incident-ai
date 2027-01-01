@@ -5,12 +5,13 @@
   if(!sidebar||!nav||!workspace||!menu||nav.dataset.terminalLab==='ready')return;nav.dataset.terminalLab='ready';
   const svg=(paths)=>{const n=document.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('aria-hidden','true');for(const d of paths){const p=document.createElementNS(n.namespaceURI,'path');p.setAttribute('d',d);n.append(p)}return n};
   const links=new Map([...nav.querySelectorAll('a[data-view]')].map(a=>[a.dataset.view,a]));
+  if(links.has('agent'))links.get('agent').dataset.alias='상시 AI 감시 AI에게 묻기 협업 대화';
   const icons={tokens:['M8 14a5 5 0 1 1 4-8l9 9-3 3-2-2-2 2-3-3','M7 7h.01'],users:['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2','M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8','M17 4a4 4 0 0 1 0 8m5 9v-2a4 4 0 0 0-3-3.9'],'autopilot-history':['M3 12a9 9 0 1 0 3-6.7','M3 3v5h5m4-1v5l3 2'],'autopilot-policy':['M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Z','m8 12 3 3 5-6']};
   if(!links.has('tokens')){const a=document.createElement('a');a.href='#tokens';a.className='nav-link';a.dataset.view='tokens';const label=document.createElement('span');label.textContent='API 토큰 관리';a.append(label);links.set('tokens',a)}
   for(const [key,a]of links){if(!a.querySelector('svg')&&icons[key])a.prepend(svg(icons[key]));a.title=a.textContent.trim()}
   const searchBox=document.createElement('label');searchBox.className='tl-nav-search';searchBox.htmlFor='tl-nav-query';const search=document.createElement('input');search.id='tl-nav-query';search.type='search';search.placeholder='메뉴 검색';search.setAttribute('aria-label','메뉴 검색');search.autocomplete='off';searchBox.append(svg(['m21 21-5-5','M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14']),search);nav.before(searchBox);
   const definitions=[
-   ['관제·장애',['agent','ask','incidents','history']],
+   ['관제·장애',['agent','incidents','history']],
    ['노드·수집',['nodes','registrations','clusters','observability','collect','gateway']],
    ['감시·복구',['services','universal','autopilot','autopilot-policy','autopilot-history']],
    ['자동화 작업',['inventories','museum','job-templates','automation-jobs','codegen','tasks']],

@@ -223,16 +223,24 @@ func TestProfileRecoveryRechecksTargetAndFailureUnderNodeGate(t *testing.T) {
 }
 func TestProfileRecoveryDoesNotTreatAcknowledgementAsRecovery(t *testing.T) {
 	f := newRecoveryFixture(t, "alice", "rootless", "alice")
-	f.runtime.engine.MaxDuration = 120 * time.Millisecond
+	// Expire the verification interval after an actual failed probe. A tiny
+	// wall-clock budget could expire in the preflight on a busy host.
+	var checked atomic.Bool
+	f.runtime.engine.Wait = func(context.Context, time.Duration) error {
+		return context.DeadlineExceeded
+	}
 	// A command can acknowledge successfully while the application remains failed.
 	f.o.probe = func(context.Context, core.ServiceCheck) core.ServiceCheckResult {
+		if f.executed.Load() == 1 {
+			checked.Store(true)
+		}
 		return core.ServiceCheckResult{State: "failed"}
 	}
 	a, err := f.runtime.engine.Recover(context.Background(), f.p.ID)
-	if err == nil || a.State == "verified" || !a.CommandSucceeded || f.executed.Load() != 1 {
+	if !errors.Is(err, context.DeadlineExceeded) || !checked.Load() || !a.CommandSucceeded || f.executed.Load() != 1 {
 		t.Fatal(a, err)
 	}
-	if a.State != "failed" && a.State != "interrupted" {
+	if a.State != "failed" {
 		t.Fatal(a)
 	}
 	if f.o.store.ServiceRecoveryView(f.p.ID).Budget.Attempts != 1 {

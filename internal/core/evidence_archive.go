@@ -81,6 +81,9 @@ func (s *Store) compactEvidenceLocked() error {
 			levels[l] = true
 		}
 		for _, e := range v.Evidence[:prune] {
+			if e.Source == "systemd" || e.MemoryPressure || e.RootDiskPressure {
+				v.ArchivedServiceEvidence = true
+			}
 			levels[e.Severity] = true
 			if e.Source == "demo-live" {
 				v.EvidenceLiveDemo = true

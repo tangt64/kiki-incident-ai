@@ -81,10 +81,14 @@ def loki_proof(q):
     cid = q["Container"]
     if not CID.fullmatch(cid) or read("podman", "inspect", "--format", "{{.Id}} {{.State.Status}}", "kiki-loki") != cid+" running\n":
         return
-    recent = read("journalctl", "-q", "--since=@"+str(q["At"]), "--until=@"+str(q["At"]+2),
-                  "-n", "100", "-o", "json", "--output-fields=MESSAGE", "CONTAINER_ID_FULL="+cid)
-    if not completed_split(recent, q):
-        return
+    if q.get("Kind") == "loki-rates":
+        if not healthy_ingester(cid):
+            return
+    else:
+        recent = read("journalctl", "-q", "--since=@"+str(q["At"]), "--until=@"+str(q["At"]+2),
+                      "-n", "100", "-o", "json", "--output-fields=MESSAGE", "CONTAINER_ID_FULL="+cid)
+        if not completed_split(recent, q):
+            return
     if not all(readiness(name) for name in ENDPOINTS):
         return
     conn = http.client.HTTPConnection("127.0.0.1", 3100, timeout=2)
@@ -122,3 +126,52 @@ def timer_retired(user, child, cid, stamp, states, inventory, good, timers):
         if not state or set(state.splitlines()) != {"LoadState=not-found", "ActiveState=inactive"}:
             return False
     return True
+
+def healthy_ingester(cid):
+    # Only the original, live instance and a full quiet window count.
+    raw = read("journalctl", "-q", "--since=-30min", "-n", "10001", "-o", "json",
+               "--output-fields=MESSAGE", "CONTAINER_ID_FULL="+cid)
+    if not raw or len(raw.splitlines()) >= 10001:
+        return False
+    data = list(rows(raw))
+    if len(data) != len(raw.splitlines()) or not any(
+            1500 <= time.time()-int(row["__REALTIME_TIMESTAMP"])/1e6 <= 1801 for row in data):
+        return False
+    for row in data:
+        msg = row.get("MESSAGE")
+        if not isinstance(msg, str) or re.search(r"unable to get stream rates|ratestore.*level=error|level=error.*ratestore|Suppressed [0-9]+ messages", msg, re.I):
+            return False
+    for path in ("/ring", "/scheduler/ring", "/compactor/ring"):
+        conn = http.client.HTTPConnection("127.0.0.1", 3100, timeout=2)
+        try:
+            conn.request("GET", path)
+            r = conn.getresponse()
+            html = r.read(1048577)
+            if r.status != 200 or len(html)>1048576 or b">ACTIVE<" not in html or b">UNHEALTHY<" in html:
+                return False
+        finally:
+            conn.close()
+    return True
+
+
+def timer_recovered(unit, stamp):
+    timer = unit[:-8]+".timer"
+    if read("systemctl", "is-active", timer) != "active\n":
+        return
+    current = read("systemctl", "show", unit, "-p", "LoadState,ActiveState,Type,Result,ExecMainStatus,ExecMainStartTimestamp,ExecMainExitTimestamp,TriggeredBy")
+    if not current:
+        return
+    state = dict(line.split("=",1) for line in current.splitlines())
+    required = {"LoadState":"loaded", "Type":"oneshot", "ActiveState":"inactive", "Result":"success", "ExecMainStatus":"0", "TriggeredBy":timer}
+    if any(state.get(k)!=v for k,v in required.items()):
+        return
+    def utc(name):
+        return datetime.datetime.strptime(state[name],"%a %Y-%m-%d %H:%M:%S UTC").replace(tzinfo=datetime.timezone.utc).timestamp()
+    start = utc("ExecMainStartTimestamp")
+    end = utc("ExecMainExitTimestamp")
+    if not stamp < start <= end <= time.time() or time.time()-end > 180:
+        return
+    raw = read("journalctl", "-q", "-u", unit, "--since=-30min", "-n", "1001", "-o", "cat")
+    if (raw and len(raw.splitlines()) < 1001 and not re.search(r"failed|timeout|timed out|suppressed|error",raw,re.I)
+            and raw.splitlines().count("Finished Synchronize Octavia HA sources to the Keycloak backend.") >= 2):
+        return "completed"

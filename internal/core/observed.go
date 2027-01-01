@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"time"
 )
 
@@ -56,7 +57,7 @@ func (s *Store) CloseLinkedObservations(n NodeStatus, batch map[string]Incident,
 		if len(v.CauseChecks) == 1 && v.CauseChecks[0].Count == len(v.Evidence)+v.ArchivedEvidenceCount && v.CauseChecks[0].Last.Equal(v.LastSeen) {
 			r := v.CauseChecks[0]
 			switch r.Kind {
-			case "Loki 조회 취소", "SSH 연결 종료", "SSH 인증 거부", "컨테이너 검사 실패", "사용자 하위 작업 실패", "HTTP 성공 응답 지연":
+			case "Loki 수집 지연", "동기화 타이머", "Loki 조회 취소", "SSH 연결 종료", "SSH 인증 거부", "컨테이너 검사 실패", "사용자 하위 작업 실패", "HTTP 성공 응답 지연":
 				r.Verified = true
 				if IsLatency(v) {
 					r.ClosedAt = &now
@@ -78,4 +79,42 @@ func (s *Store) CloseLinkedObservations(n NodeStatus, batch map[string]Incident,
 		return err
 	}
 	return nil
+}
+
+// Present verified service observations consistently even when an earlier
+// classification is cached. Do not rewrite stored evidence or review history.
+func displayObservedCause(v *Incident) {
+	r := v.AgentReview
+	if v.Status != "resolved" || r == nil || r.Action != "close" || r.Model != "verified-state-v1" ||
+		r.Cause != v.Unit || v.VerifiedAt == nil || !v.VerifiedAt.Equal(r.At) || !v.LastSeen.Equal(r.LastSeen) ||
+		len(v.CauseChecks) > 1 || len(v.Evidence) == 0 || v.ArchivedEvidenceCount != 0 || len(v.EvidenceArchives) > 0 {
+		return
+	}
+	var expected, prefix string
+	switch v.Unit {
+	case "sshd.service":
+		expected, prefix = "SSH 연결 종료", "단일 SSH 세션의 상대측 연결 초기화"
+	case "podman-restart.service":
+		expected, prefix = "Loki 수집 지연", "Loki ingester 속도 조회 시간 초과"
+	case "kiki-keycloak-octavia-apply.service":
+		expected, prefix = "동기화 타이머", "동기화 시간 초과 이후"
+	default:
+		return
+	}
+	if !strings.HasPrefix(r.Reason, "독립 점검 2회 · "+prefix) {
+		return
+	}
+	for _, e := range v.Evidence {
+		if k, _ := classifyEvidence(*v, e); k != expected {
+			return
+		}
+	}
+	if len(v.CauseChecks) == 1 {
+		c := v.CauseChecks[0]
+		if c.Count != len(v.Evidence) || !c.Last.Equal(v.LastSeen) || c.FollowUp != "" || c.Domain != "" {
+			return
+		}
+	}
+	v.CauseChecks = []CauseReview{{Kind: expected, Count: len(v.Evidence), Last: v.LastSeen, Verified: true, Note: r.Reason, ClosedAt: v.VerifiedAt}}
+	v.CauseCheckedAt = r.At
 }

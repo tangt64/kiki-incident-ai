@@ -14,7 +14,7 @@ var userUnit = regexp.MustCompile(`^user@[0-9]+[.]service$`)
 
 var pastDisconnect = regexp.MustCompile(`^(Flow [0-9]+ \(TCP connection\): shutdown\(\) failed|: Transport endpoint is not connected)` + "$")
 var pastReset = regexp.MustCompile(`^[0-9:. -]+UTC \[[0-9]+\] LOG: +could not receive data from client: Connection reset by peer` + "$")
-var userActivity = regexp.MustCompile("^(\\[migration\\] observation deferred [0-9a-f-]+|\\[perf\\] slow-api \\{|\\}|(dbPool|ms|instance|requestId|role|path|method): [^\\r\\n]*|status: [23][0-9]{2},?|[0-9:. -]+UTC \\[[0-9]+\\] LOG: +checkpoint (complete|starting): .*|\\[WARNING\\] +\\([0-9]+\\) : Server [^ ]+ is UP, reason: Layer7 check passed, code: 200, .*)$")
+var userActivity = regexp.MustCompile("^(\\[perf\\] slow-api \\{|\\}|(dbPool|ms|instance|requestId|role|path|method): [^\\r\\n]*|status: [23][0-9]{2},?|[0-9:. -]+UTC \\[[0-9]+\\] LOG: +checkpoint (complete|starting): .*|\\[WARNING\\] +\\([0-9]+\\) : Server [^ ]+ is UP, reason: Layer7 check passed, code: 200, .*)$")
 
 func proofGoal(i core.Incident) string {
 	if core.UserChild(i) != "" || i.Demo || i.SecurityRule != nil || i.ClusterProvider != "" {
@@ -92,6 +92,11 @@ func (c *conversationCoordinator) verifyFunction(ctx context.Context, i core.Inc
 			}
 			if strings.HasPrefix(e.Message, "[migration] observation deferred") {
 				deferCount++
+			}
+		}
+		for _, r := range i.CauseChecks {
+			if r.Domain == "migration" && r.Verified && r.ClosedAt != nil && r.Count >= deferCount && r.Count > 0 {
+				return fmt.Sprintf("%s · 느린 API %d건 · 과거 마이그레이션 관측 지연 %d건 종결", f.Proof, slow, r.Count)
 			}
 		}
 		return fmt.Sprintf("%s · 느린 API %d건 · 마이그레이션 관측 지연 %d건", f.Proof, slow, deferCount)

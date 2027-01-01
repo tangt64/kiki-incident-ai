@@ -124,3 +124,13 @@
  [data-palette=night] .ko-say span{-webkit-line-clamp:1}
  [data-palette=night] .ko-person b{padding:1px 3px}
 }
+
+#crew-room :is([data-stance="동의"],[data-stance="합의"]){border-inline-start:4px solid #159764}
+#crew-room :is([data-stance="이견"],[data-stance="반박"]){border-inline-start:4px solid #e35d50}
+#crew-room :is([data-stance="보류"],[data-stance="판단 유보"]){border-inline-start:4px solid #d89824}
+.cause-checks{display:grid;gap:6px;margin:12px 0;font-size:13px}
+.cause-checks>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;border-top:1px solid var(--ops-line,#dae2ec);padding:6px 0;overflow-wrap:anywhere}
+.cause-checks b{font-size:12px;padding:3px 7px;border-radius:6px;background:#edf1f8;color:#344764}
+.cause-checks [data-result="확인"] b{background:#dcf7ec;color:#07553c}
+.cause-checks [data-result="확인 필요"] b{background:#ffe8e6;color:#92211e}
+#watch-gpu{flex-wrap:wrap;overflow-wrap:anywhere}

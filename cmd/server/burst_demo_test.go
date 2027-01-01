@@ -78,7 +78,12 @@ func TestBurstGoalUnknownDoesNotReportZero(t *testing.T) {
 }
 func TestChaosCycleCreatesGeneratesExecutesAndVerifies(t *testing.T) {
 	c, _, _ := autonomyFixture(t, "autonomous")
-	d := &chaosDemo{runner: c.runbooks}
+	c.analysisQueue = testAnalysisQueue(t, c.store)
+	c.activities = &agentActivityRegistry{store: c.store}
+	c.respond = func(_ context.Context, role, facts, prior string) (string, error) {
+		return role + " 전용 시험 장애 확인", nil
+	}
+	d := &chaosDemo{runner: c.runbooks, crew: c, discuss: true}
 	d.remote = func(_ context.Context, _ string, _ sshCredential, args ...string) ([]byte, error) {
 		if strings.Contains(strings.Join(args, " "), "is-failed") {
 			return []byte("failed\n"), nil
@@ -94,6 +99,12 @@ func TestChaosCycleCreatesGeneratesExecutesAndVerifies(t *testing.T) {
 	if err := d.cycle(context.Background(), "node", "demo-admin"); err != nil {
 		t.Fatal(err)
 	}
+	if d.discussion != "succeeded" {
+		t.Fatal(d.status())
+	}
+	if len(c.crew.entries) < 4 || c.crew.entries[len(c.crew.entries)-1].State != "resolved" {
+		t.Fatal(c.crew.entries)
+	}
 	var demo core.Incident
 	for _, i := range c.store.List() {
 		if i.Unit == liveDemoUnit {
@@ -106,5 +117,25 @@ func TestChaosCycleCreatesGeneratesExecutesAndVerifies(t *testing.T) {
 	tasks := c.store.GeneratedTasks()
 	if len(tasks) != 1 || tasks[0].Verification == nil || !tasks[0].Verification.Recovered || len(tasks[0].Runs) != 2 {
 		t.Fatalf("%+v", tasks)
+	}
+}
+
+func TestChaosDiscussionKeepsOnlyExactRepeat(t *testing.T) {
+	i := core.Incident{Unit: liveDemoUnit, Evidence: []core.Evidence{{Source: "demo-live", Message: liveDemoUnit + ": failed 상태 확인"}}}
+	first := i.DiscussionSignal()
+	i.Evidence = append(i.Evidence, core.Evidence{Source: "systemd", Severity: "critical", Message: "실패한 서비스: " + liveDemoUnit + " loaded failed failed /usr/bin/false"})
+	if i.DiscussionSignal() != first {
+		t.Fatal("same transient failure invalidated discussion")
+	}
+	i.Evidence[1].Message += " other"
+	if i.DiscussionSignal() == first {
+		t.Fatal("new signal ignored")
+	}
+	i.Evidence[0].Source = "journal"
+	i.Evidence[1].Message = strings.TrimSuffix(i.Evidence[1].Message, " other")
+	both := i.DiscussionSignal()
+	i.Evidence = i.Evidence[:1]
+	if i.DiscussionSignal() == both {
+		t.Fatal("non-lab evidence ignored")
 	}
 }

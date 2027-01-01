@@ -12,7 +12,7 @@
  let active=false,busy=false,polling=false,host='',incident='',step=0,verified=false;
  const intro=document.createElement('section');intro.className='demo-panel practice-intro';
  intro.innerHTML='<p class="demo-kicker">HANDS-ON · 실제 노드 실습</p><h2>직접 장애를 만들고 복구해 보세요</h2><p>노드 준비 → 시험 장애 → 분석 → 런북 실행 → 검증 → 해결 과정 정리. 화면을 자동으로 넘기지 않고 실제 작업을 따라갑니다.</p><label>실습 노드<select id="practice-host"><option value="">노드 불러오는 중</option></select></label><div class="form-actions"><button id="practice-start" type="button">실습 가이드 시작 / 이어하기</button><button id="practice-new" type="button" class="secondary">새 실습 준비</button></div><p id="practice-intro-status" class="meta" role="status">로그인 후 시험 노드를 선택하세요. 가이드 시작만으로 원격 명령을 실행하지 않습니다.</p>';
- $('view-demo').prepend(intro);
+ $('view-demo').querySelector('.settings-link').after(intro);
  const panel=document.createElement('section');panel.id='practice-panel';panel.className='practice-panel';panel.hidden=true;panel.setAttribute('aria-label','실습 진행 가이드');
  panel.innerHTML='<div class="practice-heading"><strong id="practice-title"></strong><button id="practice-close" type="button" class="secondary">가이드 닫기</button></div><ol id="practice-steps" aria-label="실습 단계"></ol><p id="practice-instruction"></p><p id="practice-result" role="status" aria-live="polite"></p><div id="practice-consent"><label class="bootstrap-choice"><input id="practice-approved" type="checkbox">선택한 시험 노드에 전용 서비스 장애 1건을 생성하는 데 동의합니다.</label><button id="practice-create" type="button">실제 시험 장애 1건 생성</button></div><div class="form-actions"><button id="practice-open" type="button">해당 화면 열기</button><button id="practice-check" type="button" class="secondary">실제 결과 확인</button><button id="practice-back" type="button" class="secondary">이전 단계</button><button id="practice-next" type="button">화면 확인 · 다음 단계</button></div><small>단계 이동은 사용자 확인 표시입니다. 실습 성공은 서버의 복구 검증 기록으로만 판정합니다. 가이드 닫기는 실행 중인 작업을 취소하지 않습니다.</small>';
  $('view-demo').before(panel);
@@ -30,7 +30,7 @@
   $('practice-check').disabled=busy||!incident;$('practice-host').disabled=active||!!incident;$('practice-new').disabled=busy;
  }
  async function load(){
-  if(location.hash!=='#demo'||!isAuthenticated()||busy)return;
+  if(demoEntry!=='lab'||location.hash!=='#demo'||!isAuthenticated()||busy)return;
   try{const nodes=await call('/api/nodes');const select=$('practice-host');select.replaceChildren();
    const blank=document.createElement('option');blank.value='';blank.textContent='시험 노드를 선택하세요';select.append(blank);
    nodes.filter(n=>n.registered&&n.address&&!n.host.startsWith('demo-')).forEach(n=>{const o=document.createElement('option');o.value=n.host;o.textContent=n.host+' · '+n.address;select.append(o)});select.value=host;
@@ -50,15 +50,15 @@
   if(!isAuthenticated()){$('practice-intro-status').textContent='로그인 후 실습을 시작하세요.';return}
   if(!incident){host=$('practice-host').value;if(!host){$('practice-intro-status').textContent='시험 노드를 선택하세요.';return}}
   if(window.realDemoPresentation?.enabled){$('practice-intro-status').textContent='자동 화면 순환을 종료한 후 실습 가이드를 시작하세요.';return}
-  active=true;save();render();check();open();
+  $('practice-approved').checked=false;active=true;save();render();check();open();
  };
  $('practice-new').onclick=()=>{if((incident||active)&&!confirm('가이드의 실습 참조를 초기화할까요? 서버의 장애·작업·기록은 삭제하거나 중지하지 않습니다. 미해결 실습은 먼저 복구하세요.'))return;active=false;host='';incident='';step=0;verified=false;$('practice-approved').checked=false;$('practice-result').textContent='';save();render();load()};
- $('practice-close').onclick=()=>{active=false;render()};
+ $('practice-close').onclick=()=>{active=false;$('practice-approved').checked=false;render()};
  $('practice-approved').onchange=render;$('practice-open').onclick=open;$('practice-check').onclick=check;
  $('practice-back').onclick=()=>{step=Math.max(0,step-1);save();render();open()};
  $('practice-next').onclick=()=>{if($('practice-next').disabled)return;step=Math.min(5,step+1);save();render();open();check()};
  $('practice-create').onclick=async()=>{
-  if(!active||busy||incident||!$('practice-approved').checked)return;
+  if(demoEntry!=='lab'||step!==1||!active||busy||incident||!$('practice-approved').checked)return;
   busy=true;render();$('practice-result').textContent='시험 장애 생성 중 · '+host;
   try{const r=await call('/api/demo/fault','POST',{host,scenario:'runbook-live'});
    if(!r.incident_id)throw new Error('장애 ID가 반환되지 않았습니다. 장애목록을 확인하세요.');
@@ -67,5 +67,5 @@
   finally{busy=false;render()}
  };
  window.practiceDemo={get active(){return active}};
- window.addEventListener('hashchange',load);$('token').addEventListener('input',load);document.addEventListener('visibilitychange',check);setInterval(check,10000);render();load();
+ window.addEventListener('hashchange',load);$('token').addEventListener('input',load);document.addEventListener('visibilitychange',check);setInterval(check,10000);render();authReady.then(load);
 })();

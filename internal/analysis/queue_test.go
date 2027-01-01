@@ -228,3 +228,40 @@ func TestObsoleteQueuedObservationSkipsInference(t *testing.T) {
 		t.Fatal(job.State)
 	}
 }
+
+func TestFreshInspectionRetriesStaleNodeWithoutBypassingSuccessBudget(t *testing.T) {
+	q, s := testQueue(t, 2)
+	current := false
+	work := task("node:test", "", func(context.Context) (core.AnalysisResult, error) {
+		return core.AnalysisResult{Text: "verified"}, nil
+	})
+	work.Job.Kind, work.Job.Host = "node", "test"
+	work.MinInterval = time.Minute
+	work.Current = func() bool { return current }
+	submit := func() core.AnalysisJob {
+		t.Helper()
+		v, err := s.SaveInspection(core.NodeInspection{Host: "test", At: time.Now(), Status: "warning"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		work.Job.SignalVersion, work.Job.ObservationID, work.Job.InputVersion = v.AnalysisSignal(), v.ID, v.ID
+		if _, err = q.Submit(work); err != nil {
+			t.Fatal(err)
+		}
+		idle(t, q)
+		j, _ := s.LatestAnalysis("node:test")
+		return j
+	}
+	first := submit()
+	if first.State != "stale" {
+		t.Fatal(first.State)
+	}
+	current = true
+	second := submit()
+	if second.State != "succeeded" || second.ID == first.ID || first.SignalVersion != second.SignalVersion {
+		t.Fatal(second.State)
+	}
+	if cached := submit(); cached.ID != second.ID {
+		t.Fatal("successful analysis was not reused")
+	}
+}

@@ -175,3 +175,59 @@ assert not completed_split(evidence.replace("1278","2000000"),q)
 		t.Fatalf("%s %v", out, err)
 	}
 }
+
+func TestServiceProofRejectsMixedEvidence(t *testing.T) {
+	at := time.Now().Add(-time.Hour)
+	for _, tc := range []struct{ unit, proc, msg, cid, kind, a, b string }{
+		{"sshd.service", "sshd-session", "error: send_error: write: Connection reset by peer", "", "ssh-write-reset", "quiet", "quiet"},
+		{"kiki-keycloak-octavia-apply.service", "systemd", "kiki-keycloak-octavia-apply.service: start operation timed out. Terminating.", "", "timer-recovered", "completed", "completed"},
+		{"podman-restart.service", "conmon", `level=error ts=2026-12-21T09:02:11.838810017Z caller=ratestore.go:301 msg="unable to get stream rates from ingester" ingester=192.0.2.1:9095 err="rpc error: code = DeadlineExceeded desc = context deadline exceeded"`, strings.Repeat("a", 64), "loki-rates", "11", "12"},
+	} {
+		e := core.Evidence{Time: at, Source: "ssh-journal:lab", EventID: "x", Process: tc.proc, Container: tc.cid, Message: tc.msg, Severity: "error"}
+		i := core.Incident{Host: "n", Unit: tc.unit, Key: "n|" + tc.unit, LastSeen: at, Evidence: []core.Evidence{e}}
+		q := specificObservation(i)
+		if q.Kind != tc.kind || checkedObservation(q, "boot:"+tc.a, "boot:"+tc.b) == "" || checkedObservation(q, "boot:"+tc.a, "different:"+tc.b) != "" || checkedObservation(q, "boot:"+tc.a, "") != "" {
+			t.Fatal(tc.kind, q)
+		}
+		if tc.kind == "loki-rates" && checkedObservation(q, "boot:12", "boot:12") != "" {
+			t.Fatal("stalled stream")
+		}
+		i.ArchivedEvidenceCount = 1
+		if specificObservation(i).Kind != "" {
+			t.Fatal("archive ignored")
+		}
+		i.ArchivedEvidenceCount = 0
+		e.Message = "different failure"
+		i.Evidence = append(i.Evidence, e)
+		if specificObservation(i).Kind != "" {
+			t.Fatal("mixed incident")
+		}
+	}
+}
+
+func TestScheduledDiscussionRebasesOnlySameTarget(t *testing.T) {
+	c, _, _ := autonomyFixture(t, "autonomous")
+	v := core.NodeInspection{Host: "node", Trigger: "scheduled", Status: "critical", At: time.Now().Add(-time.Minute)}
+	v.BindAnalysisTarget("127.0.0.1")
+	first, err := c.store.SaveInspection(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := []core.NodeInspection{first}
+	v.At = time.Now().Add(-time.Second)
+	next, err := c.store.SaveInspection(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.discussionSamples(input)[0].ID != next.ID || input[0].ID != first.ID {
+		t.Fatal("advisory sample refresh")
+	}
+	v.BindAnalysisTarget("127.0.0.2")
+	v.At = time.Now()
+	if _, err := c.store.SaveInspection(v); err != nil {
+		t.Fatal(err)
+	}
+	if c.discussionSamples(input)[0].ID != first.ID {
+		t.Fatal("address changed")
+	}
+}

@@ -20,7 +20,7 @@ func (s *Store) ApproveAutopilotPolicy(id, fingerprint, version, owner string, a
 		if v.Status == "resolved" || v.Demo {
 			return errors.New("incident cannot receive policy approval")
 		}
-		if !approveIncident && (v.Status != "approved" || v.ApprovedBy == "") {
+		if !approveIncident && (v.Status != "approved" || v.ApprovedBy == "" || v.AutopilotApproved) {
 			return errors.New("incident approval required")
 		}
 		old := *v

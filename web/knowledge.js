@@ -32,7 +32,7 @@ async function loadAutopilotBadge(){
   const modes={paused:'복구 일시정지',recovering:'복구 작업 중',monitoring:'감시 중'};
   sidebar.dataset.mode=mode;
   sidebar.dataset.state=status.state==='enabled'?'running':status.state;sidebar.querySelector('span:last-child').textContent=[modes[mode],status.text].filter(Boolean).join(' · ');sidebar.title=[modes[mode],status.health.text,status.policy.text,status.execution.text,status.missing.length?'미등록 허용 노드: '+status.missing.join(', '):''].filter(Boolean).join(' · ');
- }catch(e){if(typeof teamActivityUnavailable==='function')teamActivityUnavailable();badge.dataset.state='unknown';badge.textContent='🤖 오토파일럿 · 상태 확인 실패';detail.textContent=e.message;delete sidebar.dataset.mode;sidebar.dataset.state='unknown';sidebar.querySelector('span:last-child').textContent='오토에이전트 상태 확인 실패';sidebar.title=e.message}finally{autopilotBadgeBusy=false}
+ }catch(e){if(typeof teamActivityUnavailable==='function')teamActivityUnavailable();badge.dataset.state='unknown';badge.textContent='오토파일럿 · 상태 확인 실패';detail.textContent=e.message;delete sidebar.dataset.mode;sidebar.dataset.state='unknown';sidebar.querySelector('span:last-child').textContent='오토에이전트 상태 확인 실패';sidebar.title=e.message}finally{autopilotBadgeBusy=false}
 }
 window.addEventListener('DOMContentLoaded',()=>{
  $('knowledge-refresh').onclick=loadKnowledge;for(const id of ['knowledge-search','knowledge-status-filter','knowledge-unit','knowledge-training'])$(id).addEventListener(id==='knowledge-search'?'input':'change',renderKnowledge);

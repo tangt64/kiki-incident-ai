@@ -231,7 +231,7 @@ func (m *Manager) RunOnce(ctx context.Context, trigger string) error {
 				if !failedServiceUnit.MatchString(unit) {
 					continue
 				}
-				if _, err := m.Store.RecordServiceFailure(node.Host, unit, evidence); err != nil && firstErr == nil {
+				if _, err := m.Store.RecordServiceFailure(node.Host, unit, evidence, inspection.Metrics); err != nil && firstErr == nil {
 					firstErr = err
 				}
 				break

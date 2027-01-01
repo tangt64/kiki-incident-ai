@@ -136,8 +136,8 @@ registered:
 	if policyConfig.Mode == "autonomous" && (!policyConfig.policyAuthorized() || incident.AutopilotPolicyVersion != policyConfig.PolicyVersion) {
 		return fmt.Errorf("현재 관리자 정책에 연결된 자율 복구 승인이 필요합니다")
 	}
-	if policyConfig.Mode == "autonomous" && !managed && !container && (incident.ResponseDecision == nil || incident.ResponseDecision.Source != "ssh-systemd" || incident.ResponseDecision.Need != "required" || incident.ResponseDecision.ServiceState != "failed") {
-		return fmt.Errorf("SSH로 확인한 현재 서비스 failed 근거가 필요합니다")
+	if policyConfig.Mode == "autonomous" && !managed && !container && (incident.ResponseDecision == nil || incident.ResponseDecision.Source != "ssh-systemd" || incident.ResponseDecision.Need != "required" || incident.ResponseDecision.ServiceState != "failed" || time.Since(incident.ResponseDecision.CheckedAt) > 3*time.Minute || time.Until(incident.ResponseDecision.CheckedAt) > 5*time.Second) {
+		return fmt.Errorf("최근 3분 이내 SSH로 확인한 서비스 failed 근거가 필요합니다")
 	}
 	if container && (incident.ResponseDecision == nil || incident.ResponseDecision.Source != "ssh-podman" || incident.ResponseDecision.Need != "required" || incident.ResponseDecision.ServiceState != "exited" || time.Since(incident.ResponseDecision.CheckedAt) > 3*time.Minute || time.Until(incident.ResponseDecision.CheckedAt) > 5*time.Second) {
 		return fmt.Errorf("최신 SSH 컨테이너 오류 종료 근거가 필요합니다")

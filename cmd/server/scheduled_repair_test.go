@@ -160,6 +160,13 @@ func TestScheduledConsultationDeadlineAndPause(t *testing.T) {
 			t.Fatal("expected active incident discussion")
 		}
 		c.sweep.mu.Lock()
+		c.sweep.consulting[id] = time.Now().Add(-250 * time.Second)
+		c.sweep.mu.Unlock()
+		item, _ := c.store.Get(id)
+		if !c.awaitScheduledAdvice(item, []core.NodeInspection{{Trigger: "scheduled"}}) {
+			t.Fatal("running discussion interrupted before proof expiry")
+		}
+		c.sweep.mu.Lock()
 		c.sweep.consulting[id] = time.Now().Add(-5 * time.Minute)
 		c.sweep.mu.Unlock()
 		if pause {

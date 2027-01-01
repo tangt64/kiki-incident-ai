@@ -129,7 +129,7 @@ func (o *operationsService) sampleWith(ctx context.Context, t core.GeneratedTask
 	if profile.HealthPort > 0 {
 		output, err := read(ctx, t, "curl", "--silent", "--output", "/dev/null", "--write-out", "%{http_code}", "--max-time", "3", fmt.Sprintf("http://127.0.0.1:%d%s", profile.HealthPort, operationsHealthPath(profile)))
 		code, _ := strconv.Atoi(strings.TrimSpace(string(output)))
-		success := err == nil && code >= 200 && code < 400
+		success := err == nil && code >= 200 && code < 300
 		v.RequestSuccess = &success
 		v.Limit = "등록된 로컬 HTTP 경로 단일 요청 검사이며 전체 요청 성공률을 뜻하지 않습니다. 지표는 별도 수집 시각 기준입니다."
 	}

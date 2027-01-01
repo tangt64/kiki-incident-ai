@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const discussionPromptVersion = "v10-resource-review"
+const discussionPromptVersion = "v11-resource-review"
 
 // 토론은 참고 자료다. 새 증상이 반복돼도 최초 대기 시각을 갱신하지 않는다.
 func (c *conversationCoordinator) awaitScheduledAdvice(i core.Incident, inspections []core.NodeInspection) bool {
@@ -22,14 +22,24 @@ func (c *conversationCoordinator) awaitScheduledAdvice(i core.Incident, inspecti
 	}
 	s := c.sweep
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.consulting == nil {
 		s.consulting = make(map[string]time.Time)
 	}
 	if _, ok := s.consulting[i.ID]; !ok {
 		s.consulting[i.ID] = job.QueuedAt
 	}
-	return time.Since(s.consulting[i.ID]) < 4*time.Minute
+	first := s.consulting[i.ID]
+	elapsed := time.Since(first)
+	s.mu.Unlock()
+	// A running audit can still finish within the observation continuity limit.
+	// Never extend the original deadline for queued or superseding jobs.
+	if elapsed < 4*time.Minute {
+		return true
+	}
+	if elapsed >= 5*time.Minute && !job.QueuedAt.Equal(first) {
+		return false
+	}
+	return elapsed < core.MaxDiscussionContinuity && job.State == "running" && c.store.AnalysisInputsCurrent(job)
 }
 
 func (c *conversationCoordinator) discuss(ctx context.Context, round string, inspections []core.NodeInspection, incident core.Incident, plan remediationPlan, auditErr error) bool {
@@ -39,6 +49,9 @@ func (c *conversationCoordinator) discuss(ctx context.Context, round string, ins
 		if interval <= 0 {
 			interval = 5 * time.Minute
 		}
+		// A sweep may outlast several scheduled samples. Refresh advisory inputs
+		// only; execution still has its own SSH proof and policy checks.
+		inspections = c.discussionSamples(inspections)
 		// Unrelated healthy nodes must not invalidate or retrigger a discussion.
 		relevant := make([]core.NodeInspection, 0, len(inspections))
 		for _, v := range inspections {
@@ -106,6 +119,15 @@ func discussionEvidence(inspections []core.NodeInspection, incident core.Inciden
 		facts.Checks = []string{"systemd: " + incident.Unit, "HTTP: 등록된 기능 검사 경로"}
 		if r := resources(incident); r.any() {
 			facts.Checks = append(facts.Checks, r.labels())
+			for _, item := range inspections {
+				if item.Host == incident.Host {
+					for _, k := range []string{"memory_percent", "disk_percent"} {
+						if value, ok := item.Metrics[k]; ok {
+							facts.Checks = append(facts.Checks, fmt.Sprintf("점검 당시 사용률 %s %.1f%%", k, value))
+						}
+					}
+				}
+			}
 		}
 	}
 	seen := map[string]bool{}
@@ -129,4 +151,26 @@ func discussionShort(value string, limit int) string {
 		return string(runes[:limit])
 	}
 	return string(runes)
+}
+
+func (c *conversationCoordinator) discussionSamples(checks []core.NodeInspection) []core.NodeInspection {
+	out := append([]core.NodeInspection(nil), checks...)
+	if c.store == nil {
+		return out
+	}
+	for k, old := range out {
+		if old.Trigger != "scheduled" || old.NodeID == "" || old.AnalysisTarget == "" {
+			continue
+		}
+		rows := c.store.Inspections(old.Host, 1)
+		if len(rows) == 0 {
+			continue
+		}
+		v := rows[0]
+		age := time.Since(v.At)
+		if v.ID != old.ID && v.Trigger == "scheduled" && v.NodeID == old.NodeID && v.AnalysisTarget == old.AnalysisTarget && v.At.After(old.At) && age >= 0 && age < 3*time.Minute {
+			out[k] = v
+		}
+	}
+	return out
 }

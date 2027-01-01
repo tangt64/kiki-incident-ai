@@ -3,7 +3,7 @@
 const ink='#172640', edge='#466385', paper='#fff'
 const colors=[
  ['#248fd7','#78e9ff','#0064ac'],['#2069cc','#84d4ff','#114f98'],['#16b682','#89f2c8','#088766'],['#8255db','#d5bbff','#6739af'],
- ['#ff6867','#ffaba0','#e5354a'],['#ffbe29','#ffea84','#e58800'],['#3888fb','#93d4ff','#115dcd'],['#45c9c8','#90f6e7','#1797a3'],
+ ['#428e99','#a5d6d9','#36607a'],['#ba874c','#ebcf9f','#926234'],['#3888fb','#93d4ff','#115dcd'],['#45c9c8','#90f6e7','#1797a3'],
  ['#465ce4','#94b1ff','#293cb4'],['#19a2a3','#acffde','#00877c']
 ]
 const part=(name,content)=>'<g data-p="'+name+'">'+content+'</g>'
@@ -21,7 +21,7 @@ function defs(){
 }
 const ceramic='url(#crew-flow-ceramic)',glass='url(#crew-flow-glass)',steel='url(#crew-flow-steel)'
 function helmet(i){
- const expression='<g data-p="happy" opacity="0"><path d="M23 33q5-11 11 0m12 0q5-11 11 0" fill="none" stroke="#ffdf27" stroke-width="3" /></g>'+part('mouth',ellipse(40,39,2,1.5,'#46ebbc'))
+ const expression='<g data-p="happy" opacity="0"><path d="M23 33q5-11 11 0m12 0q5-11 11 0" fill="none" stroke="#a2f3e5" stroke-width="3" /></g>'+part('mouth',ellipse(40,39,2,1.5,'#46ebbc'))
  const face=window.botStudio.catFace(colors[i][1],'cf-eyes',expression)
  const glasses=i===2?rect(49,69,29,24,9,'#66e1cd22','#98ebcc',2.3)+rect(89,69,29,24,9,'#66e1cd22','#98ebcc',2.3)+path('M78 79Q83 76 89 79','none','#96eac9',2):''
  const mic=i===0||i===1?path('M34 97Q37 114 65 110')+rect(61,105,15,8,4,ink):''
@@ -57,16 +57,16 @@ function workstation(i){
  const archive=file+path('M113 113H210L202 154H120Z',coat)+rect(146,124,31,7,3,paper,ink,2)
  return [[graph,laptop],['',logs+lens],['',books+book],[bulbs,chart+marks],[day,laptop+marks],[clock,board+marks],['',racks+wrench],['',list+marks],[dispatch,laptop],['',archive]][i]
 }
-function mascot(i,small=false){
+function mascot(i){
  const tone='url(#crew-flow-c'+i+')'
  const lower=path('M47 110Q36 121 38 140Q40 154 53 154H108Q119 148 115 127L108 107Z',i===5?ceramic:tone)+path('M53 118Q61 127 86 127L104 121L101 152H63Z',i===6?'#205bbf':i===5?'#e1ebff':'#ffffff70','none')
  const hand=part('hand',path('M65 153Q56 145 60 137Q64 129 78 130Q94 132 94 144Q93 155 79 155Z',ceramic))
  const arm=part('hand',grp('rotate(-13 95 135)',ellipse(99,134,13,12,ceramic,ink)))
  const overalls=i===6?path('M49 117L60 121L66 154H58ZM91 122L100 118L98 152H89Z','#2475e0')+rect(67,137,18,4,2,paper,'none'):''
  const head=part('head',helmet(i))
- const [rear,front]=small?['','']:workstation(i)
- const group=small?head:ellipse(113,155,105,9,'#e0e7f2')+rear+part('body',lower+overalls+head+(i===5||i===7?arm:hand))+front
- return '<svg aria-hidden="true" class="'+(small?'cf-face':'cf-robot')+'" viewBox="'+(small?'9 1 140 128':'0 0 226 168')+'" stroke-linejoin="round" stroke-linecap="round">'+group+'</svg>'
+ const [rear,front]=workstation(i)
+ const group=ellipse(113,155,105,9,'#e0e7f2')+rear+part('body',lower+overalls+head+(i===5||i===7?arm:hand))+front
+ return '<svg aria-hidden="true" class="cf-robot" viewBox="0 0 226 168" stroke-linejoin="round" stroke-linecap="round">'+group+'</svg>'
 }
 
 function partsOf(node){return Object.fromEntries([...node.querySelectorAll('[data-p]')].map(el=>[el.dataset.p,el]))}

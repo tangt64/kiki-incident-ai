@@ -1,11 +1,9 @@
 """사용자 관리자의 상태와 하위 작업 결과를 분리한다. 모든 조회 대상은 고정 목록이다."""
 MANAGER_TIMERS = {
     "guard":"terminal-lab-key-guard",
-    "backup":"terminal-lab-backup-watch",
     "deploy":"terminal-lab-deployment-cleanup",
     "health":"terminal-lab-health-recovery",
     "verify":"tlcs-v21-health",
-    "scratch":"terminal-lab-backup-guard",
     "missions":"tlab-minute-missions",
     "capo":"ki2-capo-common",
     "expire":"ki2-play-b3",
@@ -28,9 +26,16 @@ def manager_response():
 
 
 def timer_results(codes):
+    out={}
+    for code in ("scratch","retention","backup"):
+        if code in codes:
+            try:
+                out[code]=checked_maintenance(code)
+            except (OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError):
+                continue
     selected={name:code for code,name in MANAGER_TIMERS.items() if code in codes}
     if not selected:
-        return {}
+        return out
     records=command("systemctl","--user","show","-p",
                     "Id,LoadState,ActiveState,Result,ExecMainStatus,ExecMainExitTimestampMonotonic",
                     *[name+ext for name in selected for ext in (".service",".timer")])
@@ -38,7 +43,6 @@ def timer_results(codes):
     for block in records.strip().split("\n\n"):
         r=dict(line.split("=",1) for line in block.splitlines())
         by_name[r["Id"]]=r
-    out={}
     now=time.time()
     mono=time.monotonic()
     for name,code in selected.items():
@@ -149,6 +153,12 @@ def validation_session(q):
 def manager_checks(row,q):
     codes=q.get("Services") or []
     checks={"invocation":manager_response,"timers":lambda:timer_results(codes)}
+    if q.get("ResumeAt"):
+        checks["resume"]=lambda:resume_proof(q["ResumeAt"])
+    if q.get("Migrations"):
+        checks["migrations"]=lambda:retired_moves(q["Migrations"])
+    if "pgbackup" in codes:
+        checks["backup"]=backup_proof
     if q.get("SessionApp"):
         checks["session"]=lambda:validation_session(q)
     if q.get("AppIDs"):
@@ -164,3 +174,147 @@ def manager_checks(row,q):
             row[name]=check()
         except (OSError,ValueError,TypeError,KeyError,IndexError,StopIteration,AttributeError,subprocess.SubprocessError):
             continue
+
+
+def retired_moves(ids):
+    import uuid
+    if not 0<len(ids)<=16 or len(set(ids))!=len(ids) or any(str(uuid.UUID(i))!=i for i in ids):
+        return {}
+    # Parameter content is restricted to canonical UUIDs. Only timestamps leave the node.
+    sql="""SELECT a.target_id, floor(extract(epoch from a.created_at::timestamptz))::bigint
+        FROM admin_audit_logs a
+        JOIN cloud_vm_operation_history h ON a.target_id=h.instance_id AND h.kind='move'
+          AND h.project_id=a.metadata_json::jsonb->>'projectId'
+          AND h.operation_key=a.metadata_json::jsonb->>'operationId'
+          AND h.job->>'requestId'=h.operation_key AND h.job->>'phase'='confirming'
+        JOIN admin_audit_logs i ON i.id::text=a.metadata_json::jsonb->>'intentId'
+          AND i.target_id=a.target_id AND i.target_type=a.target_type AND i.action='cloud_console.migration.intent'
+          AND i.admin_user_id::text=h.job->>'userId' AND i.metadata_json::jsonb->>'operation'='confirm'
+        WHERE a.target_type='cloud_console_vm' AND a.action='cloud_console.migration.retired_deleted'
+          AND a.admin_username='system:kiki-incident-ai' AND a.metadata_json::jsonb->>'phase'='retired_deleted'
+          AND i.created_at::timestamptz<(a.metadata_json::jsonb->>'deletedAt')::timestamptz
+          AND (a.metadata_json::jsonb->>'deletedAt')::timestamptz<a.created_at::timestamptz
+          AND a.metadata_json::jsonb->>'deleteRequest' ~ '^req-[0-9a-f-]{36}$'
+          AND NOT EXISTS(SELECT 1 FROM cloud_vm_migration_jobs j WHERE j.instance_id=a.target_id::uuid)
+          AND a.target_id IN ('"""+"','".join(ids)+"')"
+    raw=command("podman","exec","-e","PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=1500 -c lock_timeout=250",
+                "terminal-lab-postgres","sh","-ec",
+                'exec psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"', "audit",sql)
+    rows=raw.splitlines()
+    stamps={key:int(t) for key,t in (line.split("|") for line in rows)}
+    return stamps if len(rows)==len(ids) and set(stamps)==set(ids) else {}
+
+
+def private_artifact(p, directory=False):
+    import stat
+    st=p.lstat()
+    if (st.st_uid!=os.getuid() or st.st_mode & 0o022 or
+            not (stat.S_ISDIR if directory else stat.S_ISREG)(st.st_mode)):
+        raise ValueError("unsafe file")
+    return st
+
+
+def maintenance_record(p):
+    if private_artifact(p).st_size>65536:
+        raise ValueError("size")
+    return json.loads(p.read_bytes())
+
+
+def backup_run(name):
+    from datetime import datetime, timezone
+    state=dict(line.split("=",1) for line in command(
+        "env","LC_ALL=C","TZ=UTC","systemctl","--user","show",name+".service","-p",
+        "Result,ActiveState,ExecMainCode,ExecMainStatus,ExecMainStartTimestamp,ExecMainExitTimestamp").splitlines())
+    if [state[k] for k in ("ActiveState","Result","ExecMainCode","ExecMainStatus")]!=["inactive","success","1","0"]:
+        raise ValueError("no latest success")
+    start,exit_at=(int(datetime.strptime(state["ExecMain"+k+"Timestamp"],"%a %Y-%m-%d %H:%M:%S UTC")
+                       .replace(tzinfo=timezone.utc).timestamp()) for k in ("Start","Exit"))
+    if not 0<start<=exit_at<=time.time():
+        raise ValueError("time")
+    return start,exit_at
+
+
+def backup_proof():
+    from datetime import datetime, timezone
+    from pathlib import Path
+    base=Path("/backup/postgres")
+    if base.resolve()!=base or not os.path.ismount(base.parent):
+        return 0
+    start,end=backup_run("terminal-lab-postgres-backup")
+    latest=max(p for p in base.glob("dual-read-*") if re.fullmatch("dual-read-[0-9]{8}T[0-9]{6}Z",p.name))
+    private_artifact(latest,True)
+    created=datetime.strptime(latest.name[10:],"%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).timestamp()
+    if not start<=created<=end or (latest/"failed.json").exists():
+        return 0
+    done,verified=[maintenance_record(latest/(f+".json")) for f in ("completed","backup-verified")]
+    size=private_artifact(latest/"before.dump.aesgcm").st_size
+    completed=datetime.fromisoformat(done["completedAt"])
+    if (completed.tzinfo and created<=completed.timestamp()<end+1 and done["source"]=="terminal-lab-postgres"
+            and size==verified["encryptedBytes"]>0 and verified["snapshotTableCount"]>0
+            and all(obj[k] is True for obj in (done,verified) for k in
+                    ("authenticatedRoundtrip","catalogReadable","twoOriginalKeysPreserved"))):
+        return start
+    return 0
+
+def checked_maintenance(code):
+    from pathlib import Path
+    from datetime import datetime
+    state=Path.home()/".local/state/terminal-lab-backup-maintenance"
+    if state.resolve()!=state:
+        return 0
+    private_artifact(state,True)
+    name={"scratch":"guard","retention":"retention","backup":"watch"}[code]
+    unit="terminal-lab-backup-"+name
+    if command("systemctl","--user","is-active",unit+".timer").strip()!="active":
+        return 0
+    start,end=backup_run(unit)
+    if code=="scratch":
+        # During another maintenance job the guard exits 0 without performing a check.
+        d=maintenance_record(state/"guard-status.json")
+        if d["issues"]!=[] or not start<=d["checked"]<end+1 or time.time()-end>2100:
+            return 0
+    elif code=="retention":
+        d=maintenance_record(state/"last-result.json")
+        timestamp=datetime.fromisoformat(d["timeUtc"])
+        if not (timestamp.tzinfo and start<=timestamp.timestamp()<end+1 and d["mode"]=="apply"
+                and d["retentionDays"]==3 and d["freshBackup"] and len(d["selected"])==len(d["deleted"])):
+            return 0
+    else:
+        p=state/"watch.json"
+        d=maintenance_record(p)
+        if not (start<=p.stat().st_mtime<end+1 and time.time()-end<=1800 and d["issues"]==[]
+                and d["queue"]==[] and d["mailFailed"] is False and backup_proof()>time.time()-36*3600):
+            return 0
+    return start
+
+def resume_proof(stamp):
+    # Close only a specific failed historical resume. Never infer current timer state.
+    from datetime import datetime, timezone
+    from pathlib import Path
+    day=datetime.fromtimestamp(stamp,timezone.utc).strftime("%Y%m%d")
+    folder=Path.home()/"releases"/("backup-freeze-"+day)
+    if folder.resolve()!=folder:
+        return 0
+    private_artifact(folder,True)
+    failed,run,restore=[maintenance_record(folder/(name+".json")) for name in
+                        ("resume-result.r1-failed","resume-result","fresh-restore-result")]
+    def epoch(raw):
+        t=datetime.fromisoformat(raw)
+        if not t.tzinfo:
+            raise ValueError("timestamp")
+        return t.timestamp()
+    finish=epoch(run["updatedAt"])
+    proof=restore["proof"]
+    verified=run["verified"]
+    if (failed["status"]=="blocked" and failed["stage"]=="fresh-backup" and failed["error"]=="BACKUP_NOT_STARTED"
+            and failed["timersResumed"] is False and int(epoch(failed["updatedAt"]))==stamp
+            and run["status"]=="success" and run["stage"]=="monitoring-resumed" and run["timersResumed"] is True
+            and re.fullmatch("dual-read-"+day+"T[0-9]{6}Z",run["freshBackup"])
+            and epoch(run["backupAfter"])<=verified["end"]<=stamp<epoch(restore["finishedAt"])<=finish<=time.time()
+            and restore["status"]=="success" and restore["encryptedInputsUnchanged"] is True
+            and all(r["productionRestarted"] is False for r in (failed,run,restore))
+            and verified["size"]>0 and verified["restore"] is True and proof["network"]=="none"
+            and all(proof[k] is True for k in ("allTableCountsMatchSnapshot","credentialCiphertextDigestMatches","productionUnchanged"))
+            and 0<failed["restoredTables"]==verified["tables"]==run["restoredTables"]==proof["tableCount"]):
+        return int(finish)
+    return 0

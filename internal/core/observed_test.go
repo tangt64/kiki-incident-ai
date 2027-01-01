@@ -76,3 +76,27 @@ func TestLinkedObservationStaleParent(t *testing.T) {
 		}
 	}
 }
+
+func TestObservedCausePresentationPreservesOriginalReview(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, tc := range []struct{ unit, proc, msg, why, expected string }{
+		{"sshd.service", "sshd-session", "error: send_error: write: Connection reset by peer", "단일 SSH 세션의 상대측 연결 초기화", "SSH 연결 종료"},
+		{"podman-restart.service", "conmon", "unable to get stream rates from ingester", "Loki ingester 속도 조회 시간 초과", "Loki 수집 지연"},
+		{"kiki-keycloak-octavia-apply.service", "systemd", "start operation timed out", "동기화 시간 초과 이후", "동기화 타이머"},
+	} {
+		i := Incident{ID: "a", Status: "resolved", Unit: tc.unit, VerifiedAt: &now, LastSeen: now, Evidence: []Evidence{{Message: tc.msg, Process: tc.proc, Time: now}}, CauseChecks: []CauseReview{{Kind: "old", Last: now, Count: 1}}, AgentReview: &SessionReview{At: now, Action: "close", Cause: tc.unit, Reason: "독립 점검 2회 · " + tc.why, LastSeen: now, Model: "verified-state-v1"}}
+		s.state.Incidents = []Incident{i}
+		got, _ := s.Get(i.ID)
+		if !got.CauseChecks[0].Verified || got.CauseChecks[0].Kind != tc.expected || s.List()[0].CauseChecks[0].Kind != tc.expected || i.CauseChecks[0].Kind != "old" {
+			t.Fatal(tc.unit)
+		}
+		s.state.Incidents[0].Status = "open"
+		if got, _ = s.Get(i.ID); got.CauseChecks[0].Verified {
+			t.Fatal("open")
+		}
+	}
+}

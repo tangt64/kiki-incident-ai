@@ -27,9 +27,15 @@ func preserveUserChecks(v *Incident, e Event) {
 	check := *v
 	check.LastSeen = e.Time
 	k, _ := userSignal(check, Evidence{Process: e.Command, Container: e.Container, Source: e.Source, Message: e.Message, EventID: e.ID, Time: e.Time, Severity: e.Severity}, &HostHistory{})
+	// 확인된 삭제 감사는 다른 서비스의 출력으로 무효화되지 않는다.
+	// 새 관측 지연·마이그레이션 신호는 출처나 형식이 달라도 즉시 보류한다.
+	// 보존한 근거는 표시용이다. 다음 검증은 대기열과 감사를 다시 읽는다.
+	lower := strings.ToLower(e.Message)
+	unrelated := !strings.Contains(lower, "migrat") && !strings.Contains(lower, "observation deferred") &&
+		!strings.Contains(lower, "마이그레이션") && (e.Source == "loki:"+v.Host || strings.HasPrefix(e.Source, "ssh-journal:"))
 	var saved []CauseReview
 	for _, r := range v.CauseChecks {
-		if r.Verified && r.ClosedAt != nil && r.Kind != k && r.Domain == "" {
+		if r.Verified && r.ClosedAt != nil && r.Kind != k && (r.Domain == "" || unrelated && r.Domain == "migration" && r.Kind == domains["migration"].name && r.Count > 0 && !r.Last.IsZero() && r.FollowUp == "") {
 			saved = append(saved, r)
 		}
 	}
@@ -141,6 +147,21 @@ func userBreakdown(i Incident, es []Evidence) ([]CauseReview, *HostHistory, erro
 		b.Count++
 		buckets[k] = b
 		h.Groups[k] = append(h.Groups[k], e)
+	}
+	// Only full journal UUIDs from the registered SSH source. Never send log text.
+	ids := map[string]bool{}
+	for _, e := range h.Groups[domains["migration"].name] {
+		if e.Source != h.Source || !strings.HasPrefix(h.Source, "ssh-journal:") {
+			ids = nil
+			break
+		}
+		ids[strings.TrimPrefix(strings.TrimSpace(e.Message), "[migration] observation deferred ")] = true
+	}
+	if len(ids) <= 16 {
+		for id := range ids {
+			h.Migrations = append(h.Migrations, id)
+		}
+		sort.Strings(h.Migrations)
 	}
 	var out []CauseReview
 	for _, b := range buckets {

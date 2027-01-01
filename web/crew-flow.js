@@ -49,7 +49,7 @@ function context(data,replay,events,filtered,focus){
  const task=live?.activity?.find(a=>a.state==='running'&&a.role===speaker)
  const moving=!!speaker&&!pending&&!replay?.finished&&(event?active&&(!resolved||!!focus||!!replay):!!(talking||task))
  const status=!data&&!replay?'연결 확인 중':replay?.sim?'모의 훈련':replay?'기록 재생':filtered?'선택한 기록':
-   nodeWait?'노드 잠금 대기':pending?(live.gpu_pressure?'GPU 대기':'추론 대기'):talking?'토론 중':globalWork?'작업 중':
+   nodeWait?'노드 잠금 대기':pending?(live.gpu_pressure?'GPU 대기':'추론 대기'):talking?'토론 중':task?.mode==='ssh'?'SSH 확인 중':task?.role==='verifier'?'복구 검증 중':task?.mode==='analysis'?'추론 중':globalWork?'작업 중':
    resolved?'검증 후 종결':!active?'대기 중':event?.State==='failed'?'실패 · 재검토':event?.State==='hold'?'보류':next?'작업 인계':label(event)
  const speech=nodeWait?queued.action:pending?status:talking?task?.action||'의견을 정리하고 있습니다.':event?.Text||task?.action||''
  const participants=talking?.participants?.filter(r=>roles.includes(r))||[]
@@ -117,7 +117,9 @@ function flow(room,panel){
   const rows=history.map(e=>{
    const li=el('li','')
    li.dataset.state=e.State
-   li.innerHTML=cast.mascot(pictures[e.Role]??0,true)
+   const icon=window.botStudio.bot(e.Role)
+   icon.classList.add('cf-face')
+   li.append(icon)
    const text=el('div',''),body=el('span',e.Text)
    body.title=e.Text
    text.append(el('b',route(e)),el('small',label(e)),body)

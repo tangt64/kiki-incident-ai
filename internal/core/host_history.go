@@ -17,11 +17,13 @@ const (
 
 // 대조할 CPU·저널 시각·인스턴스 식별자만 전달한다.
 type HostHistory struct {
+	ResumeAt                  int64                 `json:",omitempty"`
 	Follow                    *FollowProbe          `json:",omitempty"`
 	AppIDs                    []string              `json:",omitempty"`
 	SessionApp, ValidationPod string                `json:",omitempty"`
 	Groups                    map[string][]Evidence `json:"-"`
 	Stopped                   []string              `json:",omitempty"`
+	Migrations                []string              `json:",omitempty"`
 	Services                  []string              `json:",omitempty"`
 	Scoped                    bool                  `json:",omitempty"`
 	User, Source, Minute      string

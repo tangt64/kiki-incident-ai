@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko" data-presentation>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시연 센터 · KIKI Incident AI</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="office.css?v=show1">
+<link rel="stylesheet" href="demo-center.css?v=show1">
+</head>
+<body>
+<header><div class="wrap">
+ <a id="home" href="./#agent"><img src="logo.svg" alt="" width="40" height="40">KIKI Incident AI</a>
+ <h1>시연 센터</h1><span id="flag">DEMO MODE</span>
+ <button id="full" title="전체 화면" aria-label="전체 화면"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button>
+</div></header>
+<main class="wrap">
+<nav aria-label="시연 방식">
+ <button data-mode="auto">자동 시연</button><button data-mode="interactive">대화형 시연</button><button data-mode="history">기록 재생</button><button data-mode="tour">운영 화면</button><button data-mode="lab">실전 실습</button>
+</nav>
+<section id="gateway" hidden>
+ <div><strong id="gate-label"></strong><h2 id="gate-title"></h2><p id="gate-copy"></p>
+ <button class="primary" id="enter"></button> <a id="login" href="./#login" hidden>로그인</a>
+ <p role="status" id="gate-status"></p></div>
+</section>
+<section id="player">
+ <div class="line">
+  <div class="title"><label for="scenario" id="select-label">시나리오</label><select id="scenario"></select><span id="node"></span></div>
+  <div class="stats"><span id="sample">가상 지표</span><span id="gpu-box">GPU <b id="gpu"></b><i><i></i></i></span><span id="ratio-box">복구 성공률 <b id="ratio"></b></span><span id="counter"></span></div>
+ </div>
+ <div class="deck">
+  <section id="crew-room" aria-label="에이전트 활동">
+   <div class="bot-room" data-view="office"><div class="room-label"><strong>KIKI AI Office</strong><span></span><small id="step-count"></small></div><div class="room-scene" hidden></div></div>
+   <div class="caption"><span id="caption-role"></span><div><strong id="caption-title"></strong><p id="caption-text"></p></div></div>
+  </section>
+  <section class="brief">
+   <div class="brief-head"><h2>에이전트 대화</h2><span id="outcome"></span></div>
+   <ol id="log" aria-label="이번 장애의 대화"></ol>
+   <div id="decision" hidden><strong>모의 실행을 승인할까요?</strong><p id="proposal"></p><div><button id="hold">보류</button><button id="accept" class="primary">모의 승인</button></div></div>
+   <div id="evidence"><strong>확인 근거</strong><p id="proof"></p></div>
+  </section>
+ </div>
+ <div class="transport">
+  <div class="controls">
+   <button id="rewind" aria-label="처음부터" title="처음부터"><svg viewBox="0 0 24 24"><path d="M4 5V11H10M4 11a8 8 0 1 1 2 7"/></svg></button>
+   <button id="prev" aria-label="이전 단계" title="이전 단계"><svg viewBox="0 0 24 24"><path d="M7 5V19M18 6 10 12 18 18Z"/></svg></button>
+   <button id="play" class="primary"></button>
+   <button id="next" aria-label="다음 단계" title="다음 단계"><svg viewBox="0 0 24 24"><path d="M17 5V19M6 6 14 12 6 18Z"/></svg></button>
+   <label>속도 <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+   <label id="loop-label">반복 <select id="loop"><option value="all">전체 순환</option><option value="one">현재 반복</option><option value="off">한 번만</option></select></label>
+   <button id="sub" aria-pressed="true">해설 자막</button>
+  </div>
+  <div id="steps" aria-label="재생 단계"></div>
+ </div>
+ <p id="info" role="status"></p>
+</section>
+</main>
+<script src="bot-studio.js?v=show1"></script>
+<script src="office-art.js?v=show1"></script>
+<script src="office.js?v=show1"></script>
+<script src="demo-scenarios.js?v=show1"></script>
+<script src="demo-center.js?v=show2"></script>
+</body></html>

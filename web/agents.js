@@ -92,7 +92,7 @@ function renderAgentActivities(activities){
  }
 }
 function renderAgentRoster(){if(!changedRender('agent-roster',[agentDefinitions,[...customAgentLatest]]))return;renderVersions.delete('agent-activities');const speakers=$('conversation-speakers');speakers.replaceChildren();const customFlow=$('flow-custom-agents');customFlow.replaceChildren();for(const spec of agentDefinitions.filter(item=>item.enabled)){
- conversationRoles[spec.id]=[spec.name.replace(/ 에이전트$/,''),spec.id==='chaos'?'😈':spec.id==='executor'?'▶':spec.builtin?(conversationRoles[spec.id]?.[1]||'●'):'✦'];
+ conversationRoles[spec.id]=[spec.name.replace(/ 에이전트$/,''),spec.id==='chaos'?'◇':spec.id==='executor'?'▶':spec.builtin?(conversationRoles[spec.id]?.[1]||'●'):'✦'];
  const speaker=document.createElement('span');speaker.className='conversation-speaker';speaker.dataset.role=spec.id;speaker.title=spec.name;speaker.append(conversationAvatar(spec.id));const name=document.createElement('span');name.textContent=conversationRoles[spec.id][0];speaker.append(name);speakers.append(speaker);
  if(!spec.builtin||spec.id==='chaos'||spec.id==='daybreak'){const card=document.createElement('div');card.className='flow-card role';card.append(agentAvatar(spec.id));const title=document.createElement('strong');title.textContent=spec.name;const detail=document.createElement('small');const recent=customAgentLatest.get(spec.id);detail.textContent=recent?`LLM 의견 · ${new Date(recent.at).toLocaleTimeString('ko-KR')}`:spec.id==='daybreak'?'읽기 전용 보안 검사 · 설정에서 활성화':spec.id==='chaos'?'시험 장애 생성 · 사용자 시작 필요':'추가 LLM 토론 · 의견 대기';card.id=spec.id==='chaos'?'flow-chaos':spec.id==='daybreak'?'flow-daybreak':'flow-custom-'+spec.id;card.append(title,detail);card.dataset.customAgent=spec.id;customFlow.append(card)}
  }

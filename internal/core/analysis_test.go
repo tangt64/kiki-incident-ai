@@ -130,3 +130,44 @@ func TestLokiRotationPreservesScheduledAnalysis(t *testing.T) {
 		}
 	}
 }
+
+func TestLongDiscussionRequiresFreshContinuousObservations(t *testing.T) {
+	for _, scenario := range []string{"continuous", "gap", "expired", "drift", "manual", "silent"} {
+		t.Run(scenario, func(t *testing.T) {
+			s, err := Open(filepath.Join(t.TempDir(), "state.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.RegisterNode("node", "192.0.2.10")
+			now := time.Now()
+			var ref ObservationRef
+			for n := 6; n >= 0; n-- {
+				if scenario == "gap" && n == 3 || scenario == "silent" && n < 2 {
+					continue
+				}
+				v := NodeInspection{Trigger: "scheduled", Host: "node", At: now.Add(-time.Duration(n) * time.Minute), Status: "critical"}
+				v.BindAnalysisTarget("192.0.2.10")
+				if n == 3 && scenario == "drift" {
+					v.Status = "normal"
+				}
+				if n == 2 && scenario == "manual" {
+					v.Trigger = "manual"
+				}
+				if scenario == "expired" {
+					v.At = v.At.Add(-80 * time.Second)
+				}
+				saved, err := s.SaveInspection(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n == 6 {
+					ref = ObservationRef{Host: v.Host, ID: saved.ID}
+				}
+			}
+			job := AnalysisJob{Kind: "discussion", Host: "node", ConfigVersion: "v", SignalVersion: "s", Observations: []ObservationRef{ref}}
+			if s.AnalysisInputsCurrent(job) != (scenario == "continuous") {
+				t.Fatal(scenario)
+			}
+		})
+	}
+}

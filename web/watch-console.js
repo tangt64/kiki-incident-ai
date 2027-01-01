@@ -42,6 +42,14 @@ document.addEventListener('DOMContentLoaded',()=>{
  const flow=view.querySelector('.flow-panel');if(flow){const details=watchElement('details','watch-flow-details'),caption=watchElement('summary','','에이전트 협업 다이어그램');details.append(caption);flow.before(details);details.append(flow)}
  const panel=document.getElementById('conversation-panel'),home=document.createComment('Shared conversation home');panel.before(home);
  const list=document.getElementById('conversation-list'),scrollTools=watchElement('div','conversation-scroll-tools'),scrollState=watchElement('span','','최신 대화를 표시합니다'),latest=watchElement('button','','최신 대화 ↓');latest.type='button';latest.id='conversation-latest';scrollState.id='conversation-scroll-state';scrollTools.append(activity,scrollState,latest);list.before(scrollTools);
+ const diagnostics=document.getElementById('agent-diagnostics');
+ for(const key of ['watch-model-health','watch-model-attempts','watch-gpu','agent-status'])diagnostics.append(document.getElementById(key));
+ document.getElementById('agent-stage').append(box);
+ document.getElementById('agent-ask').onclick=()=>{
+  if(mode.value!=='questions'){mode.value='questions';conversationChatScopeChanged()}
+  const question=document.getElementById('conversation-question');
+  question.focus({preventScroll:true});question.scrollIntoView({block:'center'});
+ };
  const shell=document.querySelector('.app-shell'),toggle=document.getElementById('conversation-toggle');
  const narrow=matchMedia('(max-width:1260px)');
  const drawer=document.createElement('dialog');
@@ -95,10 +103,11 @@ document.addEventListener('DOMContentLoaded',()=>{
   syncToggle();
  };
  function placeConversation(){
-  const expanded=location.hash==='#ask';
+  const expanded=location.hash==='#agent';
   if(drawer.open)drawer.close();
   shell.classList.toggle('ask-conversation-expanded',expanded);
   toggle.hidden=expanded;
+  document.getElementById('conversation-title').textContent=expanded?'대화 및 질문':'에이전트 협업';
   const ask=document.getElementById('ask-shared-conversation');
   const enteringAsk=expanded&&previousMode===null;
   if(enteringAsk)previousMode=mode.value;
@@ -108,11 +117,11 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(panel.parentNode!==drawer)drawer.append(panel);
   }else if(panel.previousSibling!==home)home.after(panel);
   syncToggle();
-  const target=expanded?(enteringAsk?'questions':null):previousMode;
+  const target=expanded?null:previousMode;
   if(!expanded)previousMode=null;
   if(target&&mode.value!==target){mode.value=target;followLatest=true;conversationChatScopeChanged()}
   requestAnimationFrame(follow);
-  if((expanded||location.hash==='#agent')&&isAuthenticated()){loadAgent();loadConversation()}
+  if(expanded&&isAuthenticated()){loadAgent();loadConversation()}
  }
  narrow.addEventListener('change',placeConversation);
  window.addEventListener('hashchange',placeConversation);placeConversation();

@@ -10,11 +10,17 @@ import (
 	"time"
 )
 
-var httpFault = regexp.MustCompile("(?i)http(?:s|/1[.]1|/2)?[ :·-]+(연결 실패|응답 실패|connection refused|timeout|5[0-9]{2}\\b)")
+var httpFault = regexp.MustCompile(`(?i)\b(?:https?(?:/[12](?:\.[01])?)?(?:[ :·=-]+(?:status(?: code)?|응답 코드))?|(?:GET|POST|HEAD|PUT|DELETE) +/\S* +returned)[ :·=-]+(?:연결 실패|응답 실패|connection refused|timeout|5[0-9]{2}\b)`)
+var oomSignal = regexp.MustCompile(`(?i)\boom(?:[-_ ]?kill(?:ed|er)?)?\b`)
+var containerMarker = regexp.MustCompile(`(?i)(?:\bcontainer|컨테이너)[ =:]+`)
+var diskSignal = regexp.MustCompile(`(?i)(?:disk (?:usage|pressure)|디스크 사용률)\s+(\S+)`)
 var localProbePath = regexp.MustCompile("^/[a-zA-Z0-9/_-]{0,119}$")
 
 // Keep a single incident and independent obligations. A log cannot supply a probe URL.
 func mixedService(i core.Incident) bool {
+	if i.ArchivedServiceEvidence && inspectUnitPattern.MatchString(i.Unit) {
+		return true
+	}
 	if !inspectUnitPattern.MatchString(i.Unit) || !runtimeFailureEvidence(i) {
 		return false
 	}
@@ -32,11 +38,11 @@ func (s *runbookService) mixedEndpoint(i core.Incident) string {
 	if s == nil || s.operations == nil || i.Unit == "logrotate.service" || i.Demo || i.Environment == "validation" || i.SecurityRule != nil || i.ClusterProvider != "" || i.Resource != nil || core.UserChild(i) != "" || i.ArchivedEvidenceCount != 0 || len(i.ClusterEvidence) > 0 || core.IsLatency(i) || core.IsContainerTask(i) || restartBarrier(i) != "" {
 		return ""
 	}
+	r := resources(i)
+	if r.unknown || r.container && !containerUnit.MatchString(i.Unit) {
+		return ""
+	}
 	for _, e := range i.Evidence {
-		r := resources(i)
-		if r.unknown || r.container && !containerUnit.MatchString(i.Unit) {
-			return ""
-		}
 		remaining := strings.ToLower(httpFault.ReplaceAllString(e.Message, ""))
 		for _, v := range []string{"timeout", "connection refused", "연결 실패", "no space left"} {
 			if strings.Contains(remaining, v) {
@@ -54,6 +60,42 @@ func (s *runbookService) mixedEndpoint(i core.Incident) string {
 	return fmt.Sprintf("http://127.0.0.1:%d%s", p.HealthPort, operationsHealthPath(p))
 }
 
+type causeProgress struct {
+	Name   string `json:"name"`
+	Owner  string `json:"owner"`
+	Status string `json:"status"`
+}
+type causeTraceKey struct{}
+
+func checksFor(i core.Incident) []causeProgress {
+	if !mixedService(i) {
+		return nil
+	}
+	r := resources(i)
+	rows := []causeProgress{{"systemd", "조사", "대기"}, {"HTTP", "검증", "대기"}}
+	if r.memory {
+		rows = append(rows, causeProgress{"가용 메모리 ≥ 20%", "조사", "대기"})
+	}
+	if r.disk {
+		rows = append(rows, causeProgress{"루트 디스크 < 85%", "조사", "대기"})
+	}
+	if r.container {
+		rows = append(rows, causeProgress{"Podman", "실행", "대기"})
+	}
+	if r.unknown || i.ArchivedServiceEvidence {
+		rows = append(rows, causeProgress{"추가 근거", "감사", "확인 필요"})
+	}
+	return rows
+}
+func markCheck(ctx context.Context, name, status string) {
+	rows, _ := ctx.Value(causeTraceKey{}).([]causeProgress)
+	for n := range rows {
+		if strings.HasPrefix(rows[n].Name, name) {
+			rows[n].Status = status
+		}
+	}
+}
+
 const mixedHold = "복합 장애 · 서비스·HTTP·해당 자원별 검증 필요 · 동일 서비스의 등록된 HTTP 검사 경로와 추가 원인 확인"
 
 func (s *runbookService) mixedProof(ctx context.Context, i core.Incident, t core.GeneratedTask, read taskRead) (string, bool) {
@@ -61,6 +103,7 @@ func (s *runbookService) mixedProof(ctx context.Context, i core.Incident, t core
 	if endpoint == "" || t.Host != i.Host || t.Unit != i.Unit || t.IncidentID != i.ID {
 		return mixedHold, false
 	}
+	markCheck(ctx, "systemd", "확인")
 	for pass := 0; pass < 2; pass++ {
 		if pass == 1 {
 			select {
@@ -69,18 +112,37 @@ func (s *runbookService) mixedProof(ctx context.Context, i core.Incident, t core
 			case <-time.After(time.Second):
 			}
 		}
-		if note := resources(i).probe(ctx, t, read, false); note != "" {
+		note := resources(i).probe(ctx, t, read, false)
+		for _, pair := range [][2]string{{"가용", "메모리"}, {"루트", "디스크"}, {"Podman", "컨테이너"}} {
+			status := "1차 확인"
+			if pass == 1 {
+				status = "확인"
+			}
+			if note != "" {
+				status = "재검증 대기"
+				if strings.Contains(note, pair[1]) {
+					status = "확인 필요"
+				}
+			}
+			markCheck(ctx, pair[0], status)
+		}
+		if note != "" {
 			return note, false
 		}
 		out, err := read(ctx, t, "curl", "-q", "--noproxy", "'*'", "--silent", "--output", "/dev/null", "--write-out", "%{http_code}", "--max-time", "3", endpoint)
 		code := strings.TrimSpace(string(out))
 		if err != nil || len(code) != 3 || code[0] != '2' || code[1] < '0' || code[1] > '9' || code[2] < '0' || code[2] > '9' {
+			markCheck(ctx, "HTTP", "확인 필요")
 			return "systemd 정상 · HTTP 2xx 확인 실패 · 복구 재실행 없이 재검증 대기", false
+		}
+		if pass == 0 {
+			markCheck(ctx, "HTTP", "1차 확인")
 		}
 	}
 	if ctx.Err() != nil || s.mixedEndpoint(i) != endpoint {
 		return "HTTP 검사 대상 변경 · 재평가 필요", false
 	}
+	markCheck(ctx, "HTTP", "확인")
 	return "복합 장애 · 동일 서비스 systemd 정상 및 등록 HTTP 경로 2xx 2회 확인 · " + resources(i).labels(), true
 }
 
@@ -104,22 +166,32 @@ func resources(i core.Incident) (r causeSet) {
 			}
 			return false
 		}
-		if has("memory pressure", "메모리 부족", "메모리 사용률", "low memory") {
+		r.disk = r.disk || e.RootDiskPressure
+		if e.MemoryPressure || has("memory pressure", "메모리 부족", "메모리 사용률", "low memory") {
 			r.memory = true
 		}
-		if has("oom", "out of memory", "memory cgroup", "메모리 한도", "no space left", "inode") {
+		if oomSignal.MatchString(v) || has("out of memory", "memory cgroup", "메모리 한도", "no space left", "inode") {
 			r.unknown = true
 		}
-		if has("disk full", "disk usage", "디스크", "disk pressure") {
-			if has("disk usage / ", "디스크 사용률 / ", "disk pressure / ") && !strings.Contains(strings.ReplaceAll(v, " / ", ""), "/") {
-				r.disk = true
-			} else {
+		if has("disk full", "no space left") {
+			r.unknown = true
+		}
+		if has("disk usage", "디스크", "disk pressure") {
+			paths := diskSignal.FindAllStringSubmatch(v, -1)
+			if len(paths) == 0 {
 				r.unknown = true
 			}
+			for _, path := range paths {
+				if path[1] == "/" {
+					r.disk = true
+				} else {
+					r.unknown = true
+				}
+			}
 		}
-		if has("container ", "container=", "컨테이너 ", "container:") {
+		if markers := containerMarker.FindAllString(v, -1); len(markers) > 0 {
 			matches := ctrSignal.FindAllStringSubmatch(e.Message, -1)
-			if len(matches) == 0 {
+			if len(matches) != len(markers) {
 				r.unknown = true
 			}
 			for _, m := range matches {
@@ -192,7 +264,21 @@ func (r causeSet) probe(ctx context.Context, t core.GeneratedTask, read taskRead
 		if !containerUnit.MatchString(t.Unit) {
 			return mixedHold
 		}
-		b, err := read(ctx, t, "podman", "container", "inspect", "--format", "'{{.Name}} {{.State.Status}} {{.State.Health.Status}}'", containerName(t.Unit))
+		owner, err := read(ctx, t, "systemctl", "show", "--property=User", "--value", t.Unit)
+		if err != nil {
+			return "컨테이너 실행 계정 미확인"
+		}
+		user := strings.TrimSpace(string(owner))
+		args := []string{"podman", "container", "inspect", "--format", "'{{.Name}} {{.State.Status}} {{.State.Health.Status}}'", containerName(t.Unit)}
+		if user == "" || user == "root" || user == "0" {
+			args = append([]string{"sudo", "-n"}, args...)
+		} else {
+			who, err := read(ctx, t, "id", "-un")
+			if err != nil || strings.TrimSpace(string(who)) != user {
+				return "컨테이너 계정과 SSH 계정 불일치"
+			}
+		}
+		b, err := read(ctx, t, args...)
 		f := strings.Fields(string(b))
 		if err != nil || len(f) != 3 || f[0] != containerName(t.Unit) || !(pre && f[1] == "exited" || !pre && f[1] == "running" && f[2] == "healthy") {
 			holds = append(holds, "컨테이너 상태 불일치 또는 헬스체크 미확인")

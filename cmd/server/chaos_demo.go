@@ -27,12 +27,15 @@ type chaosDemo struct {
 	runner     *runbookService
 	activities *agentActivityRegistry
 	remote     liveDemoRemote
+	crew       *conversationCoordinator
+	discuss    bool
+	discussion string
 }
 
 func (d *chaosDemo) status() map[string]any {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return map[string]any{"running": d.Running, "stopping": d.Stopping, "stage": d.Stage, "host": d.Host, "incident_id": d.IncidentID, "completed": d.Completed, "limit": d.Limit, "error": d.Error, "unit": liveDemoUnit}
+	return map[string]any{"running": d.Running, "stopping": d.Stopping, "stage": d.Stage, "host": d.Host, "incident_id": d.IncidentID, "completed": d.Completed, "limit": d.Limit, "error": d.Error, "unit": liveDemoUnit, "discussion": d.discussion}
 }
 func (d *chaosDemo) stage(role, host, id, stage string) {
 	d.mu.Lock()
@@ -42,11 +45,39 @@ func (d *chaosDemo) stage(role, host, id, stage string) {
 	d.mu.Unlock()
 	d.runner.store.AddAgentMessage(core.AgentMessage{Role: role, Host: host, IncidentID: id, RoundID: "chaos-" + id, Source: "execution", Text: stage})
 }
+
+// Discussion is advisory. A missing model must not leave an approved test fault behind.
+func (d *chaosDemo) review(ctx context.Context, i core.Incident, plan remediationPlan) string {
+	if d.crew == nil || !d.crew.queueDiscussion(ctx, "chaos-"+i.ID, nil, i, plan, nil, 0) {
+		return "unavailable"
+	}
+	wait, cancel := context.WithTimeout(ctx, 150*time.Second)
+	defer cancel()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		job, ok := d.runner.store.LatestAnalysis("discussion:lab:" + i.ID)
+		if !ok || job.IncidentID != i.ID || job.IncidentSignal != i.DiscussionSignal() {
+			return "unavailable"
+		}
+		if job.State != "queued" && job.State != "running" {
+			return job.State
+		}
+		select {
+		case <-wait.Done():
+			return "timeout"
+		case <-tick.C:
+		}
+	}
+}
 func (d *chaosDemo) cycle(ctx context.Context, host, owner string) error {
 	address, cred, err := liveDemoTarget(d.runner.store, d.runner.credentials, host)
 	if err != nil {
 		return err
 	}
+	d.mu.Lock()
+	d.discussion = ""
+	d.mu.Unlock()
 	d.stage("chaos", host, "", "카오스 에이전트 → 시험 노드 · 전용 transient 장애 생성")
 	finish := d.activities.begin("chaos", "execution", "실습 전용 서비스 장애 생성", d.activities.targets([]string{host}))
 	var incident core.Incident
@@ -85,6 +116,22 @@ func (d *chaosDemo) cycle(ctx context.Context, host, owner string) error {
 	if plan.Kind != "training-reset-failed" {
 		return errors.New("실습 전용 복구안이 아닙니다")
 	}
+	d.crew.hand(id, "observer", "proposer", "observed", "SSH로 시험 서비스 실패 확인", time.Time{})
+	if d.discuss {
+		d.mu.Lock()
+		d.discussion = "running"
+		d.mu.Unlock()
+		d.stage("proposer", host, id, "Local LLM 토론 · 조사와 복구 제안 교차 검토")
+		state := d.review(ctx, incident, plan)
+		d.mu.Lock()
+		d.discussion = state
+		d.mu.Unlock()
+		if state == "succeeded" {
+			d.stage("auditor", host, id, "Local LLM 토론 완료 · 전용 복구안 확인")
+		} else {
+			d.stage("auditor", host, id, "Local LLM 토론 미완료 · 승인된 시험 장애만 정리")
+		}
+	}
 	inventory, err := d.runner.inventoryFor(incident)
 	if err != nil {
 		return err
@@ -102,6 +149,7 @@ func (d *chaosDemo) cycle(ctx context.Context, host, owner string) error {
 		return e
 	}
 	d.stage("auditor", host, id, "감사: 시연 시작 승인·전용 유닛·대상·런북 지문 점검")
+	d.crew.hand(id, "auditor", "executor", "approved", "시연 승인 확인 · 전용 Ansible 점검 및 정리", time.Time{})
 	for _, mode := range []string{"check", "execute"} {
 		incident, _ = d.runner.store.Get(id)
 		d.stage("autopilot", host, id, map[string]string{"check": "시연 오토파일럿 · 생성된 Ansible 사전 점검", "execute": "시연 오토파일럿 · 0% 목표로 자동 운행중 · 전용 시험 장애 정리"}[mode])
@@ -115,6 +163,7 @@ func (d *chaosDemo) cycle(ctx context.Context, host, owner string) error {
 			return e
 		}
 	}
+	d.crew.hand(id, "executor", "verifier", "executed", "Ansible 실행 완료 · SSH 재검증 요청", time.Time{})
 	d.stage("auditor", host, id, "복구 결과 검증 · SSH 실제 상태 두 번 확인·journal 수집")
 	task, _ = d.runner.store.GeneratedTask(task.ID)
 	verification, err := d.runner.verifyTask(ctx, task)
@@ -124,7 +173,14 @@ func (d *chaosDemo) cycle(ctx context.Context, host, owner string) error {
 	if !verification.Recovered {
 		return errors.New("실제 시험 장애 복구 확인 실패")
 	}
-	d.stage("autopilot", host, id, "시험 장애 복구 확인 완료 · 다음 무작위 대상 준비")
+	if closed, ok := d.runner.store.Get(id); !ok || closed.Status != "resolved" {
+		return errors.New("복구 후 자동 종결 미확인")
+	}
+	d.crew.hand(id, "verifier", "", "verification", "SSH 재확인 2회 통과 · 시험 서비스 실패 해제", time.Time{})
+	if d.crew != nil {
+		d.crew.confirmCrew(id)
+	}
+	d.stage("autopilot", host, id, "시험 장애 복구 검증 및 자동 종결 완료")
 	return nil
 }
 func (d *chaosDemo) loop(hosts []string, limit int, owner string) {
@@ -135,7 +191,13 @@ func (d *chaosDemo) loop(hosts []string, limit int, owner string) {
 		d.mu.Lock()
 		stop := d.Stopping
 		d.mu.Unlock()
-		if stop {
+		if stop || ctx.Err() != nil {
+			return
+		}
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < 4*time.Minute {
+			d.mu.Lock()
+			d.Stage = "남은 시연 시간 부족 · 새 장애 생성 중지"
+			d.mu.Unlock()
 			return
 		}
 		host := hosts[rand.IntN(len(hosts))]
@@ -144,7 +206,7 @@ func (d *chaosDemo) loop(hosts []string, limit int, owner string) {
 			d.Error = err.Error()
 			d.Stage = "시연 중단 · 장애 및 실행 기록 확인"
 			d.mu.Unlock()
-			d.stage("auditor", host, "", "시연 실패 · "+err.Error())
+			d.stage("auditor", host, d.IncidentID, "시연 실패 · "+err.Error())
 			return
 		}
 		d.mu.Lock()
@@ -157,11 +219,11 @@ func (d *chaosDemo) loop(hosts []string, limit int, owner string) {
 		}
 	}
 	d.mu.Lock()
-	d.Stage = "시연 완료 · 모든 회차 복구 검증 통과"
+	d.Stage = "시연 완료 · 모든 회차 복구 검증 및 자동 종결 완료"
 	d.mu.Unlock()
 }
-func registerChaosDemo(mux *http.ServeMux, runner *runbookService, activities *agentActivityRegistry, root string) {
-	d := &chaosDemo{runner: runner, activities: activities, Stage: "대기 · 실제 시연은 관리자 시작 필요"}
+func registerChaosDemo(mux *http.ServeMux, runner *runbookService, activities *agentActivityRegistry, root string, crew *conversationCoordinator) {
+	d := &chaosDemo{crew: crew, runner: runner, activities: activities, Stage: "대기 · 실제 시연은 관리자 시작 필요"}
 	admin := func(w http.ResponseWriter, r *http.Request) bool {
 		if root == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Incident-Token")), []byte(root)) != 1 {
 			http.Error(w, "administrator token required", 403)
@@ -177,6 +239,7 @@ func registerChaosDemo(mux *http.ServeMux, runner *runbookService, activities *a
 		var body struct {
 			Hosts    []string `json:"hosts"`
 			Cycles   int      `json:"cycles"`
+			Discuss  bool     `json:"discuss"`
 			Approved bool     `json:"approved"`
 		}
 		if !decode(w, r, &body) {
@@ -206,6 +269,9 @@ func registerChaosDemo(mux *http.ServeMux, runner *runbookService, activities *a
 		d.Running = true
 		d.Stopping = false
 		d.Completed = 0
+		d.discuss = body.Discuss
+		d.discussion = ""
+		d.Host, d.IncidentID = "", ""
 		d.Limit = body.Cycles
 		d.Error = ""
 		d.Stage = "시연 시작 승인 · 시험 노드 선택"

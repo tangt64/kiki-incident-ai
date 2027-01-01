@@ -67,14 +67,21 @@ func readGPU(ctx context.Context) *gpuSample {
 }
 
 type localModelHealth struct {
-	GPU         *gpuSample             `json:"gpu,omitempty"`
-	Attempts    agentInferenceAttempts `json:"agent_attempts"`
-	Connection  string                 `json:"connection"`
-	Inference   string                 `json:"inference"`
-	Queue       string                 `json:"queue"`
-	Model       string                 `json:"model,omitempty"`
-	CheckedAt   *time.Time             `json:"checked_at,omitempty"`
-	LastSuccess *time.Time             `json:"last_success,omitempty"`
+	MeanGPU       int                    `json:"gpu_mean"`
+	MeanResponse  int64                  `json:"mean_response_ms"`
+	Waiting       int                    `json:"waiting"`
+	Active        int                    `json:"active"`
+	Limit         int                    `json:"limit"`
+	WaitTimeouts  int64                  `json:"wait_timeouts"`
+	ModelTimeouts int64                  `json:"model_timeouts"`
+	GPU           *gpuSample             `json:"gpu,omitempty"`
+	Attempts      agentInferenceAttempts `json:"agent_attempts"`
+	Connection    string                 `json:"connection"`
+	Inference     string                 `json:"inference"`
+	Queue         string                 `json:"queue"`
+	Model         string                 `json:"model,omitempty"`
+	CheckedAt     *time.Time             `json:"checked_at,omitempty"`
+	LastSuccess   *time.Time             `json:"last_success,omitempty"`
 }
 
 type agentModelStatus struct {
@@ -96,6 +103,14 @@ func (s *llmSettings) probe(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.value == config {
+		if gpu != nil && gpu.At.After(s.budget.sampled) {
+			if gpu.At.Sub(s.budget.sampled) > 45*time.Second {
+				s.budget.smooth = float64(gpu.Percent)
+			} else {
+				s.budget.smooth = .6*s.budget.smooth + .4*float64(gpu.Percent)
+			}
+			s.budget.sampled = gpu.At
+		}
 		s.health = localModelHealth{GPU: gpu, Connection: state, CheckedAt: &now, Model: config.Model}
 	}
 }
@@ -181,6 +196,14 @@ func (s *llmSettings) modelHealth(status agent.Status) localModelHealth {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	result := s.health
+	b := &s.budget
+	result.MeanGPU = int(b.smooth + .5)
+	result.MeanResponse = b.elapsedMS / max(1, b.completed)
+	result.Waiting = b.waiting
+	result.Active = len(b.slots)
+	result.Limit = b.limit(result.GPU)
+	result.WaitTimeouts = b.waitFailures
+	result.ModelTimeouts = b.modelFailures
 	result.Attempts = s.attempts
 	result.Model = s.value.Model
 	if s.value.URL == "" {

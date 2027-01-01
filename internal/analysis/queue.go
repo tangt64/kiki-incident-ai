@@ -90,8 +90,9 @@ func (q *Queue) Submit(task Task) (core.AnalysisJob, error) {
 	previous, ok := q.store.LatestAnalysis(task.Job.Key)
 	// Scheduled work shares a per-key budget even when each poll has a new ID.
 	// Manual requests, config changes and different signals bypass the interval.
-	retryDiscussion := task.Job.Kind == "discussion" && previous.State == "stale" && !reflect.DeepEqual(previous.Observations, task.Job.Observations)
-	if ok && !retryDiscussion && task.MinInterval > 0 && task.Job.SignalVersion != "" && previous.SignalVersion == task.Job.SignalVersion && previous.ConfigVersion == task.Job.ConfigVersion && previous.State != "interrupted" && previous.State != "cancelled" {
+	retryStale := previous.State == "stale" && (task.Job.Kind == "discussion" && !reflect.DeepEqual(previous.Observations, task.Job.Observations) ||
+		task.Job.Kind == "node" && task.Job.ObservationID != "" && previous.ObservationID != task.Job.ObservationID)
+	if ok && !retryStale && task.MinInterval > 0 && task.Job.SignalVersion != "" && previous.SignalVersion == task.Job.SignalVersion && previous.ConfigVersion == task.Job.ConfigVersion && previous.State != "interrupted" && previous.State != "cancelled" {
 		if previous.State == "queued" || previous.State == "running" || time.Since(previous.QueuedAt) < task.MinInterval {
 			return previous, nil
 		}

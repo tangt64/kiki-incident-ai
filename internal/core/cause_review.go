@@ -40,6 +40,12 @@ func classifyEvidence(i Incident, e Evidence) (string, string) {
 		return "Loki 조회 취소", "동일 컨테이너의 실제 검색과 최신 로그 전진 확인 필요"
 	case i.Unit == "session.scope" && strings.HasPrefix(m, "Read error from remote host ") && strings.HasSuffix(m, "Connection reset by peer"):
 		return "SSH 연결 종료", "원본 세션 종료와 동일 출발지의 후속 인증 확인 필요"
+	case i.Unit == "sshd.service" && e.Process == "sshd-session" && m == "error: send_error: write: Connection reset by peer":
+		return "SSH 연결 종료", "상대측 연결 초기화 · sshd 설정·최근 접속과 재발 여부 확인"
+	case i.Unit == "podman-restart.service" && e.Process == "conmon" && strings.Contains(m, "unable to get stream rates from ingester"):
+		return "Loki 수집 지연", "동일 컨테이너와 수집 링·최신 로그 전진 여부 확인"
+	case i.Unit == "kiki-keycloak-octavia-apply.service" && e.Process == "systemd":
+		return "동기화 타이머", "후속 실행 결과와 재발 여부 확인"
 	case i.Unit == "sshd.service" || strings.Contains(m, "password check failed"):
 		return "SSH 인증 거부", "보안 검토 필요 · 접속 성공만으로 종결하지 않음"
 	case strings.HasPrefix(i.Unit, "libpod-conmon-"):

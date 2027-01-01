@@ -39,6 +39,11 @@ type Event struct {
 }
 
 type Evidence struct {
+	FirstObserved    string `json:"first_observed,omitempty"`
+	RepeatCount      int    `json:"repeat_count,omitempty"`
+	MemoryPressure   bool   `json:"memory_pressure,omitempty"`
+	RootDiskPressure bool   `json:"root_disk_pressure,omitempty"`
+
 	SessionUnit string    `json:"session_unit,omitempty"`
 	Process     string    `json:"process,omitempty"`
 	Container   string    `json:"container,omitempty"`
@@ -76,6 +81,7 @@ type AutomaticRepairStep struct {
 }
 
 type Incident struct {
+	ArchivedServiceEvidence bool                 `json:"archived_service_evidence,omitempty"`
 	UserSignalSource        string               `json:"user_signal_source,omitempty"`
 	CauseChecks             []CauseReview        `json:"cause_checks,omitempty"`
 	CauseCheckedAt          time.Time            `json:"cause_checked_at,omitempty"`
@@ -950,6 +956,7 @@ func (s *Store) List() []Incident {
 				out[i].Evidence[j].Severity = levels[out[i].Evidence[j].EventID]
 			}
 		}
+		displayObservedCause(&out[i])
 		out[i].ResponseDecision = s.effectiveResponseDecision(out[i])
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
@@ -1064,6 +1071,7 @@ func (s *Store) Get(id string) (Incident, bool) {
 	defer s.mu.Unlock()
 	for _, v := range s.state.Incidents {
 		if v.ID == id {
+			displayObservedCause(&v)
 			v.ResponseDecision = s.effectiveResponseDecision(v)
 			return v, true
 		}

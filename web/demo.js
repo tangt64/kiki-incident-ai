@@ -96,13 +96,14 @@
       const item = document.createElement('div');
       item.className = `demo-speech ${stages[i].role}`;
       const speaker = document.createElement('strong');
-      speaker.textContent = `${({ 검사: '⌕', 조치: '⚒', 감사: '⬡', 운영자: '▣', 실행:'▶', 오토파일럿:'🤖' })[line[0]]} ${line[0]}`;
+      const role=({검사:'observer',조치:'proposer',감사:'auditor',운영자:'user',실행:'executor',오토파일럿:'autopilot'})[line[0]];
+      speaker.append(conversationAvatar(role),document.createTextNode(' '+line[0]));
       const text = document.createElement('p');
       text.textContent = line[1];
       item.append(speaker, text);
       box.append(item);
     }
-    if($('demo-order').value==='random'){const line=document.createElement('div');line.className='demo-speech chaos';const title=document.createElement('strong'),text=document.createElement('p');title.textContent='😈 카오스 에이전트 · 시뮬레이션';text.textContent=stageIndex<6?'무작위 시나리오: '+scenario.host+'의 '+scenario.name+'를 만들었어요. 복구 과정은 시연 데이터입니다.':'이번 시연이 끝났어요. 다음 무작위 장애를 준비합니다.';line.append(title,text);box.append(line);if(stageIndex>=2){const pilot=document.createElement('div');pilot.className='demo-speech autopilot';pilot.textContent=scenario.blocked?'🤖 실행 보류 · 미해결 유지':scenario.watchOnly?'🤖 자원 경고 관찰 · 변경 보류':'🤖 0% 목표로 자동 운행중 · 시뮬레이션';box.append(pilot)}}
+    if($('demo-order').value==='random'){const line=document.createElement('div');line.className='demo-speech chaos';const title=document.createElement('strong'),text=document.createElement('p');title.textContent='카오스 에이전트 · 시뮬레이션';text.textContent=stageIndex<6?'무작위 시나리오: '+scenario.host+'의 '+scenario.name+'를 만들었어요. 복구 과정은 시연 데이터입니다.':'이번 시연이 끝났어요. 다음 무작위 장애를 준비합니다.';line.append(title,text);box.append(line);if(stageIndex>=2){const pilot=document.createElement('div');pilot.className='demo-speech autopilot';pilot.textContent=scenario.blocked?'실행 보류 · 미해결 유지':scenario.watchOnly?'자원 경고 관찰 · 변경 보류':'0% 목표로 자동 운행중 · 시뮬레이션';box.append(pilot)}}
     if (!box.childElementCount) box.textContent = '근거가 수집되면 에이전트 검토가 시작됩니다.';
     box.scrollTop = box.scrollHeight;
     $('demo-intro').textContent = `${scenario.host} · ${scenario.unit} · ${scenario.severity} · 전체 대응 흐름을 반복 재생합니다.`;

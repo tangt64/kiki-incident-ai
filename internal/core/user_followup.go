@@ -53,7 +53,7 @@ func verifiableDomain(code string) bool {
 		return true
 	}
 	switch code {
-	case "perf", "unavailable":
+	case "perf", "unavailable", "migration", "pgbackup", "retention":
 		return true
 	case "proxy", "backend", "deploy", "verify", "health", "missions", "expire", "play", "capo", "scratch", "nginx", "bus", "stopped", "guard", "backup":
 		return true

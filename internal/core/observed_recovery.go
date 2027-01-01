@@ -54,7 +54,7 @@ func (s *Store) RecordObservedDiagnosis(id string, d ResponseDecision) error {
 
 // RecordServiceFailure links a current, structured systemd observation to the
 // same host/unit key used by journal correlation. It never executes a command.
-func (s *Store) RecordServiceFailure(host, unit string, evidence Evidence) (Incident, error) {
+func (s *Store) RecordServiceFailure(host, unit string, evidence Evidence, measurements ...map[string]float64) (Incident, error) {
 	if host == "" || !observedService.MatchString(unit) || evidence.Source != "systemd" || evidence.Time.IsZero() || time.Since(evidence.Time) > 3*time.Minute || evidence.Time.After(time.Now().Add(time.Minute)) {
 		return Incident{}, errors.New("fresh systemd service observation required")
 	}
@@ -64,15 +64,21 @@ func (s *Store) RecordServiceFailure(host, unit string, evidence Evidence) (Inci
 		return Incident{}, errors.New("node was removed")
 	}
 	evidence.Severity = "critical"
+	if len(measurements) > 0 {
+		evidence.MemoryPressure = measurements[0]["memory_percent"] >= 90
+		evidence.RootDiskPressure = measurements[0]["disk_percent"] >= 90
+	}
 	key := host + "|" + unit
 	for i := range s.state.Incidents {
 		v := &s.state.Incidents[i]
 		if v.Key == key && v.NodeID == s.nodeIDLocked(host) && v.Status != "resolved" {
 			v.Unit = unit
 			v.LastSeen = evidence.Time
-			v.Evidence = append(v.Evidence, evidence)
-			if len(v.Evidence) > 100 {
-				v.Evidence = append([]Evidence(nil), v.Evidence[len(v.Evidence)-100:]...)
+			recordObservation(v, evidence)
+			if len(v.Evidence) > activeEvidenceLimit*2 {
+				if err := s.compactEvidenceLocked(); err != nil {
+					return Incident{}, err
+				}
 			}
 			if err := s.save(); err != nil {
 				return Incident{}, err
@@ -177,4 +183,33 @@ func (s *Store) ReconcileMonitoringRecovery(host string) error {
 		}
 	}
 	return nil
+}
+
+// Combine only identical observations without journal event IDs. Never discard a distinct cause.
+func recordObservation(v *Incident, e Evidence) {
+	if e.EventID == "" && !e.Time.IsZero() {
+		for n := len(v.Evidence) - 1; n >= 0; n-- {
+			old := v.Evidence[n]
+			if old.EventID != "" || old.Time.After(e.Time) {
+				continue
+			}
+			key := old
+			key.Time = e.Time
+			key.FirstObserved = ""
+			key.RepeatCount = 0
+			if key != e {
+				continue
+			}
+			e.FirstObserved = old.FirstObserved
+			if e.FirstObserved == "" {
+				e.FirstObserved = old.Time.UTC().Format(time.RFC3339Nano)
+			}
+			e.RepeatCount = old.RepeatCount + 1
+			rows := append([]Evidence(nil), v.Evidence...)
+			rows[n] = e
+			v.Evidence = rows
+			return
+		}
+	}
+	v.Evidence = append(v.Evidence, e)
 }

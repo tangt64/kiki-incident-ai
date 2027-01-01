@@ -28,6 +28,22 @@ func assessUserDomain(r core.CauseReview, h *core.HostHistory, x, y hostSample) 
 		return pairedSignal(r, h, x, y, r.Domain), note
 	}
 	switch r.Domain {
+	case "migration":
+		if len(h.Migrations) == 0 || len(x.Migrations) != len(h.Migrations) || len(y.Migrations) != len(h.Migrations) || len(h.Groups[r.Kind]) != r.Count || r.Count == 0 {
+			return false, ""
+		}
+		for _, id := range h.Migrations {
+			t := x.Migrations[id]
+			if t <= r.Last.Unix() || t > x.At || t != y.Migrations[id] {
+				return false, ""
+			}
+		}
+		return true, "동일 VM·프로젝트 삭제 감사와 원본 작업 보존, 대기열 제거 및 15분 이상 미재발 확인 · 이전 성공 여부 미확정"
+	case "scratch", "backup", "retention":
+		return backupChecked(r.Domain, r.Last, x, y), backupNotes[r.Domain]
+	case "pgbackup":
+		return x.Backup > r.Last.Unix() && x.Backup <= x.At && x.Backup == y.Backup, "실패 후 백업 재실행 성공 · 카탈로그와 인증된 암호화 왕복 검증, 파일 크기 및 키 보존 2회 확인 · 전체 복원·알림 별도"
+
 	case "perf":
 		entries := h.Groups[r.Kind]
 		if len(entries) != r.Count || len(entries) == 0 || len(h.AppIDs) == 0 || !routes || !fullContainer.MatchString(x.Generation) || x.Generation != y.Generation {

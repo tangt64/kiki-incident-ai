@@ -57,9 +57,10 @@ func (c *conversationCoordinator) confirmCrew(id string) {
 }
 
 type inferenceWaiter struct {
-	role  string
-	low   bool
-	since time.Time
+	role   string
+	low    bool
+	since  time.Time
+	urgent bool
 }
 
 func gpuPressure(g *gpuSample) bool {
@@ -67,15 +68,18 @@ func gpuPressure(g *gpuSample) bool {
 		return false
 	}
 	age := time.Since(g.At)
-	return age >= 0 && age < 45*time.Second && (g.Percent >= 90 || g.Total > 0 && g.Used*100 >= g.Total*96)
+	return age >= 0 && age < 45*time.Second && g.Percent >= 90
 }
 
 type inferenceBudget struct {
-	queue                  []*inferenceWaiter
-	wake                   chan struct{}
-	slots                  chan struct{}
-	waiting, peak          int
-	delayed, calls, tokens map[string]int
+	smooth                                            float64
+	sampled                                           time.Time
+	waitFailures, modelFailures, elapsedMS, completed int64
+	queue                                             []*inferenceWaiter
+	wake                                              chan struct{}
+	slots                                             chan struct{}
+	waiting, peak                                     int
+	delayed, calls, tokens                            map[string]int
 }
 
 func crewLimit() int {
@@ -89,22 +93,45 @@ func crewLimit() int {
 // 앞선 일반 요청은 순서를 유지한다. 오래 기다린 백그라운드 작업도 여유가 생기면 진행한다.
 func (b *inferenceBudget) first(hot bool) *inferenceWaiter {
 	var next *inferenceWaiter
+	score := -1
 	for _, w := range b.queue {
-		if !w.low {
-			return w
+		age := time.Since(w.since)
+		if w.low && hot && age < 30*time.Second {
+			continue
 		}
-		if !hot && next == nil {
+		rank := 0
+		if w.urgent {
+			rank = 1
+		}
+		if !w.low {
+			rank = 2
+		}
+		if age >= 30*time.Second {
+			rank = 3
+		}
+		if rank > score {
 			next = w
-			if time.Since(w.since) > 30*time.Second {
-				return w
-			}
+			score = rank
 		}
 	}
 	return next
 }
+func (b *inferenceBudget) limit(g *gpuSample) int {
+	n := cap(b.slots)
+	if n == 0 {
+		n = crewLimit()
+	}
+	if g != nil && time.Since(g.At) >= 0 && time.Since(g.At) < 45*time.Second && (g.Percent >= 80 || b.smooth >= 80 || g.Total > 0 && g.Used*100 >= g.Total*90) {
+		return 1
+	}
+	return n
+}
 func (b *inferenceBudget) notify() { close(b.wake); b.wake = make(chan struct{}) }
 
 func (s *llmSettings) acquire(ctx context.Context, role string, low bool) (context.Context, func(), error) {
+	return s.acquirePriority(ctx, role, low, false)
+}
+func (s *llmSettings) acquirePriority(ctx context.Context, role string, low, urgent bool) (context.Context, func(), error) {
 	s.mu.Lock()
 	b := &s.budget
 	if b.slots == nil {
@@ -118,7 +145,7 @@ func (s *llmSettings) acquire(ctx context.Context, role string, low bool) (conte
 		s.mu.Unlock()
 		return ctx, nil, errors.New("추론 요청 대기열이 가득 찼습니다")
 	}
-	w := &inferenceWaiter{role, low, time.Now()}
+	w := &inferenceWaiter{role, low, time.Now(), urgent}
 	b.queue = append(b.queue, w)
 	b.waiting++
 	defer func() {
@@ -137,16 +164,17 @@ func (s *llmSettings) acquire(ctx context.Context, role string, low bool) (conte
 		if err := ctx.Err(); err != nil {
 			return ctx, nil, err
 		}
-		hot := gpuPressure(s.health.GPU)
+		g := s.health.GPU
+		hot := gpuPressure(g)
+		// High VRAM residency alone serializes inference. Debounce concurrent compute briefly.
+		if g != nil && time.Since(g.At) >= 0 && time.Since(g.At) < 45*time.Second && g.Total > 0 && g.Used*100 >= g.Total*96 && g.Percent >= 50 && time.Since(w.since) < 250*time.Millisecond {
+			hot = true
+		}
 		if hot && low && !delayed {
 			b.delayed[role]++
 			delayed = true
 		}
-		limit := cap(b.slots)
-		if g := s.health.GPU; g != nil && time.Since(g.At) >= 0 && time.Since(g.At) < 45*time.Second &&
-			(g.Percent >= 80 || g.Total > 0 && g.Used*100 >= g.Total*90) {
-			limit = 1
-		}
+		limit := b.limit(g)
 		if len(b.slots) < limit && b.first(hot) == w {
 			b.slots <- struct{}{}
 			b.calls[role]++
@@ -248,7 +276,7 @@ func (c *conversationCoordinator) crewFeed(w http.ResponseWriter) {
 	for _, w := range b.queue {
 		roles[w.role]++
 	}
-	view := map[string]any{"gpu_pressure": gpuPressure(s.health.GPU), "queued_roles": roles, "events": events, "activity": a, "discussion": c.activities.discussionStatuses(), "gpu": s.health.GPU, "active": len(b.slots), "limit": max(cap(b.slots), crewLimit()), "waiting": b.waiting, "peak": b.peak, "deferred": clone(b.delayed), "calls": clone(b.calls), "tokens": clone(b.tokens)}
+	view := map[string]any{"gpu_pressure": gpuPressure(s.health.GPU), "queued_roles": roles, "events": events, "activity": a, "discussion": c.activities.discussionStatuses(), "gpu": s.health.GPU, "active": len(b.slots), "limit": b.limit(s.health.GPU), "gpu_mean": int(b.smooth + 0.5), "mean_response_ms": b.elapsedMS / max(b.completed, 1), "wait_timeouts": b.waitFailures, "model_timeouts": b.modelFailures, "waiting": b.waiting, "peak": b.peak, "deferred": clone(b.delayed), "calls": clone(b.calls), "tokens": clone(b.tokens)}
 	s.mu.RUnlock()
 	if c.store != nil {
 		for _, j := range c.store.AnalysisJobs(32) {
@@ -266,7 +294,11 @@ func (c *conversationCoordinator) crewFeed(w http.ResponseWriter) {
 			case "stale":
 				reason = "근거·설정 변경 또는 유효기간 경과로 결과 폐기"
 			}
-			if strings.Contains(j.Error, "추론 대기 실패") {
+			if strings.Contains(j.Error, "추론 대기 시간 초과") {
+				reason = "추론 대기 시간 초과"
+			} else if strings.Contains(j.Error, "모델 응답 시간 초과") {
+				reason = "모델 응답 시간 초과"
+			} else if strings.Contains(j.Error, "추론 대기 실패") {
 				reason = "추론 대기 실패"
 			} else if strings.Contains(j.Error, "deadline exceeded") {
 				reason = "분석 시간 초과"

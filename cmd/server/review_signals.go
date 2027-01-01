@@ -26,7 +26,10 @@ func checkedObservation(q observedQuery, first, second string) string {
 	if !ok || !ok2 || boot == "" || boot != next || a == "" || b == "" {
 		return ""
 	}
-	if q.Kind == "loki-query" {
+	if q.Kind == "ssh-write-reset" && a != "quiet" || q.Kind == "timer-recovered" && a != "completed" {
+		return ""
+	}
+	if q.Kind == "loki-query" || q.Kind == "loki-rates" {
 		prev, err := strconv.ParseInt(a, 10, 64)
 		now, err2 := strconv.ParseInt(b, 10, 64)
 		if err != nil || err2 != nil || prev <= 0 || now <= prev {
@@ -106,6 +109,69 @@ func pairedDenials(extra, primary core.Incident) bool {
 
 // 종결할 수 있는 신호의 전체 형태를 검사한다. 모호한 인증 실패나
 // 컨테이너 stderr 일반 경고에는 이 규칙을 적용하지 않는다.
+var rateDeadline = regexp.MustCompile(`^level=error ts=[0-9T:.Z+-]+ caller=ratestore\.go:[0-9]+ msg="unable to get stream rates from ingester" ingester=([0-9.]+):9095 err="rpc error: code = DeadlineExceeded desc = context deadline exceeded"$`)
+
+func isolatedServiceSignal(i core.Incident) string {
+	if len(i.Evidence) == 0 || time.Since(i.LastSeen) < 30*time.Minute || i.LastSeen.IsZero() {
+		return ""
+	}
+	last := false
+	timeout := false
+	for _, e := range i.Evidence {
+		if e.EventID == "" || !strings.HasPrefix(e.Source, "ssh-journal:") || e.Source != i.Evidence[0].Source || e.Time.IsZero() || e.Time.After(i.LastSeen) || e.SessionUnit != "" || e.MemoryPressure || e.RootDiskPressure {
+			return ""
+		}
+		if e.Time.Equal(i.LastSeen) {
+			last = true
+		}
+		m := strings.TrimSpace(e.Message)
+		switch i.Unit {
+		case "sshd.service":
+			if len(i.Evidence) != 1 || e.Process != "sshd-session" || e.Container != "" || e.Severity != "error" || m != "error: send_error: write: Connection reset by peer" {
+				return ""
+			}
+		case "podman-restart.service":
+			if !fullContainer.MatchString(e.Container) || e.Container != i.Evidence[0].Container || e.Process != "conmon" || e.Severity != "error" {
+				return ""
+			}
+			match := rateDeadline.FindStringSubmatch(m)
+			if match == nil {
+				return ""
+			}
+			if _, err := netip.ParseAddr(match[1]); err != nil {
+				return ""
+			}
+		case "kiki-keycloak-octavia-apply.service":
+			if e.Process != "systemd" || e.Container != "" || e.Severity != "error" && e.Severity != "warning" {
+				return ""
+			}
+			switch m {
+			case i.Unit + ": start operation timed out. Terminating.", i.Unit + ": Failed with result 'timeout'.":
+				timeout = true
+			case "Failed to start Synchronize Octavia HA sources to the Keycloak backend.", i.Unit + ": Main process exited, code=killed, status=15/TERM":
+			default:
+				return ""
+			}
+		default:
+			return ""
+		}
+	}
+	if !last {
+		return ""
+	}
+	switch i.Unit {
+	case "sshd.service":
+		return "ssh-write-reset"
+	case "podman-restart.service":
+		return "loki-rates"
+	case "kiki-keycloak-octavia-apply.service":
+		if timeout {
+			return "timer-recovered"
+		}
+	}
+	return ""
+}
+
 var rejectedRoot = regexp.MustCompile(`^Failed password for root from ([0-9A-Fa-f:.]+) port [0-9]{1,5} ssh2$`)
 var pamRoot = regexp.MustCompile(`^pam_unix\(sshd:auth\): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=([0-9A-Fa-f:.]+) +user=root$`)
 var peerReset = regexp.MustCompile(`^Read error from remote host [0-9a-fA-F:.]+ port [0-9]{1,5}: Connection reset by peer$`)
@@ -118,6 +184,11 @@ func specificObservation(i core.Incident) (q observedQuery) {
 	q.At = i.LastSeen.Unix()
 	q.Unit = i.Unit
 	if i.Key != i.Host+"|"+i.Unit {
+		return
+	}
+	if kind := isolatedServiceSignal(i); kind != "" {
+		q.Kind = kind
+		q.Container = i.Evidence[0].Container
 		return
 	}
 	age := time.Since(i.LastSeen)

@@ -469,7 +469,7 @@ def observed_checks(items):
     timers = user("systemctl", "--user", "list-units", "--all", "--no-legend", "--plain", "*.timer")
     pam = verify_pam()
     accepted = None
-    if any(v.get("Kind") in ("root-denied", "reset") for v in items.values()):
+    if any(v.get("Kind") in ("root-denied", "reset", "ssh-write-reset") for v in items.values()):
         try:
             accepted = ssh_window()
         except (ValueError, KeyError, TypeError, OSError):
@@ -482,7 +482,11 @@ def observed_checks(items):
             return
         if kind in ("root-denied", "reset"):
             return ssh_proof(q, accepted, pam)
-        if kind == "loki-query":
+        if kind == "ssh-write-reset" and unit == "sshd.service" and accepted and read("sshd", "-t") == "":
+            return "quiet"
+        if kind == "timer-recovered" and unit == "kiki-keycloak-octavia-apply.service":
+            return timer_recovered(unit,stamp)
+        if kind in ("loki-query","loki-rates"):
             return loki_proof(q)
         if kind == "timer" and cid not in inventory and timer_retired(user, child, cid, stamp, states, inventory, good, timers):
             return "retired"

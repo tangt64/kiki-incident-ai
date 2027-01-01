@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"reflect"
 	"time"
 )
 
@@ -228,6 +229,9 @@ func (s *Store) FollowUp(parentID, parentTaskID string, evidence []Evidence) (In
 	if parent == nil {
 		return Incident{}, errors.New("incident not found")
 	}
+	if parent.Demo || s.nodeIDLocked(parent.Host) == "" || !s.matchesNodeIDLocked(parent.Host, parent.NodeID) {
+		return Incident{}, errors.New("incident does not match the registered node")
+	}
 	for _, t := range s.state.GeneratedTasks {
 		if t.ParentTaskID == parentTaskID {
 			for _, v := range s.state.Incidents {
@@ -238,7 +242,7 @@ func (s *Store) FollowUp(parentID, parentTaskID string, evidence []Evidence) (In
 		}
 	}
 	now := time.Now().UTC()
-	v := Incident{ID: newID("inc-"), Key: parent.Key + "/follow-up/" + newID(""), Title: parent.Title + " · 재진단", Host: parent.Host, Unit: parent.Unit, Status: "open", FirstSeen: now, LastSeen: now, Evidence: evidence, Related: []string{parentID}}
+	v := Incident{ID: newID("inc-"), NodeID: s.nodeIDLocked(parent.Host), Environment: parent.Environment, Key: parent.Key + "/follow-up/" + newID(""), Title: parent.Title + " · 재진단", Host: parent.Host, Unit: parent.Unit, Status: "open", FirstSeen: now, LastSeen: now, Evidence: evidence, Related: []string{parentID}}
 	s.state.Incidents = append(s.state.Incidents, v)
 	if err := s.save(); err != nil {
 		s.state.Incidents = s.state.Incidents[:len(s.state.Incidents)-1]
@@ -287,14 +291,11 @@ func (s *Store) VerifyServiceSnapshot(snapshot Incident, state, details string) 
 		if v.Status != "approved" || v.ApprovedBy == "" {
 			return errors.New("approved incident required")
 		}
-		success := false
-		for _, r := range v.RunbookRuns {
-			if r.Mode == "execute" && r.ExitCode == 0 {
-				success = true
-			}
+		if !reflect.DeepEqual(snapshot.RunbookRuns, v.RunbookRuns) {
+			return errors.New("execution history changed during verification")
 		}
-		if !success {
-			return errors.New("successful execution required")
+		if !latestExecutionSucceeded(*v) {
+			return errors.New("successful execution after the latest evidence required")
 		}
 		old := *v
 		now := time.Now().UTC()
@@ -310,12 +311,23 @@ func (s *Store) VerifyServiceSnapshot(snapshot Incident, state, details string) 
 	return errors.New("incident not found")
 }
 
+func latestExecutionSucceeded(v Incident) bool {
+	for i := len(v.RunbookRuns) - 1; i >= 0; i-- {
+		r := v.RunbookRuns[i]
+		if r.Mode == "execute" {
+			return r.ExitCode == 0 && !r.At.IsZero() && !r.At.Before(v.LastSeen)
+		}
+	}
+	return false
+}
+
 // ResolveTaskParents closes the same failure chain after the replacement is remotely verified.
 func (s *Store) ResolveTaskParents(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	previous := append([]Incident{}, s.state.Incidents...)
 	current := id
+	var verifiedAt time.Time
 	changed := false
 	for depth := 0; depth < 100; depth++ {
 		var child, parent *GeneratedTask
@@ -348,6 +360,14 @@ func (s *Store) ResolveTaskParents(id string) error {
 			}
 		}
 		if childIncident == nil || parentIncident == nil || childIncident.Status != "resolved" || childIncident.VerifiedAt == nil {
+			break
+		}
+		if verifiedAt.IsZero() {
+			verifiedAt = *childIncident.VerifiedAt
+		}
+		if childIncident.Demo || parentIncident.Demo || childIncident.Host != parentIncident.Host || childIncident.Unit != parentIncident.Unit ||
+			s.nodeIDLocked(childIncident.Host) == "" || !s.matchesNodeIDLocked(childIncident.Host, childIncident.NodeID) || !s.matchesNodeIDLocked(parentIncident.Host, parentIncident.NodeID) || parentIncident.LastSeen.IsZero() ||
+			parentIncident.LastSeen.After(verifiedAt) {
 			break
 		}
 		if parentIncident.Status != "resolved" {

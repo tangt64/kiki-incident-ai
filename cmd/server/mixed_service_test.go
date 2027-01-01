@@ -81,7 +81,7 @@ func TestResourceProof(t *testing.T) {
 		{"250", "bad", "api running healthy", false, false},
 	} {
 		read := func(_ context.Context, _ core.GeneratedTask, a ...string) ([]byte, error) {
-			return []byte(map[string]string{"cat": "MemTotal: 1000 kB\nMemAvailable: " + tc.mem + " kB", "df": "dev 1 2 3 " + tc.df + " /", "podman": tc.ctr}[a[0]]), nil
+			return []byte(map[string]string{"cat": "MemTotal: 1000 kB\nMemAvailable: " + tc.mem + " kB", "df": "dev 1 2 3 " + tc.df + " /", "sudo": tc.ctr}[a[0]]), nil
 		}
 		if note := r.probe(context.Background(), task, read, tc.pre); (note == "") != tc.pass {
 			t.Errorf("%+v %s", tc, note)
@@ -92,5 +92,95 @@ func TestResourceProof(t *testing.T) {
 		if !resources(i).unknown {
 			t.Error(v)
 		}
+	}
+}
+
+func TestBeta5EvidenceSurvivesAndOneshotCannotClose(t *testing.T) {
+	c, id, _ := autonomyFixture(t, "autonomous")
+	s := c.runbooks
+	o, e := openOperations(t.TempDir()+"/ops", s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	s.operations = o
+	i, _ := c.store.Get(id)
+	o.disk.Profiles[i.Host] = fleetProfile{Service: i.Unit, HealthPort: 8080}
+	var signal string
+	for n := 0; n < 110; n++ {
+		e := core.Evidence{Time: time.Now(), Source: "systemd", Message: "실패한 서비스: app.service loaded failed failed"}
+		var metrics map[string]float64
+		if n == 0 {
+			metrics = map[string]float64{"memory_percent": 95, "disk_percent": 96}
+		}
+		var err error
+		i, err = c.store.RecordServiceFailure(i.Host, i.Unit, e, metrics)
+		if n == 1 {
+			signal = i.DiscussionSignal()
+		} else if n > 1 && signal != i.DiscussionSignal() {
+			t.Fatal("repeat invalidated debate")
+		}
+		if err != nil || i.ID != id {
+			t.Fatal(err)
+		}
+	}
+	if !mixedService(i) || !resources(i).memory || !resources(i).disk || i.Evidence[len(i.Evidence)-1].RepeatCount != 108 {
+		t.Fatal("lost original measurements or repeats")
+	}
+	task := core.GeneratedTask{Host: i.Host, Unit: i.Unit, IncidentID: id}
+	for _, mode := range []string{"inactive", "active"} {
+		read := func(_ context.Context, _ core.GeneratedTask, args ...string) ([]byte, error) {
+			switch args[0] {
+			case "systemctl":
+				if strings.Contains(strings.Join(args, " "), "LoadState") {
+					return []byte("LoadState=loaded\nActiveState=inactive\nType=oneshot\nResult=success\nExecMainStatus=0\nExecMainStartTimestampMonotonic=1"), nil
+				}
+				return []byte(mode), nil
+			case "curl":
+				return []byte("200"), nil
+			case "cat":
+				return []byte("MemTotal: 1000 kB\nMemAvailable: 10 kB"), nil
+			case "df":
+				return []byte("dev 100 98 2 98% /"), nil
+			}
+			return []byte("ok"), nil
+		}
+		v, _, err := s.observeTaskRecovery(context.Background(), task, read)
+		if err != nil || v.Recovered {
+			t.Fatal(mode, v, err)
+		}
+	}
+	if _, ok := s.mixedProof(context.Background(), i, task, func(_ context.Context, _ core.GeneratedTask, args ...string) ([]byte, error) {
+		return []byte(map[string]string{"cat": "MemTotal: 1000 kB\nMemAvailable: 800 kB", "df": "dev 100 10 90 10% /", "curl": "302"}[args[0]]), nil
+	}); ok {
+		t.Fatal("redirect accepted")
+	}
+}
+func TestBeta5Classify(t *testing.T) {
+	for _, msg := range []string{"HTTP/1.1 503", "HTTP 503", "HTTP status 503", "GET /health returned 503", "disk usage / 95% · HTTP/1.1 503", "room service failed", "container api exited, container db failed"} {
+		i := core.Incident{Unit: "container-api.service", Evidence: []core.Evidence{{Message: "service failed " + msg}}}
+		if mixedService(i) == strings.HasPrefix(msg, "room") || resources(i).unknown != strings.HasPrefix(msg, "container") {
+			t.Error(msg, resources(i))
+		}
+	}
+}
+func TestBeta5ResidentAndFair(t *testing.T) {
+	s := &llmSettings{}
+	s.health.GPU = &gpuSample{Percent: 4, Used: 7940, Total: 8192, At: time.Now()}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, release, err := s.acquire(ctx, "observer", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	normal := &inferenceWaiter{since: time.Now(), low: true}
+	urgent := &inferenceWaiter{since: time.Now(), low: true, urgent: true}
+	b := inferenceBudget{queue: []*inferenceWaiter{normal, urgent}}
+	if b.first(false) != urgent || b.first(true) != nil {
+		t.Fatal("priority/thermal deferral")
+	}
+	normal.since = time.Now().Add(-31 * time.Second)
+	if b.first(true) != normal {
+		t.Fatal("starvation")
 	}
 }

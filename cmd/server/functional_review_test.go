@@ -31,8 +31,8 @@ func TestFunctionCoverage(t *testing.T) {
 		t.Fatal("ongoing user signal")
 	}
 	i.LastSeen = time.Now().Add(-time.Hour)
-	if !proofCovers(i) {
-		t.Fatal("quiet review")
+	if proofCovers(i) {
+		t.Fatal("silence alone cannot resolve migration")
 	}
 	i.Evidence[0].Message = "status: 500,"
 	if proofCovers(i) {

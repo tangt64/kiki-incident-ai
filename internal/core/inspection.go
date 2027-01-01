@@ -94,10 +94,26 @@ func (v NodeInspection) AnalysisSignal() string {
 // 외부 journal 이벤트와 실행·승인 변경은 동일 문구라도 새 근거다.
 func (v Incident) DiscussionSignal() string {
 	signals := []string{v.ID, v.NodeID, v.Host, v.Unit, v.Status, v.Environment, v.ApprovedBy, v.AutopilotPolicyVersion, v.AutoApprovedFingerprint, digestJSON(v.RunbookRuns)}
+	// A periodic SSH inspection can observe the same transient failure during
+	// a lab discussion. Keep the observation in history, but do not invalidate
+	// that discussion for this exact redundant systemd line.
+	lab := false
+	if !v.Demo && v.Unit == "kiki-demo-fault-agent.service" {
+		for _, e := range v.Evidence {
+			if e.Source == "demo-live" && strings.HasPrefix(e.Message, v.Unit+": failed ") {
+				lab = true
+				break
+			}
+		}
+	}
 	seen := map[string]bool{}
 	for _, e := range v.Evidence {
+		if lab && e.Source == "systemd" && e.EventID == "" && e.Severity == "critical" && e.Message == "실패한 서비스: "+v.Unit+" loaded failed failed /usr/bin/false" && !e.MemoryPressure && !e.RootDiskPressure && e.Container == "" && e.Process == "" && e.SessionUnit == "" {
+			continue
+		}
 		if e.Source == "systemd" && e.EventID == "" || e.Source == "autopilot-ssh" && e.Message == SSHFailureObservation {
 			e.Time, e.EventID = time.Time{}, ""
+			e.FirstObserved, e.RepeatCount = "", 0
 			key := digestJSON(e)
 			if seen[key] {
 				continue
@@ -243,9 +259,13 @@ func (s *Store) RecordMonitoringAlert(host, severity string, evidence []Evidence
 		v := &s.state.Incidents[i]
 		if v.Key == key && v.NodeID == s.nodeIDLocked(host) && v.Status != "resolved" {
 			v.LastSeen = now
-			v.Evidence = append(v.Evidence, evidence...)
-			if len(v.Evidence) > 100 {
-				v.Evidence = append([]Evidence(nil), v.Evidence[len(v.Evidence)-100:]...)
+			for _, e := range evidence {
+				recordObservation(v, e)
+			}
+			if len(v.Evidence) > activeEvidenceLimit*2 {
+				if err := s.compactEvidenceLocked(); err != nil {
+					return Incident{}, err
+				}
 			}
 			if err := s.save(); err != nil {
 				return Incident{}, err

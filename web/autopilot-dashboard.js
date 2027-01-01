@@ -12,7 +12,7 @@ function autoBadge(state,label){return autoElement('span',label||autoStateNames[
 function autoIncidentLink(id){const link=autoElement('a','장애 상세 확인');link.href='#incidents';link.onclick=()=>window.dispatchEvent(new CustomEvent('focus-incident',{detail:id}));return link}
 function clearAutopilotOverview(){
  autopilotData=null;
- $('auto-sweep').hidden=true;
+ $('auto-sweep').hidden=true;renderHandoff(null);
  for(const id of ['autopilot-result-count','autopilot-monitor-status','autopilot-goal'])$(id).textContent='';
  $('autopilot-risk-summary')?.remove();
 }
@@ -206,11 +206,85 @@ window.addEventListener('DOMContentLoaded',()=>{
 function renderBurstGoal(data){
  const g=data.goal,el=$('autopilot-goal');if(!el)return;if(!g){el.hidden=true;return}
  el.hidden=!data.policy.burst;
- el.textContent=(g.state==='running'?'🤖 0% 목표로 자동 운행중':g.state==='target_reached'?'✓ 현재 점검 기준 0% · 감시 지속':g.state==='waiting'?'집중 복구 대기 · 승인·범위·실행 조건 확인':'집중 복구 중지')+' · 현재 장애율 '+(g.fault_percent===null?'미확인':Number(g.fault_percent).toFixed(1)+'%')+' · 장애 '+g.faulty_nodes+' / 확인 '+g.known_nodes+'대 · 미확인 '+g.unknown_nodes+'대 · 주의 '+g.warning_nodes+'대';
+ el.textContent=(g.state==='running'?'0% 목표로 자동 운행중':g.state==='target_reached'?'✓ 현재 점검 기준 0% · 감시 지속':g.state==='waiting'?'집중 복구 대기 · 승인·범위·실행 조건 확인':'집중 복구 중지')+' · 현재 장애율 '+(g.fault_percent===null?'미확인':Number(g.fault_percent).toFixed(1)+'%')+' · 장애 '+g.faulty_nodes+' / 확인 '+g.known_nodes+'대 · 미확인 '+g.unknown_nodes+'대 · 주의 '+g.warning_nodes+'대';
  el.title=g.definition+' · 0%는 목표이며 복구 보장이 아닙니다.';
 }
 
+function handoffSummary(h,policy){
+ const issue={off:'미설정',config_error:'설정 파일 또는 권한 오류',storage_error:'전송 기록 오류 · 발송 중지'};
+ if(issue[h.mode])return '담당자 알림 · '+issue[h.mode];
+ const channels=[h.email&&'메일',h.webhook&&'메신저'].filter(Boolean).join(' + ');
+ const parts=['담당자 알림',h.mode==='preview'?'미리보기 (발송 안 함)':'발송 설정',channels,h.wait?'실패 즉시 · 보류 '+h.wait+'분 후':'실패 즉시 · 보류 시간은 규칙별 적용'];
+ if(!policy.enabled||policy.paused||policy.mode!=='autonomous')parts.push('자율 복구 비활성 · 발송 중지');
+ if(!h.checked)parts.push('첫 정기 평가 대기');
+ else{
+  parts.push('최근 평가 '+autoTime(h.checked),'대기 '+h.waiting+'건','발송 대상 '+h.due+'건');
+  if(h.mode==='on')parts.push('채널 접수 '+h.accepted+'건');
+  if(h.retry)parts.push('재시도 대기 '+h.retry+'건');
+  if(h.failed)parts.push('발송 실패 '+h.failed+'건');
+  if(h.unknown)parts.push('수신 여부 확인 필요 '+h.unknown+'건');
+  if(h.unrouted)parts.push('담당자 미지정 장애 '+h.unrouted+'건');
+ }
+ return parts.join(' · ');
+}
+function renderHandoff(h){
+ const sample=$('handoff-sample'),list=$('handoff-list');
+ if(!sample||!list)return;
+ sample.hidden=!h||incidentActor?.role!=='admin';
+ if(sample.hidden)sample.open=false;
+ sample.ontoggle=async()=>{
+  if(!sample.open||sample.hidden)return;
+  const output=$('handoff-example');
+  output.textContent='예시 불러오는 중…';
+  try{
+   const result=await call('/api/autopilot/handoff/preview');
+   output.replaceChildren();
+   for(const [label,steps] of [['미응답',result.unanswered],['2차 담당자 접수',result.acknowledged]]){
+    const row=autoElement('div','','sweep-row');
+    row.append(autoElement('strong',label));
+    const start=Date.parse(steps[0].received);
+    for(const step of steps){
+     const minute=Math.round((Date.parse(step.received)-start)/60000);
+     row.append(autoElement('span',(minute?'→ '+minute+'분 후 ':'시작 · ')+step.name+(step.acknowledged_by?' 접수 · 팀장 전달 중지':''),'meta'));
+    }
+    output.append(row);
+   }
+  }catch(e){output.textContent='미리보기를 불러오지 못했습니다. 다시 열어 주세요.'}
+ };
+ list.hidden=!h?.items?.length;
+ const key=JSON.stringify([h?.items,h?.mode,incidentActor?.id]);
+ if(key===list.dataset.state)return;
+ list.dataset.state=key;
+ list.replaceChildren();
+ for(const item of h?.items||[]){
+  const row=autoElement('div','','sweep-row');
+  const info=item.acknowledged_by?'처리 접수 · '+item.acknowledged_by+' · '+autoTime(item.acknowledged_at):
+   !item.received?'전달 전 · 채널 상태 확인':(h.mode==='preview'?'모의 전달':'채널 접수')+' · '+autoTime(item.received)+(item.next?' · 미접수 시 '+autoTime(item.next)+' 이후 '+item.next_name:' · 마지막 단계');
+  row.append(autoElement('strong',item.name),autoElement('span',item.host+' / '+(item.unit||item.id)),autoElement('span',info,'meta'),autoIncidentLink(item.id));
+  if(item.received&&!item.acknowledged_by){
+   const button=autoElement('button',h.mode==='preview'?'접수 시뮬레이션':'처리 접수');
+   button.type='button';
+   button.onclick=async()=>{
+    if(!confirm(item.id+' 담당자로 접수하고 다음 단계 알림을 중지할까요? 장애는 해결 처리되지 않습니다.'))return;
+    button.disabled=true;
+    try{
+     await call('/api/autopilot/handoff/ack','POST',{id:item.id});
+     button.textContent='접수 완료';
+     await loadAutopilot();
+    }catch(e){button.disabled=false;$('sweep-message').textContent=e.message}
+   };
+   row.append(button);
+  }
+  list.append(row);
+ }
+}
 function renderRecoverySweep(data){
+ renderHandoff(data.handoff && {...data.handoff,items:data.handoff_items});
+ const alertLine=$('sweep-handoff');
+ if(alertLine){
+  alertLine.hidden=!data.handoff||incidentActor?.role!=='admin';
+  alertLine.textContent=alertLine.hidden?'':handoffSummary(data.handoff,data.policy);
+ }
  const box=$('auto-sweep'),s=data.sweep;
  box.hidden=!s;
  if(!s)return;
@@ -251,6 +325,17 @@ function appendSweepDecision(row,r){
  const labels={checking:'점검 중',waiting:'대기',excluded:'제외',grouped:'동일 대상',observed:'관측',hold:'보류',review:'검토',assessed:'평가',alternative:'대안 검토',closed:'정상 복귀'};
  const box=autoElement('div','','sweep-result');
  box.append(autoElement('strong',r.stage==='alternative'?(r.job?'Museum 작업 · 승인 및 실행 상태 확인':'AI 검토용 초안 · 실행 안 됨'):labels[r.stage]||r.stage),autoElement('p',r.reason));
+ if(r.checks?.length){
+  const checks=autoElement('section','','cause-checks');
+  const count=r.checks.filter(c=>c.status==='확인').length;
+  checks.append(autoElement('strong','원인별 검증 '+count+' / '+r.checks.length));
+  for(const c of r.checks){
+   const line=autoElement('div',''); line.dataset.result=c.status;
+   line.append(autoElement('span',c.name),autoElement('small',c.owner),autoElement('b',c.status)); checks.append(line);
+  }
+  if(r.stage!=='closed')checks.append(autoElement('small','다음 정기 재평가에서 정책과 근거를 다시 확인합니다. 수동 재평가도 가능합니다.'));
+  box.append(checks);
+ }
  if(r.owner!==r.id){const link=autoIncidentLink(r.owner);link.textContent='대표 장애 보기 · '+r.owner;box.append(link)}
  if(r.sources?.length)box.append(autoElement('small','검증 지식 · '+r.sources.join(', ')));
  if(r.job||r.draft){

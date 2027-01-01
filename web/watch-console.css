@@ -32,3 +32,39 @@
 .ask-conversation-expanded #conversation-panel .conversation-message{max-width:88%}
 @media(max-width:700px){#conversation-panel .watch-conversation-controls{grid-template-columns:1fr}.ask-conversation-expanded #conversation-panel{height:auto;min-height:0;padding:14px}.ask-conversation-expanded #conversation-panel #conversation-list{height:380px}.ask-conversation-expanded #conversation-panel .conversation-message{max-width:100%}#conversation-panel .conversation-question-actions{flex-wrap:wrap}}
 @media(max-height:800px){#conversation-panel{position:static}}
+
+#agent-hub {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:16px 0;align-items:start;min-width:0}
+#agent-stage,#ask-shared-conversation {min-width:0}
+#view-agent .agent-actions {display:flex;flex-wrap:wrap;gap:8px}
+#view-agent .agent-actions button {margin:0}
+#view-agent #agent-stage #crew-room {margin:0}
+#view-agent #watch-command-center {padding:12px 15px;margin:12px 0 0;background:#f8fafc;border:1px solid #dbe5f2}
+#view-agent #watch-command-center h3,#view-agent #watch-fleet-summary {display:none}
+#view-agent #watch-current-work {margin:0}
+#view-agent #agent-diagnostics {border-top:1px solid #e0e8f4;padding:12px 0;font-size:14px}
+#view-agent #agent-diagnostics summary {font-weight:600;cursor:pointer}
+#view-agent #conversation-panel {margin:0;padding:16px;position:static;background:#fff;border:1px solid #d4e0ec;border-radius:14px}
+#view-agent #conversation-panel .conversation-head {display:flex;align-items:center;justify-content:space-between}
+#view-agent #conversation-close,#view-agent #conversation-show-flow,#view-agent #conversation-panel #conversation-speakers {display:none}
+#view-agent #conversation-panel #conversation-list {height:clamp(220px,32dvh,380px)}
+#view-agent #conversation-panel .watch-conversation-controls {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+#view-agent #conversation-question {min-height:62px}
+#conversation-panel .ask-suggestions {display:none}
+#view-agent #conversation-panel .ask-suggestions {display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}
+#view-agent #conversation-panel .ask-suggestions button {padding:5px 8px;min-height:28px;font-size:12px;margin:0}
+#view-agent #conversation-panel .conversation-foot {font-size:12px;margin-bottom:0}
+#view-agent #conversation-panel .conversation-scroll-tools {flex-wrap:wrap}
+#view-agent #conversation-panel #conversation-status {margin:6px 0}
+#view-agent #conversation-panel .conversation-message {max-width:100%}
+#view-agent #agent-autopilot-detail:empty {display:none}
+@media(min-width:1350px){#agent-hub{grid-template-columns:minmax(0,1.55fr) minmax(375px,1fr)}}
+@media(max-width:700px){#view-agent #conversation-panel{padding:12px}#view-agent .section-heading{flex-wrap:wrap}}
+
+#view-agent>.section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;width:100%;max-width:none}
+#view-agent>.section-heading .agent-actions{flex:0 0 auto;align-items:center}
+#view-agent #agent-stage .office-tools button{padding:5px 9px;min-height:32px}
+#view-agent #agent-stage .office-tools{gap:5px}
+#view-agent #agent-stage .crew-roster {grid-template-columns:repeat(auto-fit,minmax(52px,1fr))}
+#view-agent #agent-stage .crew-roster button{min-width:0}
+#view-agent #agent-stage #watch-command-center{margin-top:12px}
+.agent-home-link{display:inline-flex;margin-bottom:10px;font-size:14px}

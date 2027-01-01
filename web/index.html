@@ -1,9 +1,24 @@
 <!doctype html>
 
-<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KIKI OS Incident AI · v1.0.0-beta.4</title>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KIKI OS Incident AI · v1.0.0-beta.5</title>
 
+<script>
+const demoEntry=new URLSearchParams(location.search).get('presentation');
+if(location.hash==='#demo'&&!['tour','lab','classic'].includes(demoEntry))location.replace('/demo.html');
+// 운영 화면 순환은 공통 API 호출과 개별 다운로드·SSH 요청에 동일한 조회 제한을 적용한다.
+if(demoEntry==='tour'){
+ const read=window.fetch.bind(window)
+ window.fetch=(input,options)=>{
+  const req=new Request(input,options)
+  if(!['GET','HEAD'].includes(req.method)&&!['/api/auth/login','/api/auth/logout'].includes(new URL(req.url).pathname))
+   return Promise.reject(Error('운영 화면 시연 중에는 변경할 수 없습니다.'))
+  return read(req)
+ }
+}
+document.documentElement.dataset.presentationEntry=demoEntry==='tour'?'tour':demoEntry==='lab'?'lab':'classic';
+</script>
 <link rel="stylesheet" href="/crew.css?v=1">
-<link rel="icon" href="/favicon.svg?v=cat1" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=mark01" type="image/svg+xml">
 
 <link rel="stylesheet" href="/services.css?v=services-20261016">
 
@@ -13,9 +28,9 @@
 
 <link rel="stylesheet" href="/storage.css?v=history-20261215">
 
-<link rel="stylesheet" href="/practice-demo.css?v=practice-20261008">
+<link rel="stylesheet" href="/practice-demo.css?v=show1">
 
-<script defer src="/practice-demo.js?v=practice-20261008"></script>
+<script defer src="/practice-demo.js?v=show1"></script>
 
 <script defer src="/storage.js?v=storage-20261008"></script>
 
@@ -25,7 +40,7 @@
 
 <link rel="stylesheet" href="/operations-theme.css?v=live-20261003">
 
-<link rel="stylesheet" href="/watch-panel.css?v=work-20261004"><link rel="stylesheet" href="/watch-console.css?v=chat-overflow-20261008">
+<link rel="stylesheet" href="/watch-panel.css?v=work-20261004"><link rel="stylesheet" href="/watch-console.css?v=unified1">
 
 <link rel="stylesheet" href="/incident-mentions.css?v=priorities-20261006">
 
@@ -36,8 +51,9 @@
 <link rel="stylesheet" href="/ssh-console.css?v=ssh-20261004b">
 
 <link rel="stylesheet" href="/terminal-lab.css?v=reassessment-1">
+<link rel="stylesheet" href="/handoff-admin.css?v=unified1">
 
-<script defer src="/terminal-lab.js?v=nav-20261216-2"></script>
+<script defer src="/terminal-lab.js?v=unified1"></script>
 
 <link rel="stylesheet" href="/rag-admin.css?v=rag-20261101">
 
@@ -61,15 +77,16 @@
 
 <aside class="sidebar">
 
-  <div class="sidebar-heading"><a class="brand" href="#nodes" aria-label="KIKI OS Incident AI 노드 목록"><span class="brand-mark"><img src="/logo.svg?v=cat1" alt="" width="42" height="42"></span><span><strong>KIKI OS</strong><small>Incident AI <span style="display:block;font-size:11px;line-height:1.3">v1.0.0-beta.4</span></small></span></a><a id="sidebar-autopilot-status" class="sidebar-autopilot-status" href="#autopilot" data-state="unknown" aria-live="polite" title="오토에이전트 상태 확인 중"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 4v3M9 12h.01M15 12h.01M9 16h6"/></svg><span class="sidebar-autopilot-indicator" aria-hidden="true"></span><span class="visually-hidden">오토에이전트 상태 확인 중</span></a></div>
+  <div class="sidebar-heading"><a class="brand" href="#nodes" aria-label="KIKI OS Incident AI 노드 목록"><span class="brand-mark"><img src="/logo.svg?v=mark01" alt="" width="42" height="42"></span><span><strong>KIKI OS</strong><small>Incident AI <span style="display:block;font-size:11px;line-height:1.3">v1.0.0-beta.5</span></small></span></a><a id="sidebar-autopilot-status" class="sidebar-autopilot-status" href="#autopilot" data-state="unknown" aria-live="polite" title="오토에이전트 상태 확인 중"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12ZM12 9 15 12 12 15 9 12Z"/></svg><span class="sidebar-autopilot-indicator" aria-hidden="true"></span><span class="visually-hidden">오토에이전트 상태 확인 중</span></a></div>
 
   <div class="sidebar-account"><span class="sidebar-account-avatar" aria-hidden="true">◎</span><div class="sidebar-account-copy"><strong id="account-label">로그인하지 않음</strong><span id="account-role">계정 연결 필요</span></div><a id="account-link" href="#login">로그인</a></div><nav id="app-navigation" aria-label="주 메뉴">
 
     <span class="nav-caption">운영 메뉴</span>
+    <a class="nav-link" href="/demo.html" data-view="demo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4H21V17H3ZM9 21H15M12 17V21M10 8L15 10.5 10 13Z"/></svg><span>시연 센터</span></a>
 
-    <a class="nav-link" href="#agent" data-view="agent"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M3 12h2m14 0h2"/></svg><span>상시 AI 감시</span></a>
+    <a class="nav-link" href="#agent" data-view="agent"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M3 12h2m14 0h2"/></svg><span>AI 에이전트</span></a>
 
-    <a class="nav-link" href="#ask" data-view="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg><span>AI에게 묻기</span></a>
+
 
     <div class="nav-group">
 
@@ -176,17 +193,23 @@
 
 
 
-<section id="view-agent" class="view" hidden><div class="section-heading"><div><h2>상시 AI 감시 <a id="agent-autopilot-badge" class="agent-autopilot-badge" href="#autopilot" role="status">🤖 오토파일럿 · 상태 확인 중</a></h2><p id="agent-autopilot-detail" class="meta" role="status"></p><p>노드별 메트릭·journal·로컬 systemd 근거를 주기적으로 점검하고 기록합니다.</p></div><button class="primary" id="agent-run" type="button">지금 점검</button></div><div id="agent-status" class="agent-status">감시기 상태 확인 중</div><div class="flow-panel"><div class="flow-heading"><div><h3>에이전트 정보 흐름</h3><p>실제 수집·API 통신과 서버 내부의 의견 전달을 구분해 표시합니다.</p></div><span id="flow-round" class="flow-round">기록 확인 중</span></div><div class="flow-map" role="group" aria-label="노드, 서버, LLM 및 에이전트의 정보 흐름"><div class="flow-stage"><div class="flow-card" id="flow-nodes"><span class="flow-icon">▤</span><strong>등록 노드</strong><small id="flow-node-detail">수집 확인 중</small></div><div class="flow-wire network" id="flow-wire-collect"><span>journal · 메트릭</span></div><div class="flow-card server" id="flow-server"><span class="flow-icon">◆</span><strong>Incident AI 서버</strong><small id="flow-server-detail">점검 상태 확인 중</small></div><div class="flow-wire network" id="flow-wire-llm"><span>LLM API 요청·응답</span></div><div class="flow-card" id="flow-llm"><span class="flow-icon">✦</span><strong>Local LLM</strong><small id="flow-llm-detail">연결 상태 확인 중</small></div></div><div class="flow-agents"><div class="flow-card role" id="flow-observer"><span class="flow-icon">🔎</span><strong>검사</strong><small id="flow-observer-detail">근거 평가</small></div><div class="flow-wire internal" id="flow-wire-proposer"><span>의견 전달</span></div><div class="flow-card role" id="flow-proposer"><span class="flow-icon">🛠</span><strong>조치</strong><small id="flow-proposer-detail">복구 제안</small></div><div class="flow-wire internal" id="flow-wire-auditor"><span>제안 전달</span></div><div class="flow-card role" id="flow-auditor"><span class="flow-icon">🛡</span><strong>감사</strong><small id="flow-auditor-detail">근거·승인 검토</small></div></div><div class="execution-flow" role="group" aria-label="실행 에이전트의 대상 노드 SSH 접근"><div class="flow-card role" id="flow-executor"><span class="flow-icon">▶</span><strong>실행 에이전트</strong><small id="flow-executor-detail">승인된 작업 대기</small></div><div class="flow-wire network" id="flow-wire-execute"><span>SSH · 승인된 작업</span></div><div class="flow-card" id="flow-execution-target"><span class="flow-icon">▤</span><strong id="flow-execution-host">대상 노드</strong><small id="flow-execution-address">아직 실행한 작업 없음</small></div></div><div class="flow-card role" id="flow-autopilot"><span class="flow-icon">🤖</span><strong>오토파일럿</strong><small id="flow-autopilot-detail">정책·승인·복구 흐름 조율</small></div><h3 class="agent-node-access-title">에이전트별 대상 노드</h3><p class="meta">SSH 조회는 실제 네트워크 접근입니다. 근거 분석·검토는 서버에 수집된 정보를 사용하며, 해당 노드에 직접 접속하지 않습니다. 5초마다 활동 상태를 갱신합니다.</p><div id="agent-node-access" aria-label="에이전트별 대상 노드와 접근 방식"></div><div id="flow-custom-agents" class="flow-custom-agents"></div><div class="flow-legend"><span><i class="flow-key network"></i> 외부 통신</span><span><i class="flow-key internal"></i> 서버 내부 전달</span><span>불빛은 새 기록이 도착했을 때만 움직입니다.</span></div><p id="flow-detail" class="meta">에이전트 메시지를 기다리는 중입니다.</p></div></div><div id="active-executions" role="status" aria-live="polite"></div><h3>최근 노드 점검</h3><div id="inspection-list" class="inspection-list"></div></section>
+<section id="view-agent" class="view" hidden><div class="section-heading"><div><h2>상시 AI 감시 <a id="agent-autopilot-badge" class="agent-autopilot-badge" href="#autopilot" role="status">오토파일럿 · 상태 확인 중</a></h2><p id="agent-autopilot-detail" class="meta" role="status"></p></div><div class="agent-actions"><button id="agent-ask" type="button" class="secondary">AI에게 묻기</button><button class="primary" id="agent-run" type="button">지금 점검</button></div></div><div id="agent-status" class="agent-status">감시기 상태 확인 중</div><div id="agent-hub">
+ <div id="agent-stage"></div>
+ <div id="ask-shared-conversation"></div>
+</div>
+<details id="agent-diagnostics"><summary>모델 연결 · GPU · 점검 상세</summary></details>
+<div class="flow-panel"><div class="flow-heading"><div><h3>에이전트 정보 흐름</h3><p>실제 수집·API 통신과 서버 내부의 의견 전달을 구분해 표시합니다.</p></div><span id="flow-round" class="flow-round">기록 확인 중</span></div><div class="flow-map" role="group" aria-label="노드, 서버, LLM 및 에이전트의 정보 흐름"><div class="flow-stage"><div class="flow-card" id="flow-nodes"><span class="flow-icon">▤</span><strong>등록 노드</strong><small id="flow-node-detail">수집 확인 중</small></div><div class="flow-wire network" id="flow-wire-collect"><span>journal · 메트릭</span></div><div class="flow-card server" id="flow-server"><span class="flow-icon">◆</span><strong>Incident AI 서버</strong><small id="flow-server-detail">점검 상태 확인 중</small></div><div class="flow-wire network" id="flow-wire-llm"><span>LLM API 요청·응답</span></div><div class="flow-card" id="flow-llm"><span class="flow-icon">✦</span><strong>Local LLM</strong><small id="flow-llm-detail">연결 상태 확인 중</small></div></div><div class="flow-agents"><div class="flow-card role" id="flow-observer"><span class="flow-icon">🔎</span><strong>검사</strong><small id="flow-observer-detail">근거 평가</small></div><div class="flow-wire internal" id="flow-wire-proposer"><span>의견 전달</span></div><div class="flow-card role" id="flow-proposer"><span class="flow-icon">🛠</span><strong>조치</strong><small id="flow-proposer-detail">복구 제안</small></div><div class="flow-wire internal" id="flow-wire-auditor"><span>제안 전달</span></div><div class="flow-card role" id="flow-auditor"><span class="flow-icon">🛡</span><strong>감사</strong><small id="flow-auditor-detail">근거·승인 검토</small></div></div><div class="execution-flow" role="group" aria-label="실행 에이전트의 대상 노드 SSH 접근"><div class="flow-card role" id="flow-executor"><span class="flow-icon">▶</span><strong>실행 에이전트</strong><small id="flow-executor-detail">승인된 작업 대기</small></div><div class="flow-wire network" id="flow-wire-execute"><span>SSH · 승인된 작업</span></div><div class="flow-card" id="flow-execution-target"><span class="flow-icon">▤</span><strong id="flow-execution-host">대상 노드</strong><small id="flow-execution-address">아직 실행한 작업 없음</small></div></div><div class="flow-card role" id="flow-autopilot"><span class="flow-icon">🤖</span><strong>오토파일럿</strong><small id="flow-autopilot-detail">정책·승인·복구 흐름 조율</small></div><h3 class="agent-node-access-title">에이전트별 대상 노드</h3><p class="meta">SSH 조회는 실제 네트워크 접근입니다. 근거 분석·검토는 서버에 수집된 정보를 사용하며, 해당 노드에 직접 접속하지 않습니다. 5초마다 활동 상태를 갱신합니다.</p><div id="agent-node-access" aria-label="에이전트별 대상 노드와 접근 방식"></div><div id="flow-custom-agents" class="flow-custom-agents"></div><div class="flow-legend"><span><i class="flow-key network"></i> 외부 통신</span><span><i class="flow-key internal"></i> 서버 내부 전달</span><span>불빛은 새 기록이 도착했을 때만 움직입니다.</span></div><p id="flow-detail" class="meta">에이전트 메시지를 기다리는 중입니다.</p></div></div><div id="active-executions" role="status" aria-live="polite"></div><h3>최근 노드 점검</h3><div id="inspection-list" class="inspection-list"></div></section>
 
 <section id="view-nodes" class="view"><div class="section-heading"><div><h2>노드 목록</h2><p>journal과 Prometheus 지표를 함께 확인합니다.</p></div></div><div id="node-summary" class="node-summary" aria-live="polite"></div><div class="node-toolbar"><label for="node-search">노드 검색<input id="node-search" type="search" placeholder="호스트명 또는 IP 검색"></label><label for="node-filter">상태 필터<select id="node-filter"><option value="all">전체</option><option value="bad">장애</option><option value="warning">주의</option><option value="normal">정상</option><option value="pending">미수집</option></select></label></div><div id="node-filter-feedback" class="node-filter-feedback" hidden></div><div class="node-selection-toolbar"><label for="node-select-visible"><input id="node-select-visible" type="checkbox"> 표시된 노드 전체 선택</label><span id="node-selection-count" role="status">0대 선택</span><button id="node-clear-selection" type="button">선택 해제</button><button id="node-remove-selected" type="button" class="danger" disabled>선택한 노드 삭제</button></div><p id="monitoring-status" class="meta">로그인 후 모니터링 상태를 확인합니다.</p><details class="node-ssh-bulk"><summary>여러 노드 SSH 접속</summary><div class="node-ssh-bulk-content"><p class="meta">공통 접속 프로필을 저장하고 목록에서 선택한 노드에 적용합니다. 비밀번호는 CSV에 넣지 않습니다.</p><form id="ssh-profile-form"><div class="ssh-profile-field"><label for="ssh-profile-name">프로필 이름</label><input id="ssh-profile-name" required maxlength="64" placeholder="rocky-lab"></div><div class="ssh-profile-field"><label for="ssh-profile-user">SSH 계정</label><input id="ssh-profile-user" required placeholder="rocky"></div><div class="ssh-profile-field"><label for="ssh-profile-port">SSH 포트</label><input id="ssh-profile-port" type="number" min="1" max="65535" value="22" required></div><div class="ssh-profile-field"><label for="ssh-profile-password">SSH 비밀번호 (기존 값 유지 시 비움)</label><input id="ssh-profile-password" type="password" autocomplete="new-password"></div><div class="ssh-profile-field"><label for="ssh-profile-sudo-password">sudo 비밀번호 (기존 값 유지 시 비움)</label><input id="ssh-profile-sudo-password" type="password" autocomplete="new-password"></div><button type="submit">공통 프로필 저장</button></form><div class="node-profile-apply"><label for="ssh-profile-select">적용할 프로필</label><select id="ssh-profile-select"></select><button class="primary" id="ssh-profile-apply" type="button">선택한 노드에 적용</button><button id="ssh-profile-remove" type="button" class="danger">프로필 삭제</button></div><p id="ssh-profile-status" class="meta" role="status"></p></div></details><p class="node-status-legend">🔴 장애 · 🟡 주의 · 🟢 정상 · ⚪ 미수집 — 미해결 건수는 현재 상태와 별도로 표시합니다.</p><div id="nodes" class="nodes" role="list"></div><div class="node-registration"><h3>노드 수동 추가</h3><p class="meta">노드 주소와 journal 연결 방식을 한 번에 등록하고 즉시 수집을 시도합니다. 자동 설치 선택 시 저장된 SSH 접속으로 누락 구성요소를 설치합니다.</p><form id="node-form"><div class="form-grid"><div><label for="node-host">호스트명</label><input id="node-host" required maxlength="253" placeholder="node01"></div><div><label for="node-address">IP/DNS 주소</label><input id="node-address" maxlength="253" placeholder="192.168.1.10"></div><div><label for="node-journal-scheme">journal 연결 방식</label><select id="node-journal-scheme"><option value="https">HTTPS</option><option value="http">HTTP (사설망 실습)</option></select></div><div><label for="node-journal-port">gatewayd 포트</label><input id="node-journal-port" type="number" min="1" max="65535" value="19531"></div></div><label class="bootstrap-choice"><input id="node-auto-install" type="checkbox" checked> 누락 구성요소 자동 설치 (gatewayd · Podman · Loki · Prometheus)</label><details><summary>새 노드 SSH 접속 정보</summary><div class="form-grid"><div><label for="node-ssh-user">SSH 계정</label><input id="node-ssh-user" autocomplete="username" placeholder="rocky"></div><div><label for="node-ssh-port">SSH 포트</label><input id="node-ssh-port" type="number" min="1" max="65535" value="22"></div><div><label for="node-ssh-password">SSH 비밀번호 (키 인증이면 비움)</label><input id="node-ssh-password" type="password" autocomplete="new-password"></div><div><label for="node-sudo-password">sudo 비밀번호 (필요할 때만)</label><input id="node-sudo-password" type="password" autocomplete="new-password"></div></div><p class="meta">SSH·비대화형 sudo가 필요합니다. 새 서버 키는 목록의 SSH 접속 설정에서 지문 확인 후 등록하세요.</p></details><button type="submit">노드 추가·수집</button></form><div class="node-csv-import"><h3>CSV로 노드 가져오기</h3><p class="meta">첫 줄: host,address,scheme,port · 최대 100대 · gatewayd 대상까지 등록합니다. 수집은 목록에서 실행하세요.</p><form id="node-csv-form"><input id="node-csv-file" type="file" accept=".csv,text/csv" required><button type="submit">CSV 가져오기</button><a id="node-csv-template" download="kiki-nodes-template.csv" href="data:text/csv;charset=utf-8,host%2Caddress%2Cscheme%2Cport%0Akiki-node-01%2C192.168.1.10%2Chttps%2C19531%0A">양식 다운로드</a></form></div></div><dialog id="node-address-dialog" class="ssh-dialog"><div class="ssh-dialog-inner"><div class="section-heading"><div><h3 id="node-address-dialog-title">노드 주소 변경</h3><p id="node-address-current" class="meta"></p></div><button id="node-address-close" type="button">닫기</button></div><form id="node-address-form"><input id="node-address-host" type="hidden"><label for="node-address-edit">새 IP/DNS 주소</label><input id="node-address-edit" required maxlength="253" placeholder="node.example.kr"><button id="node-address-save" type="submit">주소 저장</button></form><p id="node-address-status" class="meta" role="status"></p></div></dialog><dialog id="ssh-dialog" class="ssh-dialog"><div class="ssh-dialog-inner"><div class="section-heading"><div><h3 id="ssh-dialog-title">노드 SSH 접속</h3><p id="ssh-dialog-target" class="meta"></p></div><button id="ssh-dialog-close" type="button">닫기</button></div><p class="meta">공통 프로필을 적용한 노드도 여기에서 개별 접속 정보로 전환할 수 있습니다. 비밀번호는 다시 표시하지 않습니다.</p><form id="ssh-settings-form"><input id="ssh-node" type="hidden"><label for="ssh-user">SSH 계정</label><input id="ssh-user" autocomplete="username" required placeholder="rocky"><label for="ssh-port">SSH 포트</label><input id="ssh-port" type="number" min="1" max="65535" value="22" required><label for="ssh-password">SSH 비밀번호 (기존 값 유지 시 비움)</label><input id="ssh-password" type="password" autocomplete="new-password"><p id="ssh-password-state" class="credential-state" role="status"></p><label for="ssh-sudo-password">sudo 비밀번호 (기존 값 유지 시 비움)</label><input id="ssh-sudo-password" type="password" autocomplete="new-password"><p id="ssh-sudo-password-state" class="credential-state" role="status"></p><button type="submit">이 노드 접속 정보 저장</button></form><div class="ssh-key-panel"><label for="ssh-private-key-file">노드 전용 SSH 개인 키</label><input id="ssh-private-key-file" type="file" accept=".pem,.key,.pub-less,text/plain"><p id="ssh-private-key-state" class="credential-state" role="status"></p><div class="ssh-dialog-actions"><button id="ssh-private-key-save" type="button">SSH 키 저장·교체</button><button id="ssh-private-key-remove" type="button">저장된 키 삭제</button></div></div><a id="ssh-registration-link" href="#registrations">노드 등록정보 확인</a><div class="ssh-dialog-actions"><button id="ssh-remove" type="button">개별 설정·프로필 연결 해제</button><button id="ssh-host-key" type="button">서버 키 지문 확인</button><button id="ssh-test" type="button">SSH 연결 테스트</button></div><div id="ssh-host-keys" class="meta"></div><p id="ssh-status" class="meta" role="status"></p><p class="meta">비밀번호 방식은 서버의 sshpass를 사용합니다. 원격 sudo는 비대화형으로 설정해야 합니다.</p></div></dialog></section>
 
-<section id="view-ask" class="view ask-view" hidden><h2>AI에게 묻기</h2><p>상시 AI 감시와 같은 대화입니다. 선택한 노드와 질문을 이어가며 수집된 운영 근거를 확인합니다. 질문으로 명령을 실행하지 않습니다.</p><div class="ask-suggestions"><button type="button" data-question="지금 장애 상태인 노드와 근거를 알려줘">현재 장애 요약</button><button type="button" data-question="선택한 노드의 최근 상태와 확인이 필요한 항목은?">노드 상태 질문</button><button type="button" data-question="미해결 Incident의 우선순위와 다음 읽기 전용 점검을 제안해줘">점검 순서 제안</button></div><div id="ask-shared-conversation"></div></section>
+
 
 <section id="view-incidents" class="view" hidden><div class="section-heading"><div><h2>장애목록</h2><p>장애 진단, 승인 및 해결 지식을 관리합니다.</p></div><button id="refresh">새로고침</button></div><div class="incident-tabs" role="group" aria-label="Incident 처리 상태"><button id="incident-open-tab" type="button" aria-pressed="true">현재 조치</button><button id="incident-review-tab" type="button" aria-pressed="false">종결 검토</button><button id="incident-history-tab" type="button" aria-pressed="false">과거 이력</button><button id="incident-done-tab" type="button" aria-pressed="false">해결 완료</button></div><p id="incident-scope-help" class="meta" role="status"></p><div class="incident-filters"><label for="incident-node-filter">노드<select id="incident-node-filter"><option value="">전체 노드</option></select></label><label for="incident-search">노드·IP·서비스 검색<input id="incident-search" type="search" placeholder="노드명, IP, 서비스명"></label><button id="incident-filter-reset" type="button">필터 초기화</button></div><p id="incident-filter-status" class="meta" role="status"></p><div id="incidents"></div></section>
 
 <section id="view-demo" class="view demo-view" hidden>
+<a class="settings-link" href="/demo.html">← 시연 센터로 돌아가기</a>
 
-<section class="demo-panel live-demo-intro"><p class="demo-kicker">LIVE OPERATIONS · 실제 데이터</p><h2>운영 화면 둘러보기 · 자동 순환</h2><p>상시 AI 감시 → AI에게 묻기 → 장애목록 → 생성 작업 → 오토파일럿 → 기록조회 → 해결 지식 → 노드 목록 → 모니터링을 순환합니다. 등록된 서버와 실제 실행 기록을 그대로 표시합니다.</p><div class="form-actions"><button id="live-demo-start" type="button">실제 화면 순환 보기</button><label>화면 전환 간격<select id="live-demo-speed"><option value="15000">15초</option><option value="30000">30초</option><option value="60000">60초</option></select></label></div><p id="live-demo-intro-status" class="meta">화면 보기만 시작하면 원격 변경은 발생하지 않습니다. 실제 장애 생성·복구는 아래에서 별도로 시작하세요.</p></section>
+<section class="demo-panel live-demo-intro"><p class="demo-kicker">LIVE OPERATIONS · 실제 데이터</p><h2>운영 화면 둘러보기 · 자동 순환</h2><p>AI 에이전트 → 장애목록 → 생성 작업 → 오토파일럿 → 기록조회 → 해결 지식 → 노드 목록 → 모니터링을 순환합니다. 등록된 서버와 실제 실행 기록을 그대로 표시합니다.</p><div class="form-actions"><button id="live-demo-start" type="button">실제 화면 순환 보기</button><label>화면 전환 간격<select id="live-demo-speed"><option value="15000">15초</option><option value="30000">30초</option><option value="60000">60초</option></select></label></div><p id="live-demo-intro-status" class="meta">화면 보기만 시작하면 원격 변경은 발생하지 않습니다.</p></section>
 
 <details id="demo-legacy"><summary>설명용 시뮬레이션 펼치기 · 가상 데이터</summary>
 
@@ -204,7 +227,7 @@
 
   </details>
 
-  <section class="demo-panel chaos-live-panel"><h3>😈 카오스 에이전트 ↔ 🤖 시연 오토파일럿</h3><p>실제 시험 노드에 전용 실패 서비스만 생성하고 Ansible로 정리·검증합니다. 실제 화면에서 생성·실행·검증 결과를 확인할 수 있습니다. 시작은 이 대상의 생성·복구를 승인합니다. 실패하면 반복을 중단합니다.</p><div class="form-grid"><label>시험 노드 (여러 대 선택 가능)<select id="chaos-hosts" multiple size="3"></select></label><label>회차 (1~10)<input id="chaos-cycles" type="number" min="1" max="10" value="1"></label></div><label class="bootstrap-choice"><input id="chaos-approved" type="checkbox">선택한 노드에서 전용 시험 장애 생성·복구에 동의합니다.</label><div class="form-actions"><label class="bootstrap-choice"><input id="chaos-follow" type="checkbox">시작 후 실제 운영 화면 순환 보기</label><button id="chaos-start" type="button">실제 장애 시연 시작</button><button id="chaos-stop" type="button">신규 장애 생성 중지</button></div><div class="chaos-flow" aria-label="실제 시험 장애 흐름"><span id="chaos-villain">😈 카오스 · 대기</span><span aria-hidden="true">→ 시험 노드 →</span><span id="chaos-pilot">🤖 오토파일럿 · 대기</span><span aria-hidden="true">→</span><span>🛡 감사·복구 검증</span></div><p id="chaos-status" role="status">로그인 후 실제 시연 상태를 확인합니다.</p><a id="chaos-incident" href="#incidents">장애목록에서 기록 확인</a><p class="meta">중지는 다음 장애 생성을 차단하며 현재 복구는 마무리합니다. 서버 재시작 시 시연은 자동 재개하지 않습니다. 생성·실행 기록은 장애목록·생성 작업·에이전트 협업에 남습니다.</p></section>
+  <section class="demo-panel chaos-live-panel"><h3>카오스 에이전트 ↔ 시연 오토파일럿</h3><p>실제 시험 노드에 전용 실패 서비스만 생성하고 Ansible로 정리·검증합니다. 실제 화면에서 생성·실행·검증 결과를 확인할 수 있습니다. 시작은 이 대상의 생성·복구를 승인합니다. 실패하면 반복을 중단합니다.</p><div class="form-grid"><label>시험 노드 (여러 대 선택 가능)<select id="chaos-hosts" multiple size="3"></select></label><label>회차 (1~10)<input id="chaos-cycles" type="number" min="1" max="10" value="1"></label></div><label class="bootstrap-choice"><input id="chaos-discuss" type="checkbox" checked>Local LLM 토론 포함 · 토론을 완료하지 못해도 승인된 시험 서비스는 정리합니다.</label><label class="bootstrap-choice"><input id="chaos-approved" type="checkbox">선택한 노드에서 전용 시험 장애 생성·복구에 동의합니다.</label><div class="form-actions"><label class="bootstrap-choice"><input id="chaos-follow" type="checkbox">시작 후 실제 운영 화면 순환 보기</label><button id="chaos-start" type="button">실제 장애 시연 시작</button><button id="chaos-stop" type="button">신규 장애 생성 중지</button></div><div class="chaos-flow" aria-label="실제 시험 장애 흐름"><span id="chaos-villain">카오스 · 대기</span><span aria-hidden="true">→ 시험 노드 →</span><span id="chaos-pilot">오토파일럿 · 대기</span><span aria-hidden="true">→</span><span>🛡 감사·복구 검증</span></div><p id="chaos-status" role="status">로그인 후 실제 시연 상태를 확인합니다.</p><a id="chaos-incident" href="#incidents">장애목록에서 기록 확인</a><p class="meta">중지는 다음 장애 생성을 차단하며 현재 복구는 마무리합니다. 서버 재시작 시 시연은 자동 재개하지 않습니다. 생성·실행 기록은 장애목록·생성 작업·에이전트 협업에 남습니다.</p></section>
 
   <p class="demo-footer">실제 화면은 서버의 데이터를 표시합니다. 실제 시연은 관리자가 대상 노드를 선택해 시작한 경우에만 원격 명령을 실행합니다. 접힌 설명용 시뮬레이션은 가상 데이터입니다.</p>
 
@@ -212,7 +235,7 @@
 
 <section id="view-knowledge" class="view" hidden><div class="section-heading"><div><h2>해결 지식(KB)</h2><p>검증된 해결 절차를 재사용하고, 장애 분석의 RAG 근거로 조회합니다.</p></div><button id="knowledge-refresh" type="button">새로고침</button></div><p class="meta">기본 목록은 검증된 실제 사례입니다. 실행 성공만으로 자동 등록하지 않습니다. 원인 가설과 검증된 해결 결과는 구분합니다. 현재 RAG 검색은 같은 서비스·노드 기준이며 벡터 검색은 아닙니다.</p><div class="history-filters"><label>증상·원인 가설·해결·환경 검색<input id="knowledge-search" type="search"></label><label>검증 상태<select id="knowledge-status-filter"><option value="verified">검증 기록 있음</option><option value="pending">검증 대기</option><option value="all">전체</option></select></label><label>서비스<select id="knowledge-unit"><option value="">전체 서비스</option></select></label></div><label class="bootstrap-choice"><input id="knowledge-training" type="checkbox">실습 사례 포함 (RAG 제외)</label><p id="knowledge-count" role="status">API 토큰을 입력하면 해결 지식을 확인합니다.</p><div id="knowledge-list" class="history-list"></div></section>
 
-<section id="view-autopilot" class="view" hidden>
+<section id="view-autopilot" class="view" hidden><a class="agent-home-link" href="#agent">에이전트 협업 및 대화 →</a>
 
  <div class="section-heading"><h2>감시 및 복구 현황</h2><button id="autopilot-refresh" type="button">새로고침</button></div>
 
@@ -224,6 +247,14 @@
  <p id="sweep-detail" class="meta"></p><p id="sweep-outcomes" class="meta"></p><a id="sweep-archive" href="#settings" hidden>삭제 노드 기록 정리 · 미리보기</a>
  <div class="sweep-row" id="sweep-controls"><button type="button" data-review="all">전체 재평가</button><button type="button" data-review="failed">실패 건 재분석</button><button type="button" data-review="review">종결 검토</button></div>
  <p class="meta" role="status" id="sweep-message"></p>
+ <p class="meta" id="sweep-handoff" hidden></p>
+ <div id="handoff-list" hidden></div>
+ <details id="handoff-sample" hidden>
+  <summary>단계별 담당자 알림 미리보기</summary>
+  <a id="handoff-edit-link" href="#autopilot-policy">서버·서비스별 담당자 설정 →</a>
+  <p class="meta">예시 장애 · app-01 / api.service · 실제 발송 없음</p>
+  <div id="handoff-example" role="status"></div>
+ </details>
  </section>
  <p id="autopilot-current-hosts" class="meta"></p>
 
@@ -261,6 +292,77 @@
 
  <h2>오토파일럿 실행 정책</h2><p>관리자가 자율 처리 단계와 실행 범위를 승인합니다. 상 단계는 이 정책을 근거로 장애별 승인 없이 처리합니다.</p>
 
+ <details id="routing" hidden>
+  <summary><strong>담당자 알림 설정</strong><span id="routing-count"></span><small id="rt-state">상태 확인 중</small></summary>
+  <div class="rt-body">
+   <div id="rt-delivery" hidden>
+    <div class="rt-switch">
+     <div><strong>실제 발송</strong><p id="rt-explain" class="meta"></p></div>
+     <button id="rt-toggle" type="button" aria-describedby="rt-explain">실제 발송 켜기</button>
+    </div>
+    <p id="rt-delivery-result" role="status"></p>
+    <form id="rt-channels" autocomplete="off">
+     <div class="rt-panels">
+      <fieldset><legend>이메일 · SMTP</legend>
+       <label>서버 주소와 포트<input id="rt-address" placeholder="smtp.example.org:587" maxlength="260" spellcheck="false"></label>
+       <label>연결 보안<select id="rt-tls"><option value="start">STARTTLS (일반적으로 587)</option><option value="tls">TLS 직접 연결 (일반적으로 465)</option></select></label>
+       <label>발신 이메일<input id="rt-from" type="email" maxlength="254" placeholder="kiki@example.org"></label>
+       <label>SMTP 계정<input id="rt-account" maxlength="320" placeholder="인증이 필요할 때 입력"></label>
+       <label>SMTP 비밀번호<input id="rt-password" type="password" autocomplete="new-password" maxlength="2048"></label>
+       <label class="rt-clear" hidden><input id="rt-no-password" type="checkbox">저장된 비밀번호 제거</label>
+      </fieldset>
+      <fieldset><legend>메신저 및 알림 링크</legend>
+       <label>공통 웹훅 · Slack 호환<input id="rt-hook" type="password" maxlength="2048" autocomplete="new-password"></label>
+       <label class="rt-clear" hidden><input id="rt-no-hook" type="checkbox">공통 웹훅 제거</label>
+       <p class="meta">담당자 규칙에서 공통 웹훅을 선택한 단계에만 적용됩니다. 개별 웹훅도 지정할 수 있습니다.</p>
+       <label>관리 화면 주소 (선택)<input id="rt-base" type="url" maxlength="2048" placeholder="https://incident.example.org"></label>
+       <p class="meta">알림에 접수와 장애 상세 링크를 추가합니다. SMTP와 웹훅은 외부에서 접근 가능한 주소만 지원합니다.</p>
+      </fieldset>
+     </div>
+     <div class="rt-actions"><button id="rt-check" type="button" class="secondary">발송 설정 미리보기</button><button id="rt-ch-save" type="submit">채널 저장</button><button id="rt-revert" type="button" class="secondary" hidden>변경 취소</button></div>
+     <p id="rt-channel-note" role="status"></p>
+     <div id="rt-channel-preview" hidden></div>
+    </form>
+    <details id="rt-probes">
+     <summary>연결 확인 및 테스트 발송</summary>
+     <div class="rt-probe-body">
+      <p class="meta">저장된 채널만 사용합니다. 연결 테스트는 메시지를 보내지 않습니다.</p>
+      <div class="rt-panels">
+       <label>테스트 채널<select id="rt-probe-kind"><option value="email">이메일 · SMTP</option><option value="webhook">메신저 · HTTPS</option></select></label>
+       <label id="rt-probe-recipient">테스트 수신 이메일<input type="email" id="rt-probe-to" placeholder="테스트 발송 시에만 필요" autocomplete="off" maxlength="254"></label>
+       <label id="rt-probe-destination" hidden>저장된 웹훅<select id="rt-probe-hook"></select></label>
+      </div>
+      <p id="rt-probe-help" class="meta"></p>
+      <div class="rt-actions"><button id="rt-probe-preview" class="secondary" type="button">메시지 미리보기</button><button id="rt-probe-connect" type="button">연결 테스트</button><button id="rt-probe-send" class="rt-delete" type="button" disabled>테스트 1건 발송</button></div>
+      <p id="rt-probe-limit" class="meta"></p>
+      <p id="rt-probe-status" role="status"></p>
+     </div>
+    </details>
+   </div>
+   <h3>서버·서비스별 담당자</h3>
+   <p class="meta">서버와 서비스가 모두 일치하는 규칙을 우선합니다. 그다음 서버, 서비스, 전체 기본 규칙 순으로 적용합니다.</p>
+   <div class="rt-tools"><button type="button" id="rt-new">규칙 추가</button><button type="button" id="rt-reload" class="secondary">다시 불러오기</button></div>
+   <div id="rt-list"></div>
+   <p id="rt-feedback" role="status"></p>
+   <form id="rt-form" hidden autocomplete="off">
+    <h3 id="rt-title">새 알림 규칙</h3>
+    <div class="rt-target">
+     <label>서버<select id="rt-host" required></select></label>
+     <label>서비스명<input id="rt-unit" placeholder="전체 서비스 · 예: nginx.service" maxlength="128" spellcheck="false"></label>
+     <label>전달 범위<select id="rt-depth"><option value="1">1차 담당자까지</option><option value="2">2차 담당자까지</option><option value="3" selected>팀장까지</option></select></label>
+    </div>
+    <p class="meta">서비스명을 비우면 모든 서비스에 적용합니다. 각 단계에 이메일과 메신저 중 하나 이상을 지정하세요. 직접 입력한 외부 담당자는 관리자 계정으로 대신 접수할 수 있습니다.</p>
+    <div id="rt-steps"></div>
+    <div class="rt-actions">
+     <button type="button" id="rt-preview" class="secondary">전달 순서 미리보기</button>
+     <button type="submit" id="rt-save">규칙 저장</button>
+     <button type="button" id="rt-cancel" class="secondary">취소</button>
+    </div>
+    <p id="rt-note" role="status"></p>
+    <div id="rt-result" hidden></div>
+   </form>
+  </div>
+ </details>
  <form id="autopilot-policy-form" class="autopilot-policy-grid">
 
   <div class="autopilot-switches"><label><input id="autopilot-enabled" type="checkbox"><span>오토파일럿 활성화<small>정책 조건에 맞는 자동 복구 허용</small></span></label><label><input id="autopilot-paused" type="checkbox"><span>일시정지<small>해제 후 저장하면 자동 작업 재개</small></span></label></div>
@@ -305,7 +407,7 @@
 
 <section id="view-login" class="view account-view" hidden><div class="account-panel">
 
-<div class="account-brand"><img src="/logo.svg?v=cat1" alt="" width="48" height="48"><div><strong>KIKI OS</strong><span>Incident AI · 운영 계정</span></div></div>
+<div class="account-brand"><img src="/logo.svg?v=mark01" alt="" width="48" height="48"><div><strong>KIKI OS</strong><span>Incident AI · 운영 계정</span></div></div>
 
 <p id="account-status" role="status" aria-live="polite" class="account-status">로그인 상태 확인 중</p>
 
@@ -316,11 +418,11 @@
 <label for="login-password">비밀번호</label><div class="password-field"><input id="login-password" type="password" autocomplete="current-password" required maxlength="72" placeholder="비밀번호 입력" aria-describedby="login-caps-lock"><button id="login-password-toggle" type="button" class="secondary" aria-pressed="false" aria-label="비밀번호 표시">표시</button></div><p id="login-caps-lock" class="field-help" hidden>Caps Lock이 켜져 있습니다.</p>
 
 <label class="bootstrap-choice"><input id="login-remember" type="checkbox"> 로그인 유지 · 7일</label><button type="submit">로그인</button>
-
 <div id="demoLinks" hidden>
 <a id="trialStart" href="/trial.html">데모 체험하기 <small>임시 계정으로 30분 이용 →</small></a>
 </div>
 <link rel="stylesheet" href="/experience-entry.css?v=console2"><script defer src="/experience-entry.js?v=console2"></script>
+
 <details class="account-help"><summary>처음 접속하거나 계정이 없나요?</summary><p>첫 관리자 계정은 관리자 API 토큰으로 <a href="#users">사용자 관리</a>에서 생성합니다. API 토큰은 <a href="#tokens">토큰 관리</a>에서 입력할 수 있습니다.</p></details></form>
 
 <div id="user-account" hidden><div class="account-signed-in"><div><h2>내 계정</h2><p id="account-session-description" class="meta"></p></div><button id="user-logout" type="button" class="secondary">로그아웃</button></div>
@@ -374,7 +476,7 @@
 
 </section>
 
-<section id="view-settings" class="view" hidden><h2>설정</h2><p>인증, Local LLM과 서버 상태를 확인합니다. 설정 변경에는 관리자 인증이 필요합니다.</p><div class="settings-card agent-management"><h3>에이전트 관리</h3><p class="meta">기본 검사·조치·감사·실행 역할과 사용자 에이전트를 관리합니다. 사용자 에이전트는 Local LLM으로 의견을 내며, 명령 실행 권한은 실행 전용 에이전트의 승인 절차를 따릅니다. 추가할수록 LLM 요청과 점검 시간이 늘어납니다.</p><form id="agent-definition-form"><input id="agent-definition-id" type="hidden"><label for="agent-definition-name">에이전트 이름</label><input id="agent-definition-name" maxlength="40" required placeholder="네트워크 분석 에이전트"><label for="agent-definition-instruction">역할 설명</label><textarea id="agent-definition-instruction" maxlength="1000" required placeholder="노드 연결·포트·수집 실패 근거를 검토하고 다른 에이전트의 제안에 의견을 내세요."></textarea><label class="bootstrap-choice"><input id="agent-definition-enabled" type="checkbox" checked> 토론 참여</label><button type="submit">에이전트 저장</button><button id="agent-definition-cancel" type="button">새 에이전트</button></form><p id="agent-definitions-status" role="status" class="meta"></p><div id="agent-definitions-list"></div></div><div class="settings-grid"><div class="settings-card"><h3>전시 데모</h3><p class="meta">장애 감지부터 대응·검증까지 자동 반복 재생합니다. 토큰 없이 사용할 수 있으며 실제 서버에는 변경을 적용하지 않습니다.</p><a class="settings-link" href="#demo">전시 데모 열기</a></div><div class="settings-card"><h3>로그인·인증</h3><p id="settings-login-status" class="meta">인증 상태 확인 중</p><p class="meta">계정으로 로그인하거나 API 토큰을 사용할 수 있습니다. 첫 관리자 계정 생성에는 기존 관리자 토큰이 필요합니다.</p><p class="meta">사용자 아이디·비밀번호로 로그인할 수 있습니다. API 토큰은 도구 연동과 초기 관리자 설정에도 사용할 수 있습니다.</p><p><a href="#login">로그인 / 내 비밀번호</a> · <a href="#users">사용자 관리</a></p><button id="settings-logout" type="button">이 브라우저에서 로그아웃</button></div><div class="settings-card"><h3>토큰</h3><p class="meta">용도별 토큰을 발급하고 사용하지 않는 토큰을 폐기합니다.</p><a class="settings-link" href="#tokens">토큰 관리 열기</a></div><div class="settings-card"><h3>Local LLM</h3><p id="settings-llm-status" class="meta">설정 확인 중</p><form id="llm-settings-form"><label for="llm-url">API URL</label><input id="llm-url" type="url" placeholder="http://127.0.0.1:8080/v1/chat/completions"><label for="llm-model">모델 이름</label><input id="llm-model" placeholder="kiki-ops"><button type="submit">LLM 설정 저장</button></form><button id="llm-test" type="button">연결 테스트</button><p id="llm-test-status" class="meta" role="status">연결 미확인</p><p class="meta">HTTP는 서버 자신의 localhost만 허용합니다. 설정은 저장 즉시 질문·진단·감시에 적용됩니다.</p></div><div class="settings-card"><h3>확장 장애 처리</h3><form id="incident-scope-form"><label class="automation-toggle"><input id="incident-scope-enabled" type="checkbox"> systemd 외 장애 검사·처리 허용</label><p class="meta">CPU·메모리·디스크·네트워크 SSH 검사와 rootful Podman 컨테이너 오류 종료를 지원합니다. 컨테이너는 분석·승인·점검 후 같은 컨테이너를 시작합니다. 임의 파일 삭제·프로세스 종료·방화벽 변경은 지원하지 않습니다. 오토파일럿 자동 복구 범위는 별도로 유지됩니다.</p><button type="submit">확장 범위 저장</button><p id="incident-scope-status" class="meta" role="status"></p></form></div><div class="settings-card"><h3>자동 복구</h3><p id="automation-status" class="meta">실행 정책 확인 중</p><form id="automation-form"><label class="automation-toggle" for="automation-enabled"><input id="automation-enabled" type="checkbox"> 승인된 Incident 자동 복구 사용</label><button type="submit">자동 복구 설정 저장</button></form><p class="meta">등록 노드의 모든 systemd 서비스를 대상으로 하되, Incident 승인·관리자 Playbook 승인·최신 근거·감사 점검 후 한 번만 실행합니다.</p></div><div class="settings-card"><h3>서버·수집</h3><div id="settings-server-status" class="meta">서버 상태 확인 중</div><a class="settings-link" href="#gateway">원격 journal 대상 관리</a><br><a class="settings-link" href="#nodes">노드 목록 확인</a></div></div></section>
+<section id="view-settings" class="view" hidden><h2>설정</h2><p>인증, Local LLM과 서버 상태를 확인합니다. 설정 변경에는 관리자 인증이 필요합니다.</p><div class="settings-card agent-management"><h3>에이전트 관리</h3><p class="meta">기본 검사·조치·감사·실행 역할과 사용자 에이전트를 관리합니다. 사용자 에이전트는 Local LLM으로 의견을 내며, 명령 실행 권한은 실행 전용 에이전트의 승인 절차를 따릅니다. 추가할수록 LLM 요청과 점검 시간이 늘어납니다.</p><form id="agent-definition-form"><input id="agent-definition-id" type="hidden"><label for="agent-definition-name">에이전트 이름</label><input id="agent-definition-name" maxlength="40" required placeholder="네트워크 분석 에이전트"><label for="agent-definition-instruction">역할 설명</label><textarea id="agent-definition-instruction" maxlength="1000" required placeholder="노드 연결·포트·수집 실패 근거를 검토하고 다른 에이전트의 제안에 의견을 내세요."></textarea><label class="bootstrap-choice"><input id="agent-definition-enabled" type="checkbox" checked> 토론 참여</label><button type="submit">에이전트 저장</button><button id="agent-definition-cancel" type="button">새 에이전트</button></form><p id="agent-definitions-status" role="status" class="meta"></p><div id="agent-definitions-list"></div></div><div class="settings-grid"><div class="settings-card"><h3>시연 센터</h3><p class="meta">가상 장애와 에이전트 협업을 재생합니다. 운영 화면 조회와 실제 노드 실습은 별도로 선택합니다.</p><a class="settings-link" href="/demo.html">시연 센터 열기</a></div><div class="settings-card"><h3>로그인·인증</h3><p id="settings-login-status" class="meta">인증 상태 확인 중</p><p class="meta">계정으로 로그인하거나 API 토큰을 사용할 수 있습니다. 첫 관리자 계정 생성에는 기존 관리자 토큰이 필요합니다.</p><p class="meta">사용자 아이디·비밀번호로 로그인할 수 있습니다. API 토큰은 도구 연동과 초기 관리자 설정에도 사용할 수 있습니다.</p><p><a href="#login">로그인 / 내 비밀번호</a> · <a href="#users">사용자 관리</a></p><button id="settings-logout" type="button">이 브라우저에서 로그아웃</button></div><div class="settings-card"><h3>토큰</h3><p class="meta">용도별 토큰을 발급하고 사용하지 않는 토큰을 폐기합니다.</p><a class="settings-link" href="#tokens">토큰 관리 열기</a></div><div class="settings-card"><h3>Local LLM</h3><p id="settings-llm-status" class="meta">설정 확인 중</p><form id="llm-settings-form"><label for="llm-url">API URL</label><input id="llm-url" type="url" placeholder="http://127.0.0.1:8080/v1/chat/completions"><label for="llm-model">모델 이름</label><input id="llm-model" placeholder="kiki-ops"><button type="submit">LLM 설정 저장</button></form><button id="llm-test" type="button">연결 테스트</button><p id="llm-test-status" class="meta" role="status">연결 미확인</p><p class="meta">HTTP는 서버 자신의 localhost만 허용합니다. 설정은 저장 즉시 질문·진단·감시에 적용됩니다.</p></div><div class="settings-card"><h3>확장 장애 처리</h3><form id="incident-scope-form"><label class="automation-toggle"><input id="incident-scope-enabled" type="checkbox"> systemd 외 장애 검사·처리 허용</label><p class="meta">CPU·메모리·디스크·네트워크 SSH 검사와 rootful Podman 컨테이너 오류 종료를 지원합니다. 컨테이너는 분석·승인·점검 후 같은 컨테이너를 시작합니다. 임의 파일 삭제·프로세스 종료·방화벽 변경은 지원하지 않습니다. 오토파일럿 자동 복구 범위는 별도로 유지됩니다.</p><button type="submit">확장 범위 저장</button><p id="incident-scope-status" class="meta" role="status"></p></form></div><div class="settings-card"><h3>자동 복구</h3><p id="automation-status" class="meta">실행 정책 확인 중</p><form id="automation-form"><label class="automation-toggle" for="automation-enabled"><input id="automation-enabled" type="checkbox"> 승인된 Incident 자동 복구 사용</label><button type="submit">자동 복구 설정 저장</button></form><p class="meta">등록 노드의 모든 systemd 서비스를 대상으로 하되, Incident 승인·관리자 Playbook 승인·최신 근거·감사 점검 후 한 번만 실행합니다.</p></div><div class="settings-card"><h3>서버·수집</h3><div id="settings-server-status" class="meta">서버 상태 확인 중</div><a class="settings-link" href="#gateway">원격 journal 대상 관리</a><br><a class="settings-link" href="#nodes">노드 목록 확인</a></div></div></section>
 
 <section id="view-collect" class="view" hidden><h2>로그 수집</h2><p>Linux journal JSON Lines 또는 일반 로그 파일을 올리세요. 오류·경고가 Incident로 묶입니다.</p><label for="host">호스트</label><input id="host" value="localhost"><label for="file">로그 파일</label><input id="file" type="file"><button class="primary" id="upload">수집하기</button></section>
 
@@ -527,7 +629,7 @@
 
 <dialog id="services-confirm" aria-labelledby="services-confirm-title"><form id="services-confirm-form"><h3 id="services-confirm-title"></h3><p id="services-confirm-note"></p><pre id="services-confirm-data"></pre><label id="services-ttl-box">승인 유효 기간 (초, 120~86400)<input id="services-ttl" type="number" min="120" max="86400" value="3600" required></label><p id="services-confirm-status" role="status" aria-live="polite"></p><div class="services-actions"><button id="services-confirm-submit" type="submit" class="primary">확인 후 적용</button><button id="services-confirm-cancel" type="button">취소</button></div></form></dialog>
 
-<aside id="conversation-panel" class="conversation-rail" aria-label="운영 에이전트 대화"><div class="conversation-head"><h2 id="conversation-title">에이전트 협업</h2><button id="conversation-close" type="button" class="secondary" aria-label="에이전트 협업 닫기">닫기</button></div><div id="conversation-speakers" class="conversation-speakers" aria-label="에이전트 역할"></div><p id="conversation-status" class="meta">점검 기록을 불러오는 중…</p><p id="conversation-execution-status" class="meta" role="status"></p><div id="conversation-agent-targets" class="conversation-agent-targets" aria-label="에이전트별 확인 대상"></div><div id="conversation-list" class="conversation-list" role="log" aria-live="polite"></div><form id="conversation-question-form" class="conversation-question-form"><label for="conversation-question">노드 · 에이전트에게 질문 (@ 장애 참조)</label><textarea id="conversation-question" maxlength="1000" rows="2" required placeholder="예: 조치 제안에 반대하는 근거는? (Enter 전송 · Shift+Enter 줄바꿈)"></textarea><div class="conversation-question-actions"><span id="conversation-question-status" role="status"></span><button id="conversation-question-send" type="submit">질문 보내기</button></div></form><p class="conversation-foot">AI 답변은 확인이 필요합니다. 모델 연결이 끊기면 규칙으로 응답하며, 실행에는 승인·감사 정책이 적용됩니다.</p></aside>
+<aside id="conversation-panel" class="conversation-rail" aria-label="운영 에이전트 대화"><div class="conversation-head"><h2 id="conversation-title">에이전트 협업</h2><button id="conversation-close" type="button" class="secondary" aria-label="에이전트 협업 닫기">닫기</button></div><div id="conversation-speakers" class="conversation-speakers" aria-label="에이전트 역할"></div><p id="conversation-status" class="meta">점검 기록을 불러오는 중…</p><p id="conversation-execution-status" class="meta" role="status"></p><div id="conversation-agent-targets" class="conversation-agent-targets" aria-label="에이전트별 확인 대상"></div><div id="conversation-list" class="conversation-list" role="log" aria-live="polite"></div><form id="conversation-question-form" class="conversation-question-form"><label for="conversation-question">노드 · 에이전트에게 질문 (@ 장애 참조)</label><div class="ask-suggestions"><button type="button" data-question="지금 장애 상태인 노드와 근거를 알려줘">현재 장애 요약</button><button type="button" data-question="선택한 노드의 최근 상태와 확인이 필요한 항목은?">노드 상태 질문</button><button type="button" data-question="미해결 Incident의 우선순위와 다음 읽기 전용 점검을 제안해줘">점검 순서 제안</button></div><textarea id="conversation-question" maxlength="1000" rows="2" required placeholder="예: 조치 제안에 반대하는 근거는? (Enter 전송 · Shift+Enter 줄바꿈)"></textarea><div class="conversation-question-actions"><span id="conversation-question-status" role="status"></span><button id="conversation-question-send" type="submit">질문 보내기</button></div></form><p class="conversation-foot">AI 답변은 확인이 필요합니다. 모델 연결이 끊기면 규칙으로 응답하며, 실행에는 승인·감사 정책이 적용됩니다.</p></aside>
 
 </div>
 
@@ -537,7 +639,7 @@
 
 <aside id="live-demo-toolbar" class="live-demo-toolbar" aria-label="실제 화면 시연 제어" hidden><div><strong id="live-demo-screen"></strong><p id="live-demo-state" role="status"></p><small id="live-demo-notice"></small></div><div class="form-actions"><button id="live-demo-pause" type="button">일시정지</button><button id="live-demo-next" type="button">다음 화면</button><button id="live-demo-incident" type="button">시연 장애 보기</button><button id="live-demo-fullscreen" type="button">전체 화면</button><button id="live-demo-controls" type="button">시연 설정</button><button id="live-demo-end" class="secondary" type="button">화면 보기 종료</button></div></aside>
 
-<script src="/bot-studio.js?v=trial1"></script><script src="/operational-state.js?v=signal-1217"></script><script src="/node-work.js?v=work-20261004"></script><script src="/watch-panel.js?v=gpu-20261216"></script><script src="/loading.js?v=guest-entry-2"></script><script src="/partial-refresh.js?v=history-1216"></script><script src="/users.js?v=guest-entry-2"></script><script src="/knowledge.js?v=crew-live-20261203"></script><script src="/list-filters.js?v=role-check-20261215"></script><script src="/agents.js?v=crew-state-20261215"></script><script src="/workflow.js?v=components-1216"></script><script src="/ux.js?v=incident-work-1216"></script><link rel="stylesheet" href="/conversation-chat.css?v=qa-20261115"><script src="/conversation-chat.js?v=workspace-20261215"></script><script>
+<script src="/bot-studio.js?v=show1"></script><script src="/operational-state.js?v=signal-1217"></script><script src="/node-work.js?v=work-20261004"></script><script src="/watch-panel.js?v=beta5a"></script><script src="/loading.js?v=guest-entry-2"></script><script src="/partial-refresh.js?v=history-1216"></script><script src="/users.js?v=guest-entry-2"></script><script src="/knowledge.js?v=mark01"></script><script src="/list-filters.js?v=role-check-20261215"></script><script src="/agents.js?v=mark01"></script><script src="/workflow.js?v=components-1216"></script><script src="/ux.js?v=incident-work-1216"></script><link rel="stylesheet" href="/conversation-chat.css?v=qa-20261115"><script src="/conversation-chat.js?v=workspace-20261215"></script><script>
 
 const $=id=>document.getElementById(id);const message=(s,err=false)=>{$('message').textContent=s;$('message').className=err?'error':''};
 
@@ -549,7 +651,7 @@ const tokenRememberKey='kiki-incident-api-token-remember';
 
 try{const saved=localStorage.getItem(tokenStorageKey),remember=localStorage.getItem(tokenRememberKey)==='1';$('token').value=sessionStorage.getItem(tokenStorageKey)||saved||'';$('token-remember').checked=remember&&!!saved;if(saved&&!remember){sessionStorage.setItem(tokenStorageKey,saved);localStorage.removeItem(tokenStorageKey)}}catch(e){$('token').value=''}
 
-const viewInfo={clusters:['클러스터 자산','자산 상태와 읽기 전용 진단 근거를 확인합니다.'],inventories:['자동화 인벤토리','등록 노드를 재사용하는 대상 그룹과 일반 변수'],museum:['Runbook Museum','기존 자동화 자산을 버전별로 가져오고 재사용합니다.'],'job-templates':['자동화 작업 템플릿','자산 버전·인벤토리·변수로 실행 작업을 준비합니다.'],'automation-jobs':['Museum 실행 작업','승인·격리 점검·실행 결과와 변경 계획을 확인합니다.'],codegen:['자동화 코드 생성','Local LLM으로 Ansible·Terraform·Shell 초안을 생성하고 검토합니다.'],security:['보안 검사','OpenSCAP·Daybreak 검사와 조치·재검사 이력을 관리합니다.'],rag:['RAG 지식 관리','원본 지식, 검색 색인과 지식 사용 범위를 관리합니다.'],services:['서비스 감시·복구','Podman·NFS 상태, 복구 프로필, 승인 및 검증 이력을 관리합니다.'],login:["로그인 / 내 계정","사용자 계정으로 로그인하고 비밀번호를 관리합니다."],users:["사용자 관리","계정 추가·수정·비활성화·삭제"],knowledge:['해결 지식(KB)','검증된 해결 절차와 장애 분석에 사용한 참고 사례를 확인합니다.'],'autopilot':['오토파일럿','KIKI Autopilot · 감시 상태·복구 정책·실행 결과'],'autopilot-history':['자동 작업 기록','자동 판단·실행·수정·검증을 확인합니다.'],'autopilot-policy':['실행 정책','오토파일럿의 실행 범위를 관리합니다.'],registrations:['노드 등록정보','노드 주소, SSH 설정과 연결 검증 결과를 확인합니다.'],agent:['상시 AI 감시','주기적인 노드 점검과 Local LLM 분석 상태를 확인합니다.'],nodes:['노드 목록','수집된 journal과 미해결 Incident를 확인합니다.'],ask:['AI에게 묻기','수집된 운영 근거를 바탕으로 Local LLM에 질문합니다.'],incidents:['장애목록','장애의 진단과 해결 과정을 관리합니다.'],tasks:['생성 작업','저장된 런북·스크립트를 선택해 점검하고 실행합니다.'],demo:['전시 데모','장애 대응 과정을 시연용으로 자동 재생합니다.'],history:['기록조회','점검과 실행의 결과를 시간순으로 확인합니다.'],observability:['모니터링','노드의 실시간 지표·로그·알림과 구성 작업을 확인합니다.'],tokens:['토큰 관리','API 토큰을 발급하고 폐기합니다.'],settings:['설정','인증, Local LLM과 서버 상태를 확인합니다.'],collect:['로그 파일','Linux 로그 파일을 수집합니다.'],gateway:['원격 journal','systemd-journal-gatewayd에서 로그를 가져옵니다.']};
+const viewInfo={clusters:['클러스터 자산','자산 상태와 읽기 전용 진단 근거를 확인합니다.'],inventories:['자동화 인벤토리','등록 노드를 재사용하는 대상 그룹과 일반 변수'],museum:['Runbook Museum','기존 자동화 자산을 버전별로 가져오고 재사용합니다.'],'job-templates':['자동화 작업 템플릿','자산 버전·인벤토리·변수로 실행 작업을 준비합니다.'],'automation-jobs':['Museum 실행 작업','승인·격리 점검·실행 결과와 변경 계획을 확인합니다.'],codegen:['자동화 코드 생성','Local LLM으로 Ansible·Terraform·Shell 초안을 생성하고 검토합니다.'],security:['보안 검사','OpenSCAP·Daybreak 검사와 조치·재검사 이력을 관리합니다.'],rag:['RAG 지식 관리','원본 지식, 검색 색인과 지식 사용 범위를 관리합니다.'],services:['서비스 감시·복구','Podman·NFS 상태, 복구 프로필, 승인 및 검증 이력을 관리합니다.'],login:["로그인 / 내 계정","사용자 계정으로 로그인하고 비밀번호를 관리합니다."],users:["사용자 관리","계정 추가·수정·비활성화·삭제"],knowledge:['해결 지식(KB)','검증된 해결 절차와 장애 분석에 사용한 참고 사례를 확인합니다.'],'autopilot':['오토파일럿','KIKI Autopilot · 감시 상태·복구 정책·실행 결과'],'autopilot-history':['자동 작업 기록','자동 판단·실행·수정·검증을 확인합니다.'],'autopilot-policy':['실행 정책','오토파일럿의 실행 범위를 관리합니다.'],registrations:['노드 등록정보','노드 주소, SSH 설정과 연결 검증 결과를 확인합니다.'],agent:['AI 에이전트','실시간 감시와 협업 내역을 확인하고 에이전트에게 질문하세요.'],nodes:['노드 목록','수집된 journal과 미해결 Incident를 확인합니다.'],incidents:['장애목록','장애의 진단과 해결 과정을 관리합니다.'],tasks:['생성 작업','저장된 런북·스크립트를 선택해 점검하고 실행합니다.'],demo:['시연 센터','실제 운영 환경입니다. 가상 데이터는 시연 센터에서 재생하세요.'],history:['기록조회','점검과 실행의 결과를 시간순으로 확인합니다.'],observability:['모니터링','노드의 실시간 지표·로그·알림과 구성 작업을 확인합니다.'],tokens:['토큰 관리','API 토큰을 발급하고 폐기합니다.'],settings:['설정','인증, Local LLM과 서버 상태를 확인합니다.'],collect:['로그 파일','Linux 로그 파일을 수집합니다.'],gateway:['원격 journal','systemd-journal-gatewayd에서 로그를 가져옵니다.']};
 
 function inspectionEvidenceCount(item){return item.evidence_count??item.evidence?.length??0}
 function inspectionAIText(item,configured){if(item.ai_used)return 'AI 분석 '+new Date(item.ai_at).toLocaleString('ko-KR');if(!inspectionEvidenceCount(item))return 'AI 분석 보류 · 수집 근거 없음';if(item.analysis?.includes('AI 분석 실패:'))return 'AI 분석 실패';return configured?'AI 분석 대기':'AI 미설정 · 규칙 기반 점검'}
@@ -567,7 +669,11 @@ async function loadMonitoring(){try{let result=await call('/api/monitoring/nodes
 
 async function inspectNode(host,card){let report=card.querySelector('.inspection');if(!report){report=document.createElement('p');report.className='inspection';(card.querySelector('.node-details-body')||card).append(report)}report.textContent='노드 점검 중…';try{let result=await call(`/api/nodes/${encodeURIComponent(host)}/inspect`,'POST');report.textContent=`${result.ai_used?'AI 점검':'근거 요약'}: ${result.analysis}`}catch(e){report.textContent='점검 실패: '+e.message}}
 
-function selectView(){message('');let key=location.hash.slice(1);if(!viewInfo[key])key='nodes';for(let name of Object.keys(viewInfo))$('view-'+name).hidden=name!==key;for(let link of document.querySelectorAll('.nav-link')){let active=link.dataset.view===(key==='demo'?'settings':key);link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')}$('page-title').textContent=viewInfo[key][0];$('page-subtitle').textContent=viewInfo[key][1];if(key==='history')loadHistory();if(key==='registrations')setTimeout(loadNodeRegistrations,0);if(key==='clusters')window.dispatchEvent(new Event('clusters:show'));window.scrollTo(0,0)}
+function selectView(){message('');let key=location.hash.slice(1);if(key==='ask'){
+ key='agent';history.replaceState(history.state,'','#agent');
+ const focusQuestion=()=>requestAnimationFrame(()=>{if(location.hash==='#agent')document.getElementById('agent-ask')?.click()});
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',focusQuestion,{once:true});else focusQuestion();
+}if(!viewInfo[key])key='nodes';for(let name of Object.keys(viewInfo))$('view-'+name).hidden=name!==key;for(let link of document.querySelectorAll('.nav-link')){let active=link.dataset.view===(key);link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')}$('page-title').textContent=viewInfo[key][0];$('page-subtitle').textContent=viewInfo[key][1];if(key==='history')loadHistory();if(key==='registrations')setTimeout(loadNodeRegistrations,0);if(key==='clusters')window.dispatchEvent(new Event('clusters:show'));window.scrollTo(0,0)}
 
 window.addEventListener('hashchange',selectView);selectView();
 
@@ -909,43 +1015,12 @@ $('demo-fault-all').onclick=async()=>{let button=$('demo-fault-all');button.disa
 
 $('token').addEventListener('input',loadDemoNodes);loadDemoNodes();
 
-const conversationRoles={daybreak:['Daybreak','🌅'],observer:['검사','🔎'],proposer:['조치','⚙'],auditor:['감사','✓'],executor:['실행','▶'],autopilot:['오토파일럿','🤖']};
+const conversationRoles={daybreak:['Daybreak','◇'],observer:['검사','🔎'],proposer:['조치','⚙'],auditor:['감사','✓'],executor:['실행','▶'],autopilot:['오토파일럿','◇']};
 
 function conversationAvatar(role){
-  const castBot=window.botStudio?.bot(role);if(castBot)return castBot;
-
-  const key=role==='assistant'?'auditor':role;
-  const cast=['observer','proposer','auditor','executor','autopilot','daybreak','chaos','user'];
-  const kind=cast.includes(key)?key:'custom';
-  const avatar=document.createElement('span');
-  avatar.className='agent-avatar crew-character '+kind;avatar.setAttribute('aria-hidden','true');
-  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
-  svg.setAttribute('viewBox','0 0 80 80');svg.setAttribute('focusable','false');
-  const layers=kind==='custom'||kind==='user'?['']:['back','gesture','front'];
-  for(const layer of layers){
-   const use=document.createElementNS(ns,'use');
-   use.setAttribute('href','/agent-characters.svg?v=crew-2#'+kind+(layer?'-'+layer:''));
-      if(layer==='gesture')use.classList.add('crew-gesture');
-   svg.append(use)
-  }
-  avatar.append(svg);return avatar
-
+  return window.botStudio?.bot(role) || document.createElement('span');
 }
-
-function agentAvatar(role){
-  const castBot=window.botStudio?.bot(role);if(castBot)return castBot;
-
-  let kind=role==='assistant'?'auditor':Object.hasOwn(conversationRoles,role)?role:'user';
-
-  let accent=({observer:'#34d399',proposer:'#38bdf8',auditor:'#fbbf24',executor:'#a78bfa',autopilot:'#fb923c',user:'#94a3b8'})[kind]||'#f472b6';
-
-  let avatar=document.createElement('span');avatar.className='agent-avatar '+kind;avatar.setAttribute('aria-hidden','true');
-
-  avatar.innerHTML=`<svg viewBox="0 0 64 68" focusable="false" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><rect x="5" y="4" width="54" height="51" rx="15" fill="#06141f"/><ellipse cx="32" cy="29" rx="23" ry="18" fill="none" stroke="${accent}" stroke-opacity=".72" stroke-width="2" stroke-dasharray="9 5 3 5"/><rect x="13" y="16" width="38" height="29" rx="8" fill="#0b2432" stroke="${accent}" stroke-width="2"/><circle cx="25" cy="27" r="3" fill="#ecfdf5"/><circle cx="39" cy="27" r="3" fill="#ecfdf5"/><path d="m24 35 5 4-5 4m9 0h8" fill="none" stroke="#ecfdf5" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 55v6h-6m22-6v6h6" fill="none" stroke="${accent}" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="61" r="3" fill="${accent}"/><circle cx="47" cy="61" r="3" fill="${accent}"/></svg>`;
-
-  let mark=document.createElement('span');mark.className='agent-avatar-mark';mark.textContent=(conversationRoles[kind]||['','●'])[1];avatar.append(mark);return avatar
-
-}
+function agentAvatar(role){return conversationAvatar(role)}
 
 for(let role of ['observer','proposer','auditor','autopilot']){let icon=$('flow-'+role)?.querySelector('.flow-icon');if(icon){icon.replaceChildren(agentAvatar(role));icon.classList.add('terminal-agent-icon')}}
 
@@ -1035,4 +1110,4 @@ $('observability-execute').onclick=async()=>{if(!observabilityPlan)return;let bu
 
 if(isAuthenticated())loadObservabilityNodes();
 
-</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=signal-1217"></script><link rel="stylesheet" href="/bot-studio.css?v=trial1"><link rel="stylesheet" href="/office.css?v=studio02"><link rel="stylesheet" href="/crew-flow.css?v=1"><script defer src="/crew-cast.js?v=cat01"></script><script defer src="/crew-flow.js?v=studio02"></script><script defer src="/office-art.js?v=trial1"></script><script defer src="/office.js?v=trial1"></script><script defer src="/bot-room.js?v=night1"></script><script defer src="/crew.js?v=console2"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>
+</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=mark01"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=routes1"></script><script src="/handoff-admin.js?v=unified1"></script><link rel="stylesheet" href="/bot-studio.css?v=mark01"><link rel="stylesheet" href="/office.css?v=beta5a"><link rel="stylesheet" href="/crew-flow.css?v=1"><script defer src="/crew-cast.js?v=mark01"></script><script defer src="/crew-flow.js?v=mark01"></script><script defer src="/office-art.js?v=mark01"></script><script defer src="/office.js?v=show1"></script><script defer src="/bot-room.js?v=night1"></script><script defer src="/crew.js?v=console2"></script><script src="/live-demo.js?v=unified1"></script><script src="/chaos-demo.js?v=show2"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=unified1"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=mark01"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>

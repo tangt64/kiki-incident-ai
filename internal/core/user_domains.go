@@ -10,6 +10,9 @@ import (
 type userDomain struct{ name, note string }
 
 var domains = map[string]userDomain{
+	"retention":   {"백업 보존 정리 실패", "새 검증본 및 실제 보존 정책 실행 결과 필요 · 삭제 조건 완화 금지"},
+	"pgbackup":    {"PostgreSQL 백업 생성 실패", "최근 실행의 종료 코드·카탈로그·암호화 파일 검증 필요 · 감시와 알림은 별도 판단"},
+	"migration":   {"마이그레이션 관측 지연", "동일 리소스의 상태 전환 또는 종료 감사 이력 확인 필요 · 재발 중 종결 금지"},
 	"guard":       {"고정 키 상태 점검 실패", "기존 키 보존 · 후속 점검 확인 필요"},
 	"backup":      {"DB 백업 검증·알림", "백업 및 관리자 알림 실패 여부를 별도로 확인"},
 	"timeout":     {"DB 쿼리 시간 초과", "작업과 실제 쿼리 후속 결과 확인 필요"},
@@ -49,6 +52,10 @@ var domains = map[string]userDomain{
 	"play":        {"실습 세션 정리 작업", "동일 작업의 후속 성공 필요"},
 }
 var userJobs = map[string]string{
+	"Failed to start Terminal Lab verified backup retention (72h).":                          "retention",
+	"Failed to start Terminal Lab PostgreSQL backup.":                                        "pgbackup",
+	"terminal-lab-postgres-backup.service: Failed with result 'exit-code'.":                  "pgbackup",
+	"terminal-lab-postgres-backup.service: Failed with result 'timeout'.":                    "pgbackup",
 	"Failed to start Verify pinned Terminal Lab credential key without changing it.":         "guard",
 	"Failed to start Terminal Lab backup verification and independent administrator alerts.": "backup",
 	"Failed to start Clean verified stopped Terminal Lab deployment artifacts only.":         "deploy",
@@ -94,6 +101,8 @@ var userPatterns = []struct {
 var pastaIssue = regexp.MustCompile("^(Flow [0-9]+ [(]TCP connection( [(]spliced[)])?[)]: (shutdown[(][)] (on HOST|failed)|Splicing to HOST socket|ERROR on epoll_ctl[(][)])|: (No such file or directory|Transport endpoint is not connected|Broken pipe))$")
 var firewallIssue = regexp.MustCompile("^libpod-[a-f0-9]{64}[.]scope: unit configures an IP firewall, but not running as root[.]$")
 
+var deferredMigration = regexp.MustCompile(`^\[migration\] observation deferred [a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
+
 func domainCode(e Evidence, loki bool, m string) string {
 	if e.Severity != "error" && e.Severity != "warning" {
 		return ""
@@ -111,6 +120,9 @@ func domainCode(e Evidence, loki bool, m string) string {
 	}
 	if !loki && (e.Process != "conmon" || !containerUID.MatchString(e.Container) && !(e.Container == "" && strings.HasPrefix(m, "conmon "))) {
 		return ""
+	}
+	if !loki && containerUID.MatchString(e.Container) && deferredMigration.MatchString(m) {
+		return "migration"
 	}
 	if stoppedCID.MatchString(m) {
 		return "stopped"

@@ -15,15 +15,16 @@ import (
 )
 
 type recoveryReview struct {
-	ID       string    `json:"id"`
-	Owner    string    `json:"owner"`
-	Stage    string    `json:"stage"`
-	Reason   string    `json:"reason"`
-	At       time.Time `json:"at"`
-	Sources  []string  `json:"sources,omitempty"`
-	Template string    `json:"template,omitempty"`
-	Job      string    `json:"job,omitempty"`
-	Draft    string    `json:"draft,omitempty"`
+	Checks   []causeProgress `json:"checks,omitempty"`
+	ID       string          `json:"id"`
+	Owner    string          `json:"owner"`
+	Stage    string          `json:"stage"`
+	Reason   string          `json:"reason"`
+	At       time.Time       `json:"at"`
+	Sources  []string        `json:"sources,omitempty"`
+	Template string          `json:"template,omitempty"`
+	Job      string          `json:"job,omitempty"`
+	Draft    string          `json:"draft,omitempty"`
 }
 type sweepState struct {
 	Running  bool                      `json:"running"`
@@ -90,6 +91,9 @@ func restartBarrier(i core.Incident) string { return evidenceBarrier(i, false) }
 
 // Only the observation path can supersede a historical duplicate definition.
 func evidenceBarrier(i core.Incident, observing bool) string {
+	if i.ArchivedServiceEvidence {
+		return "보관된 서비스 근거 대조 필요"
+	}
 	if i.Environment == "validation" {
 		return "검증 환경 · 운영 복구 제외"
 	}
@@ -340,6 +344,10 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 	c.hand(i.ID, "autopilot", "observer", "start", "대표 장애와 정책 범위 확인", time.Time{})
 	reasons := map[string]string{}
 	v := recoveryReview{ID: i.ID, Owner: i.ID, Stage: "excluded"}
+	traces := map[string][]causeProgress{}
+	for _, item := range g {
+		traces[item.ID] = checksFor(item)
+	}
 	defer func() {
 		defer func() {
 			if current, ok := c.store.Get(i.ID); ok && current.Status != "resolved" {
@@ -349,6 +357,7 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 		for _, entry := range g {
 			row := v
 			row.ID = entry.ID
+			row.Checks = traces[entry.ID]
 			if live, ok := c.store.Get(entry.ID); ok && live.Status == "resolved" {
 				row.Stage = "closed"
 				c.confirmCrew(live.ID)
@@ -509,7 +518,7 @@ func (c *conversationCoordinator) reviewGroup(ctx context.Context, p automationC
 				reasons[item.ID] = "현재 대상 정상 상태 재확인 필요"
 				continue
 			}
-			if reason := c.revalidatePastIncident(ctx, item, d); reason != "" {
+			if reason := c.revalidatePastIncident(context.WithValue(ctx, causeTraceKey{}, traces[item.ID]), item, d); reason != "" {
 				reasons[item.ID] = reason
 				if item.ID == i.ID {
 					v.Reason = reason
