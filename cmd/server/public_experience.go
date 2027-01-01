@@ -24,6 +24,7 @@ func (p experiencePolicy) allows(mode string) bool {
 
 type experienceSession struct {
 	mode         string
+	account      string
 	expiry, next time.Time
 }
 type experienceQuota struct {
@@ -181,8 +182,14 @@ func (e *publicExperience) authorizeExperience(r *http.Request) (int, any) {
 		q.count++
 		e.limits[host] = q
 		secret := secretString()
-		e.sessions[sessionHash(secret)] = experienceSession{mode: mode, expiry: now.Add(30 * time.Minute)}
-		return 200, map[string]any{"token": secret, "ttl": 1800, "role": "demo", "mode": mode}
+		session := experienceSession{mode: mode, expiry: now.Add(30 * time.Minute)}
+		reply := map[string]any{"token": secret, "ttl": 1800, "role": "demo", "mode": mode}
+		if r.URL.Query().Get("account") == "temporary" && mode == "simulation" {
+			session.account = "demo-" + sessionHash(secretString())[:12]
+			reply["account"] = session.account
+		}
+		e.sessions[sessionHash(secret)] = session
+		return 200, reply
 	case "DELETE /api/experience/session":
 		delete(e.sessions, key)
 		return 204, nil
@@ -198,6 +205,9 @@ func (e *publicExperience) authorizeExperience(r *http.Request) (int, any) {
 		v.next = now.Add(2 * time.Second)
 		e.sessions[key] = v
 		result := map[string]any{"mode": v.mode, "role": "demo", "ttl": int(v.expiry.Sub(now).Seconds())}
+		if v.account != "" {
+			result["account"] = v.account
+		}
 		return 200, result
 	default:
 		return 403, nil

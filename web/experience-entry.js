@@ -2,8 +2,9 @@
  const el=id=>document.getElementById(id), box=el('demoSettings'), links=el('demoLinks'), save=el('demoSave'), msg=el('demoFeedback')
  function display(p){
    links.hidden=!p.live&&!p.simulation
-   links.children[2].hidden=!p.live
-   links.children[3].hidden=!p.simulation
+   links.querySelector('a[href$="#live"]').hidden=!p.live
+   links.querySelector('a[href$="#simulation"]').hidden=!p.simulation
+   el('trialStart').hidden=!p.simulation
  }
  async function refresh(){
    try{

@@ -13,8 +13,8 @@
 #bot-settings input[type=color]{width:40px;min-height:36px;padding:2px;margin:0 0 0 auto;cursor:pointer}
 #bot-settings input[type=checkbox]{width:18px;margin:0}
 #bot-settings select{margin:0}
-.kiki-bot{display:inline-block;vertical-align:middle}
-.kiki-bot svg{display:block;width:100%;height:100%;overflow:visible}
+.role-emblem,.kiki-bot{display:inline-block;vertical-align:middle}
+.role-emblem svg,.kiki-bot svg{display:block;width:100%;height:100%;overflow:visible}
 #crew-room .crew-roster{grid-template-columns:repeat(auto-fit,minmax(61px,1fr));gap:6px}
 #crew-room .crew-roster .kiki-bot,.ops-member .kiki-bot,.bot-colors .kiki-bot{width:calc(38px * var(--bot-size));height:calc(38px * var(--bot-size));max-width:95%}
 #crew-room .kiki-bot svg,.ops-member .kiki-bot svg,.bot-colors .kiki-bot svg{width:100%;height:100%;filter:none!important}
@@ -96,3 +96,11 @@ html[data-bot-motion=on] #crew-room .talk:after{animation-duration:calc(var(--be
  .room-speech{font-size:12px}
  #crew-room .crew-roster .kiki-bot{height:auto;aspect-ratio:1}
 }
+
+#crew-room .cf-face.agent-avatar{width:34px;height:34px;background:transparent;padding:0;border-radius:0}
+#crew-room .cf-face.agent-avatar svg{width:100%;height:100%}
+.sidebar-heading .brand-mark{overflow:visible}
+#crew-room .crew-roster .talk:after{top:-7px;right:2px;font-size:10px;line-height:14px;padding:0 4px}
+#crew-room .cf-speech>span{word-break:keep-all;overflow-wrap:anywhere}
+.demo-speech .agent-avatar{width:24px;height:24px}
+html[data-bot-skin="0"] .kiki-bot .bot-tool{animation:none!important}

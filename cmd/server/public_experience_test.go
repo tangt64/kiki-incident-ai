@@ -78,7 +78,24 @@ func TestExperienceIsolation(t *testing.T) {
 	v.expiry = time.Now()
 	e.sessions[sessionHash(sim)] = v
 	req("GET", "experience/view", sim, "", 401)
-	for i := 0; i < 4; i++ {
+	accounts := map[string]bool{}
+	for i := 0; i < 2; i++ {
+		var temp struct{ Token, Account, Role string }
+		raw := req("POST", "experience/start?mode=simulation&account=temporary", "", "", 200)
+		if json.Unmarshal([]byte(raw), &temp) != nil || temp.Role != "demo" || !strings.HasPrefix(temp.Account, "demo-") || accounts[temp.Account] {
+			t.Fatal("invalid temporary account")
+		}
+		accounts[temp.Account] = true
+		view := req("GET", "experience/view", temp.Token, "", 200)
+		if !strings.Contains(view, temp.Account) || strings.Contains(view, "nodes") {
+			t.Fatal("account isolation failed")
+		}
+		req("POST", "incidents", temp.Token, "", 403)
+		req("GET", "users", temp.Token, "", 403)
+		req("DELETE", "experience/session", temp.Token, "", 204)
+		req("GET", "experience/view", temp.Token, "", 401)
+	}
+	for i := 0; i < 2; i++ {
 		start("simulation")
 	}
 	req("POST", "experience/start?mode=simulation", "", "", 429)

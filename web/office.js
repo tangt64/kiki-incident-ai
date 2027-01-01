@@ -18,6 +18,7 @@ function cast(speaker,next,participants,workers){
 // 좌석을 고정해 발언자가 바뀌어도 같은 구성원은 같은 자리에서 대화한다.
 const pods=[['observer','librarian'],['investigator','proposer'],['autopilot','auditor'],['executor','daybreak'],['verifier','curator']]
 const desks=[[199,401],[358,365],[547,267],[870,398],[698,441]]
+const demoTable=[[287,449],[423,395],[610,395],[750,449],[523,566]]
 const table=[[335,430],[412,351],[571,346],[693,391],[558,523]]
 function studioCast(priority){
  const slots=Array(5)
@@ -30,7 +31,7 @@ function studioCast(priority){
  }
  return pods.map(([fallback],i)=>slots[i]||fallback)
 }
-function office(room){
+function office(room,{presentation=false}={}){
  const q=s=>room.querySelector(s)
  const monitor=document.createElement('div')
  monitor.className='office-monitor'
@@ -51,6 +52,7 @@ function office(room){
  }
  let prefs
  try{prefs=JSON.parse(localStorage.getItem('kiki.office'))}catch{}
+ if(presentation)prefs=null
  light.checked=prefs?.[1]===true
  changeView(['flow','table','mini'].includes(prefs?.[0])?prefs[0]:'office')
  document.addEventListener('kiki-office-select',()=>{changeView('office');save()})
@@ -152,12 +154,12 @@ function office(room){
   const arrived=key&&key!==previousEvent
   previousEvent=key
   const animated=!filtered&&!pending&&!replay?.finished
-  const working=r=>animated&&!waiting(r)&&(running.includes(r)||discussion&&r===speaker)
+  const working=r=>animated&&!waiting(r)&&(running.includes(r)||(discussion||view.working)&&r===speaker)
   const studio=preferences().officeTheme!=='hercules'
   const seats=studio?studioCast(discussion&&participants.length<=5&&participants.includes(speaker)?[...participants,...running]:[speaker,next,...participants,...running]):cast(speaker,next,participants,running)
   const meeting=studio&&discussion&&!pending
   scene.classList.toggle('ko-meeting',!!meeting)
-  const positions=new Map()
+  const positions=new Map(),points=new Map()
   build()
   const players=q('.ko-cast')
   for(const person of [...players.children])if(!seats.includes(person.dataset.actor))person.remove()
@@ -165,7 +167,11 @@ function office(room){
    const el=actors.get(role),talking=role===speaker,peer=role===next
    const workingNow=working(role)
    const attending=meeting&&(talking||participants.includes(role))
-   const [sx,sy]=(attending?table:desks)[i]
+   let [sx,sy]=(attending?table:desks)[i]
+   if(presentation&&attending)[sx,sy]=demoTable[i]
+   if(presentation&&workingNow&&!meeting&&role==='executor'){sx=909;sy=351}
+   if(presentation&&workingNow&&!meeting&&role==='observer'){sx=225;sy=373}
+   points.set(role,[sx,sy])
    const x=studio?sx*800/1040:workingNow&&!discussion?[162,400,638][i]:[209,400,591][i]
    positions.set(role,x)
    el.style.left=(x/8)+'%'
@@ -200,15 +206,17 @@ function office(room){
   }
   scene.classList.toggle('ko-passing',!!next&&!!animated)
   scene.classList.toggle('ko-wait',!!pending)
-  pass(positions.get(speaker),positions.get(next))
-  if(studio&&next&&speaker){
-   const coords=r=>desks[seats.indexOf(r)].map((v,i)=>v*(i?368/680:800/1040))
+  pass(positions.get(speaker),positions.has(speaker)?positions.get(next):null)
+  if(studio&&points.has(next)&&points.has(speaker)){
+   const coords=r=>points.get(r).map((v,i)=>v*(i?368/680:800/1040))
    const [a,b]=coords(speaker),[c,d]=coords(next),dir=Math.sign(c-a)
    const start=a+dir*43,end=c-dir*43
    q('.ko-stream').setAttribute('d',`M${start} ${b-24} C${start} ${b-94} ${end} ${d-94} ${end} ${d-24}`)
    q('.ko-tip').setAttribute('d',`M${end-7} ${d-36}l7 12 7 -12`)
   }
+  if(presentation&&meeting)q('.ko-pass').style.display='none'
   stage.style.setProperty('--speaker-x',((positions.get(speaker)??400)/8)+'%')
+  bubble.dataset.stance=event?.State==='llm'?speech.match(/\[(동의|합의|이견|반박|판단 유보|보류)\]/)?.[1]||'':''
   bubble.classList.toggle('ko-quiet',!speaker)
   set(status,state)
   set(q('.ko-say strong'),label)
@@ -224,6 +232,7 @@ function office(room){
   set(q('.ko-info time'),event?.At?new Date(event.At).toLocaleTimeString('ko-KR'):'')
   metrics(live,event)
  }
+ if(presentation)return {present:paint}
  const frames=crewFrames(room,paint)
  function refreshSkin(){
   if(last)paint(last)

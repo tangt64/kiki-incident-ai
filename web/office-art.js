@@ -74,9 +74,9 @@ function room(retro){
   return art
 }
 function bot(role,style,retro){
-  const c='currentColor',dark=retro?'#03160c':'#07112b',coat=retro?dark:'#fff0da'
+  const c='currentColor',dark=retro?'#03160c':'#07112b',coat=retro?dark:'#e5eff8'
   const glyph=glyphs[roles.indexOf(role)]
-  const mark=path(glyph,c,2.7,'none','stroke-linejoin="round" stroke-linecap="round"')
+  const mark=path(glyph,retro||style!==0?c:'#163750',2.3,'none','stroke-linejoin="round" stroke-linecap="round"')
   if(style===2&&!retro)return group('translate(0 -55)',dot(0,0,43,dark)+path('M0 -46A46 46 0 1 0 .1 -46',c,6,'none','stroke-dasharray="35 10"')+group('scale(2.5)',mark,'ko-hands'))
   const helmet=role==='executor',security=role==='daybreak',headset=role==='investigator'
   const pixel=retro||style===1
@@ -104,17 +104,17 @@ function bot(role,style,retro){
     if(security)head+=path('M-9 -99L0 -102L9 -99V-91L0 -84L-9 -91Z',c,3,dark)
   }else{
     body=rect(-20,-20,14,17,dark,6)+rect(6,-20,14,17,dark,6)+rect(-26,-12,22,12,coat,6,dark,2)+rect(4,-12,22,12,coat,6,dark,2)
-    body+=rect(-29,-47,58,27,c,11,dark,3)+rect(-23,-50,46,39,coat,13,dark,3)+rect(-16,-40,32,19,'#172d50',7)+rect(-9,-34,18,6,c,3)
+    body+=rect(-29,-47,58,27,c,11,dark,3)+rect(-23,-50,46,39,coat,13,dark,3)+rect(-16,-40,32,19,'#172d50',7)
     body+=group('rotate(18 -26 -37)',rect(-37,-44,15,29,coat,7,dark,2)+rect(-37,-25,15,12,c,6,dark,2))
     head=group('translate(-48 -101) scale(1.2)',window.botStudio.catFace(c,'ko-eyes'))
-    body+=path('M-15 -30h7l4 -6 6 12 4 -6h8','#ff7258',2.6)
+    body+=path('M-14 -30h6l4 -6 6 12 4 -6h8','#5ee6d1',2.6)
     if(headset)head+=path('M-42 -62Q-43 -44 -23 -47',dark,4)+rect(-28,-51,13,8,c,4,dark,2)+path('M-40 -78C-35 -104 33 -104 40 -78',c,5)
     if(security)head+=path('M-12 -97L0 -102L12 -97V-89Q12 -81 0 -76Q-12 -81 -12 -89Z',dark,3,c)+path('M-5 -90L-1 -86L6 -94',dark,3)
     if(helmet)head+=path('M-38 -83Q-34 -108 0 -108Q34 -108 38 -83Z',dark,3,c)+rect(-43,-89,86,10,c,5,dark,2)+rect(-6,-111,12,23,c,3,dark,2)+path('M-25 -95Q-21 -102 -14 -102','#ffe2be',3)
   }
   tool+=rect(21,-41,25,14,pixel?dark:coat,7,pixel?c:dark,3)
   if(helmet)tool+=path('M35 -25L42 -55Q36 -63 45 -70L46 -62L52 -60L57 -67Q61 -56 50 -53L43 -25Z',retro?c:dark,2.7,retro?dark:'#b9d3ea')
-  else tool+=group('translate(40 -47) rotate(10)',rect(-15,-17,30,34,dark,pixel?0:5,c,2)+mark)
+  else tool+=group('translate(40 -47) rotate(10)',rect(-15,-17,30,34,pixel?dark:'#f6faff',pixel?0:5,c,2)+mark)
   tool+=rect(30,-36,16,13,c,pixel?0:7,dark,2)
   return group('',body+head+group('',tool,'ko-hands'),'ko-head')
 }
