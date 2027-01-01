@@ -4,7 +4,7 @@
 
 ## v1.0.0-beta.5 · 임시 데모 계정과 기존 콘솔 시연 · 2027-01-01
 
-비공식 운영 빌드 `v1.0.0-beta.5-trial-1978a8897b32` · [배포·검증 기록 및 화면 6장](docs/trial-rollout.md)
+비공식 운영 빌드 `v1.0.0-beta.5-trial-1978a8897b32` · [배포·검증 기록 및 화면 6장](docs/trial-rollout.md) · [기존 콘솔 장애 시연 GIF](docs/images/trial/console-demo.gif)
 
 - Simulation Demo를 켜면 로그인 화면에서 30분짜리 임시 계정을 발급할 수 있습니다. 기존 Live Demo와 Simulation Demo도 유지했습니다.
 - 기존 콘솔과 KIKI AI Office에 가상 장애 13종을 연결했습니다. 모의 승인·보류 선택에 따라 장애 상태와 실행 이력이 달라집니다.

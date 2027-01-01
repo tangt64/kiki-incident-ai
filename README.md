@@ -20,7 +20,9 @@
 
 [배포·검증 기록과 운영 화면 6장](docs/trial-rollout.md) · [체험 설정](docs/public-experience.md)
 
-![기존 콘솔에서 가상 웹 장애 대응안을 검토하는 KIKI AI Office](docs/images/trial/discussion.png)
+![임시 계정 발급부터 에이전트 토론과 모의 복구, 자동 종결까지](docs/images/trial/console-demo.gif)
+
+[21초 GIF 원본](docs/images/trial/console-demo.gif) · [단계별 정지 화면](docs/trial-rollout.md)
 
 ### 요약 화면으로 체험하기
 
