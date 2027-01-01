@@ -7,11 +7,10 @@ const pageLoading=(()=>{
  function essential({path='',method='GET'}={}){return method==='GET'&&(required[route()]||required.nodes).some(prefix=>path===prefix||path.startsWith(prefix+'/')||path.startsWith(prefix+'?'));}
  const count=()=>[...pending.values()].filter(item=>item.epoch===epoch).length;
  function close(){if(dialog.open)dialog.close()}
- function display(state,text){if(!navigating||dismissed)return;box.dataset.state=state;label.textContent=text;box.setAttribute('aria-live','polite');if(!dialog.open)dialog.showModal()}
+ function display(state,text){if(!navigating||dismissed||!isAuthenticated())return;box.dataset.state=state;label.textContent=text;box.setAttribute('aria-live','polite');if(!dialog.open)dialog.showModal()}
  function settle(){clearTimeout(slowTimer);slowTimer=null;clearTimeout(showTimer);if(count())return;
   document.getElementById('view-'+route())?.removeAttribute('aria-busy');
-  if(navigating&&authNeeded)display('auth','로그인 후 정보를 확인할 수 있습니다.');
-  else if(navigating&&errors)display('error','일부 정보를 불러오지 못했습니다. 연결 상태를 확인하고 다시 조회하세요.');
+  if(navigating&&!authNeeded&&errors)display('error','일부 정보를 불러오지 못했습니다. 연결 상태를 확인하고 다시 조회하세요.');
   else close();navigating=false;
  }
  function arm(){clearTimeout(settleTimer);clearTimeout(showTimer);

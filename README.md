@@ -8,6 +8,19 @@
 
 **공개 소스 · 비공식 사전 검토본**입니다. 2026-11-12 사용자 요청에 따라 Gitea와 GitHub를 공개합니다. 정식 릴리스·릴리스 태그를 발행하지 않습니다. [공개 범위와 이력 점검](docs/public-unofficial-20261112.md)을 확인하세요.
 
+## 로그인 없이 체험하기
+
+[로그인 화면](https://incident-ai.lab.terminal-lab.kr/)에서 계정 없이 30분 동안 둘러볼 수 있습니다. 처음 방문하면 로딩 창을 닫을 필요 없이 로그인 폼과 활성화된 체험 버튼이 표시됩니다.
+
+- [Simulation Demo](https://incident-ai.lab.terminal-lab.kr/experience.html#simulation)에서 웹 서비스 중단, 메모리 급증, 디스크 공간 부족을 선택하세요. KIKI AI Office에서 감지부터 토론·작업 인계·복구·검증·자동 종결까지 가상 시나리오를 단계별로 재생합니다.
+- [Live Demo](https://incident-ai.lab.terminal-lab.kr/experience.html#live)는 운영 노드의 사용률, 장애·보안 집계와 최근 활동 순서를 5초마다 조회합니다. 호스트명, 주소, 원본 로그와 대화 내용은 제공하지 않습니다.
+
+두 모드 모두 SSH 접속, 실제 복구 실행, AI 질문과 운영 설정 변경을 허용하지 않습니다. 새 설치에서는 두 모드가 꺼져 있습니다. 관리자가 **사용자 관리 → 비로그인 공개 체험**에서 각각 켤 수 있습니다.
+
+[체험 설정과 공개 범위](docs/public-experience.md) · [배포·검증 기록과 화면 4종](docs/public-demo-rollout.md) · [버전 이력](VERSIONS.md)
+
+![KIKI AI Office에서 가상 웹 서비스 장애 대응을 토론하는 모습](docs/images/public-demo/simulation.png)
+
 ## 무중단 배포와 관제 API 성능
 
 비공식 운영 빌드 `v1.0.0-beta.5-read-9f947a802c99`에서 저장 중에도 마지막으로 저장된 관제 요약을 읽을 수 있습니다. 서버 내부 Nginx를 경유해 같은 인증과 요청 간격으로 각 API를 변경 전후 30회씩 측정했습니다.

@@ -18,8 +18,9 @@ type AnalysisStat struct {
 	StartedAt, FinishedAt             time.Time
 }
 type operationsReadView struct {
-	nodes []NodeInspection
-	stats []AnalysisStat
+	activity DemoActivity
+	nodes    []NodeInspection
+	stats    []AnalysisStat
 }
 
 func (s *Store) AnalysisStats() []AnalysisStat {
@@ -100,5 +101,5 @@ func (s *Store) publishMonitorLocked() {
 		j := &jobs[i]
 		stats = append(stats, AnalysisStat{j.Kind, j.State, j.ConfigVersion, j.Error, j.StartedAt, j.FinishedAt})
 	}
-	s.monitor.ops.Store(&operationsReadView{nodes: s.watchLocked(), stats: stats})
+	s.monitor.ops.Store(&operationsReadView{nodes: s.watchLocked(), stats: stats, activity: s.demoActivityLocked()})
 }

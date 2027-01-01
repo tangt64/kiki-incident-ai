@@ -1,0 +1,7 @@
+#demoLinks,#demoSettings{border:1px solid #d6e1ee;border-radius:14px;padding:16px;margin:12px 0;background:#f6fafe;color:#18334e;font-size:14px;grid-column:1/-1}
+#demoLinks p,#demoSettings p{margin:6px 0 12px;color:#506680;font-size:13px}
+#demoLinks a:not([hidden]){display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;padding:11px;margin-top:7px;border-radius:9px;border:1px solid #bdd4ee;color:#114ba0;background:white;text-decoration:none;font-weight:700}
+#demoLinks a:hover{border-color:#1662de}
+#demoSettings label{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+#demoSettings input{width:17px;height:17px;flex:none}
+#demoLinks [hidden],#demoSettings[hidden],#demoLinks[hidden]{display:none!important}

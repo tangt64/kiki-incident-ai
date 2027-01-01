@@ -746,14 +746,16 @@ func main() {
 		respond(w, 200, map[string]string{"status": "ok", "version": buildVersion})
 	})
 	mux.Handle("/", http.FileServer(http.Dir("web")))
-	server := &http.Server{Addr: addr, Handler: compressAPI(apiAccess(token, tokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	preview := newPublicExperience(path+".experience.json", s, llm, daybreak)
+	mux.HandleFunc("/api/settings/experience", preview.settings)
+	server := &http.Server{Addr: addr, Handler: compressAPI(preview.wrap(apiAccess(token, tokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		mux.ServeHTTP(w, r)
-	}), users)), ReadHeaderTimeout: 5 * time.Second}
+	}), users))), ReadHeaderTimeout: 5 * time.Second}
 	installer.startCollection(appCtx)
 	adminMail.start(appCtx)
 	conversation.sweep.alerts.start(appCtx, conversation)

@@ -65,6 +65,7 @@ function renderManagedUsers(){
  if(!users.length)list.append(accountElement('p',managedUsers.length?'검색 조건에 맞는 사용자가 없습니다.':'등록된 사용자가 없습니다. 첫 관리자 계정을 생성하세요.','users-empty'));
 }
 async function loadUsers(){
+ window.loadDemoSettings?.();
  const status=document.getElementById('users-status'),form=document.getElementById('user-edit-form'),list=document.getElementById('users-list');if(!status)return;status.textContent='사용자 목록을 불러오는 중입니다.';
  try{managedUsers=await call('/api/users');form.hidden=false;document.getElementById('users-summary').hidden=false;document.getElementById('users-filters').hidden=false;document.getElementById('users-new').disabled=false;
   status.textContent=managedUsers.length?'계정 변경은 관리자만 수행할 수 있습니다. 계정 수정 시 해당 사용자의 모든 기기 로그인이 해제됩니다.':'첫 관리자 계정을 추가하세요.';
@@ -74,6 +75,9 @@ async function loadUsers(){
 }
 document.addEventListener('DOMContentLoaded',async()=>{
  await authReady;renderAccount();
+ if(!isAuthenticated() && !['#login','#tokens'].includes(location.hash)){
+  location.replace('#login');
+ }
  document.getElementById('token').addEventListener('input',()=>{renderAccount();if(location.hash==='#users')loadUsers()});
  const toggle=document.getElementById('login-password-toggle'),loginPassword=document.getElementById('login-password');
  function hidePassword(){loginPassword.type='password';toggle.textContent='표시';toggle.setAttribute('aria-pressed','false');toggle.setAttribute('aria-label','비밀번호 표시')}
