@@ -14,6 +14,9 @@
 
 운영에 적용된 소스를 대조하고, 최신 장애 근거에 기반한 복구 승인과 자동 종결 조건을 강화했습니다. [버전 이력](VERSIONS.md) · [P0 리뷰](docs/beta6-p0-review.md) · [운영 배포·검증](docs/beta6-rollout.md)
 
+운영 로그인과 데모 콘솔에서 **kiki-incident · v1.0.0-beta.6**을 확인했습니다. [로그인 화면](docs/images/beta6/login.png) · [계정 식별자를 가린 데모 콘솔](docs/images/beta6/console.png) · [무중단 배포·데모 검증](docs/beta6-rollout.md#kiki-incident-이름-표기-배포)
+
+
 ### Podman 빌드와 실행
 
 Linux에서 아래 명령으로 이미지를 빌드하고 새 컨테이너를 실행합니다. 저장소 외부 환경 파일에 `INCIDENT_API_TOKEN`을 설정하세요. 서비스는 기본적으로 호스트의 `127.0.0.1:8088`에서 수신하고 데이터는 Podman 볼륨에 보존합니다. 기존 운영 인스턴스 교체에는 배포 절차를 사용합니다. [운영 배포 절차](docs/container.md)

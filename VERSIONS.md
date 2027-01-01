@@ -7,6 +7,8 @@
 beta.5 운영 바이너리를 재현한 소스와 운영 이미지의 웹 파일을 기준으로 릴리스 소스를 구성했다. P0 리뷰에서 발견한 systemd 장애 근거의 유효 시간, 최신 실행 성공 조건, 재시도와 상위 장애의 등록 노드 일치 조건을 보강했다. [P0 리뷰 기록](docs/beta6-p0-review.md) · [운영 배포·검증 기록](docs/beta6-rollout.md)
 
 
+- 콘솔 표시명을 **kiki-incident**로 통일했다. 커밋 `0b3b762`의 Podman 이미지 전환 전후 첫 화면 107건이 모두 HTTP 200이었고, 임시 계정 발급부터 가상 장애 자동 종결까지 확인했다. [운영 검증과 새 화면](docs/beta6-rollout.md#kiki-incident-이름-표기-배포)
+
 ## v1.0.0-beta.5 · 콘솔 데모 통합 · 2027-01-01
 
 비공식 운영 빌드 `v1.0.0-beta.5-console-99b5130e2519` · [배포·검증 기록](docs/unified-console.md) · [21초 GIF](docs/images/trial/unified-console.gif)
