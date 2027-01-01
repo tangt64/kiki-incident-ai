@@ -318,12 +318,9 @@
 <label class="bootstrap-choice"><input id="login-remember" type="checkbox"> 로그인 유지 · 7일</label><button type="submit">로그인</button>
 
 <div id="demoLinks" hidden>
-<strong>로그인 없이 체험하기</strong><p>30분 동안 읽기 전용으로 둘러보세요.</p>
-<a id="trialStart" href="/trial.html" hidden>임시 데모 계정 발급 <small>기존 콘솔에서 바로 체험 →</small></a>
-<a href="/experience.html#live" hidden>Live Demo <small>익명화된 운영 현황 →</small></a>
-<a href="/experience.html#simulation" hidden>Simulation Demo <small>가상 장애 복구 체험 →</small></a>
+<a id="trialStart" href="/trial.html">데모 체험하기 <small>임시 계정으로 30분 이용 →</small></a>
 </div>
-<link rel="stylesheet" href="/experience-entry.css?v=trial1"><script defer src="/experience-entry.js?v=trial1"></script>
+<link rel="stylesheet" href="/experience-entry.css?v=console2"><script defer src="/experience-entry.js?v=console2"></script>
 <details class="account-help"><summary>처음 접속하거나 계정이 없나요?</summary><p>첫 관리자 계정은 관리자 API 토큰으로 <a href="#users">사용자 관리</a>에서 생성합니다. API 토큰은 <a href="#tokens">토큰 관리</a>에서 입력할 수 있습니다.</p></details></form>
 
 <div id="user-account" hidden><div class="account-signed-in"><div><h2>내 계정</h2><p id="account-session-description" class="meta"></p></div><button id="user-logout" type="button" class="secondary">로그아웃</button></div>
@@ -333,9 +330,8 @@
 <section id="view-users" class="view" hidden><div class="section-heading"><div><h2>사용자 관리</h2><p>계정 권한과 활성 상태를 확인하고 관리합니다.</p></div><div class="form-actions"><button id="users-refresh" type="button" class="secondary">새로고침</button><button id="users-new" type="button" class="primary">사용자 추가</button></div></div>
 
 <div id="demoSettings" hidden>
-<h3>비로그인 공개 체험</h3><p>누구나 30분 동안 조회할 수 있습니다. 체크를 해제하고 저장하면 해당 모드의 기존 세션도 종료됩니다.</p>
-<label><input type="checkbox" id="demoLive"> Live Demo · 익명 노드별 사용률, 장애·보안 건수와 최근 활동 공개</label>
-<label><input type="checkbox" id="demoSim"> Simulation Demo · 가상 데이터만 사용</label>
+<h3>콘솔 데모</h3><p>공개 체험을 끄고 저장하면 기존 임시 계정도 종료됩니다.</p>
+<label><input type="checkbox" id="demoSim"> 임시 데모 계정 발급 허용 · 가상 데이터만 사용</label>
 <button id="demoSave" type="button">체험 설정 저장</button> <span role="status" id="demoFeedback"></span>
 </div>
 <p id="users-status" role="status" class="meta"></p><p id="users-action-status" role="status" aria-live="polite" hidden></p><div id="users-summary" class="users-summary"></div>
@@ -1039,4 +1035,4 @@ $('observability-execute').onclick=async()=>{if(!observabilityPlan)return;let bu
 
 if(isAuthenticated())loadObservabilityNodes();
 
-</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=signal-1217"></script><link rel="stylesheet" href="/bot-studio.css?v=trial1"><link rel="stylesheet" href="/office.css?v=studio02"><link rel="stylesheet" href="/crew-flow.css?v=1"><script defer src="/crew-cast.js?v=cat01"></script><script defer src="/crew-flow.js?v=studio02"></script><script defer src="/office-art.js?v=trial1"></script><script defer src="/office.js?v=trial1"></script><script defer src="/bot-room.js?v=night1"></script><script defer src="/crew.js?v=night1"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>
+</script><script src="/team-map.js?v=burst-20261003"></script><script src="/demo.js?v=live-20261003"></script><script src="/incident-workspace.js?v=incident-work-1216"></script><script src="/tasks.js?v=incident-work-1216"></script><script src="/monitoring.js?v=partial-20261003b"></script><script src="/operations-quality.js?v=history-20261215"></script><script src="/autopilot-dashboard.js?v=signal-1217"></script><link rel="stylesheet" href="/bot-studio.css?v=trial1"><link rel="stylesheet" href="/office.css?v=studio02"><link rel="stylesheet" href="/crew-flow.css?v=1"><script defer src="/crew-cast.js?v=cat01"></script><script defer src="/crew-flow.js?v=studio02"></script><script defer src="/office-art.js?v=trial1"></script><script defer src="/office.js?v=trial1"></script><script defer src="/bot-room.js?v=night1"></script><script defer src="/crew.js?v=console2"></script><script src="/live-demo.js?v=practice-20261008"></script><script src="/chaos-demo.js?v=live-20261003"></script><script src="/vendor/xterm.js"></script><script src="/vendor/fit.js"></script><script src="/ssh-console.js?v=ssh-20261004b"></script><script src="/watch-console.js?v=crew-state-20261215"></script><link rel="stylesheet" href="/daybreak-cve.css?v=security-coverage-1"><script src="/daybreak-cve.js?v=crew-state-20261215"></script><script src="/daybreak.js?v=security-coverage-1"></script><script src="/incident-mentions.js?v=priorities-20261006"></script><script src="/operations.js?v=priorities-20261006"></script><link rel="stylesheet" href="/automation-code.css?v=codegen-project-20261116"><script src="/automation-code.js?v=reassessment-1"></script><link rel="stylesheet" href="/museum.css?v=daybreak-inventory-20261202"><script src="/museum-incident.js?v=museum-recovery-20261130"></script><script src="/daybreak-inventory.js?v=daybreak-inventory-20261202"></script><script src="/museum.js?v=review-1216"></script><script src="/clusters.js?v=museum-recovery-20261130"></script></html>

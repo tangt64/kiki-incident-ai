@@ -10,32 +10,18 @@
 
 ## 로그인 없이 체험하기
 
-### 임시 데모 계정으로 기존 콘솔 둘러보기
+[**데모 체험하기**](https://incident-ai.lab.terminal-lab.kr/trial.html) 또는 [로그인 화면](https://incident-ai.lab.terminal-lab.kr/)의 같은 버튼을 선택하세요. 비밀번호 없이 30분 임시 계정이 발급됩니다. 이전 Live와 Simulation 링크도 같은 콘솔로 이동합니다.
 
-[임시 데모 계정 발급](https://incident-ai.lab.terminal-lab.kr/trial.html)을 선택하면 비밀번호 없이 30분 동안 기존 콘솔을 사용할 수 있습니다. AI 에이전트, 노드 목록, 장애목록, 운영 기록 조회를 오가며 13가지 가상 장애를 체험합니다.
+1. **노드 목록**에서 가상 웹 서버의 HTTP 503 장애를 확인합니다.
+2. **AI 에이전트**에서 **다음 단계**를 눌러 조사, 제안, 반박, 합의를 따라갑니다.
+3. 감사 단계에서 **모의 승인 후 실행**을 선택하면 복구·검증 후 자동 종결됩니다. **보류**하면 실행 기록이 생기지 않습니다.
+4. **장애목록 → 해결 완료**와 **운영 기록 조회**에서 결과를 확인합니다.
 
-**웹 서비스 · HTTP 503**을 선택하고 **다음 단계**로 조사와 토론을 진행하세요. 감사 단계에서 **보류**하면 실행 이력이 생기지 않습니다. **처음부터** 다시 진행해 **모의 승인 후 실행**을 선택하면 복구·검증을 거쳐 장애가 종결됩니다. 장애목록의 **해결 완료**와 **운영 기록 조회**에서 결과를 확인할 수 있습니다.
+기존 콘솔의 네 화면에 가상 데이터만 표시합니다. 운영 요약, SSH, 실제 복구 명령과 관리 기능은 제공하지 않습니다.
 
-운영 데이터와 분리된 시연입니다. 화면에 보이는 대화와 복구는 가상이며 SSH 명령이나 실제 Ansible 작업은 실행되지 않습니다. 관리자는 Simulation Demo 설정으로 임시 계정 발급도 함께 제어합니다.
+![로그인 화면에서 데모를 시작해 HTTP 503 장애를 조사하고 토론·복구·검증 후 종결 이력을 확인하는 과정](docs/images/trial/unified-console.gif)
 
-[배포·검증 기록과 운영 화면 6장](docs/trial-rollout.md) · [체험 설정](docs/public-experience.md)
-
-![임시 계정 발급부터 에이전트 토론과 모의 복구, 자동 종결까지](docs/images/trial/console-demo.gif)
-
-[21초 GIF 원본](docs/images/trial/console-demo.gif) · [단계별 정지 화면](docs/trial-rollout.md)
-
-### 요약 화면으로 체험하기
-
-[로그인 화면](https://incident-ai.lab.terminal-lab.kr/)에서 계정 없이 30분 동안 둘러볼 수 있습니다. 처음 방문하면 로딩 창을 닫을 필요 없이 로그인 폼과 활성화된 체험 버튼이 표시됩니다.
-
-- [Simulation Demo](https://incident-ai.lab.terminal-lab.kr/experience.html#simulation)에서 웹 서비스 중단, 메모리 급증, 디스크 공간 부족을 선택하세요. KIKI AI Office에서 감지부터 토론·작업 인계·복구·검증·자동 종결까지 가상 시나리오를 단계별로 재생합니다.
-- [Live Demo](https://incident-ai.lab.terminal-lab.kr/experience.html#live)는 운영 노드의 사용률, 장애·보안 집계와 최근 활동 순서를 5초마다 조회합니다. 호스트명, 주소, 원본 로그와 대화 내용은 제공하지 않습니다.
-
-두 모드 모두 SSH 접속, 실제 복구 실행, AI 질문과 운영 설정 변경을 허용하지 않습니다. 새 설치에서는 두 모드가 꺼져 있습니다. 관리자가 **사용자 관리 → 비로그인 공개 체험**에서 각각 켤 수 있습니다.
-
-[체험 설정과 공개 범위](docs/public-experience.md) · [배포·검증 기록과 화면 4종](docs/public-demo-rollout.md) · [버전 이력](VERSIONS.md)
-
-![KIKI AI Office에서 가상 웹 서비스 장애 대응을 토론하는 모습](docs/images/public-demo/simulation.png)
+[21초 GIF 원본](docs/images/trial/unified-console.gif) · [통합 배포·검증 기록](docs/unified-console.md) · [관리자 설정](docs/public-experience.md) · [버전 이력](VERSIONS.md)
 
 ## 무중단 배포와 관제 API 성능
 

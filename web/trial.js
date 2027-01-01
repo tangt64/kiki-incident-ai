@@ -35,7 +35,7 @@
    if(ended)return
    // Reuse the installed console, including its native node, incident and history renderers.
    const gate=`<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">
-   <link rel="stylesheet" href="/trial-console.css"><script src="/demo-scenarios.js"></script><script src="/trial-console.js" data-account="${account}" data-expiry="${deadline}"></script>`
+   <link rel="stylesheet" href="/trial-console.css?v=unified3"><script src="/demo-scenarios.js"></script><script src="/trial-console.js?v=unified3" data-account="${account}" data-expiry="${deadline}"></script>`
    if(!html.includes('<meta charset="utf-8">'))throw 500
    frame.srcdoc=html.replace('<meta charset="utf-8">','<meta charset="utf-8">'+gate)
    document.body.append(frame)

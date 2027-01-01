@@ -746,7 +746,7 @@ func main() {
 		respond(w, 200, map[string]string{"status": "ok", "version": buildVersion})
 	})
 	mux.Handle("/", http.FileServer(http.Dir("web")))
-	preview := newPublicExperience(path+".experience.json", s, llm, daybreak)
+	preview := newPublicExperience(path+".experience.json")
 	mux.HandleFunc("/api/settings/experience", preview.settings)
 	server := &http.Server{Addr: addr, Handler: compressAPI(preview.wrap(apiAccess(token, tokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

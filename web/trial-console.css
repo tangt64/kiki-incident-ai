@@ -1,16 +1,6 @@
-#trialBar{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:16px;margin:0 0 16px;border:1px solid #bed4ff;background:#f4f8ff;color:#234681;border-radius:12px;font-size:14px}
-.trialControls,#trialNarration{grid-column:1/-1}
-.trialControls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#trialScenario{width:auto;max-width:100%}
-#trialNarration{color:#506582}
-#view-agent>:not(#trialOffice),#conversation-panel,#conversation-toggle,#sidebar-autopilot-status,#account-link,.inspect-button,#message,#header-discussion,#discussion-freshness,#view-incidents article button,#view-incidents article select,#view-incidents article textarea,#view-incidents article input,#view-incidents article form,#view-nodes button:not(.secondary),#trialOffice .expand-office{display:none!important}
-#trialOffice{padding:18px;background:white;border-radius:14px;border:1px solid #dae3ef}
-#trialOffice .bot-room{container-type:inline-size}
-#trialDialog p{border-top:1px solid #e0e7f0;padding:12px 0;margin:0;line-height:1.65}
-#trialDialog strong{color:#204cac}
-#trialOffice h2{margin-top:18px}
-#trialHold[hidden]{display:none!important}
-#trialOffice .office-tools button{white-space:nowrap;font-size:12px;padding:5px 8px;min-height:32px}
-#trialOffice .office-tools button[aria-pressed=true]{color:white;background:#2457ca}
-.trialHidden,#view-nodes .node-ssh-bulk,#view-history>.settings-link,#view-history .settings-link,#view-history>details,#view-nodes #node-form{display:none!important}
-@media(max-width:600px){#trialBar{grid-template-columns:1fr;padding:12px}#trialExit{justify-self:start}#trialOffice{padding:8px}}
+#trialBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:white;color:#294572;grid-column:1/-1;min-width:0;margin-bottom:12px;border-radius:10px;padding:8px 12px;border:1px solid #d9e3f2;font-size:13px}
+#trialBar button,#trialScenario{padding:6px 10px;min-height:32px;font-size:13px;width:auto;max-width:100%}
+#trialExit{margin-left:auto}
+#trialHold[hidden],#account-link{display:none!important}
+#app-navigation a[aria-disabled=true]{opacity:.55;cursor:not-allowed}
+@media(max-width:700px){#trialBar{padding:8px 12px;gap:6px}#trialScenario{flex:1;min-width:130px}#trialStep{width:100%}}

@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"kiki-incident-ai/internal/core"
-	"math"
 	"net"
 	"net/http"
 	"os"
@@ -14,12 +12,11 @@ import (
 )
 
 type experiencePolicy struct {
-	Live       bool `json:"live"`
 	Simulation bool `json:"simulation"`
 }
 
 func (p experiencePolicy) allows(mode string) bool {
-	return mode == "live" && p.Live || mode == "simulation" && p.Simulation
+	return mode == "simulation" && p.Simulation
 }
 
 type experienceSession struct {
@@ -37,13 +34,10 @@ type publicExperience struct {
 	policy   experiencePolicy
 	sessions map[string]experienceSession
 	limits   map[string]experienceQuota
-	store    *core.Store
-	llm      *llmSettings
-	security *daybreakService
 }
 
-func newPublicExperience(path string, s *core.Store, l *llmSettings, d *daybreakService) *publicExperience {
-	e := &publicExperience{path: path, store: s, llm: l, security: d, sessions: map[string]experienceSession{}, limits: map[string]experienceQuota{}}
+func newPublicExperience(path string) *publicExperience {
+	e := &publicExperience{path: path, sessions: map[string]experienceSession{}, limits: map[string]experienceQuota{}}
 	var p experiencePolicy
 	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &p) == nil {
 		e.policy = p
@@ -77,12 +71,6 @@ func (e *publicExperience) settings(w http.ResponseWriter, r *http.Request) {
 	var p experiencePolicy
 	switch r.Method {
 	case "GET":
-		if r.URL.Query().Get("preview") == "live" {
-			view := map[string]any{"mode": "live", "role": "demo"}
-			e.live(view)
-			respond(w, 200, view)
-			return
-		}
 		e.mu.Lock()
 		p = e.policy
 		e.mu.Unlock()
@@ -137,9 +125,6 @@ func (e *publicExperience) handle(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
 		return
 	}
-	if result, ok := body.(map[string]any); ok && r.URL.Path == "/api/experience/view" && result["mode"] == "live" {
-		e.live(result)
-	}
 	respond(w, status, body)
 }
 
@@ -182,12 +167,8 @@ func (e *publicExperience) authorizeExperience(r *http.Request) (int, any) {
 		q.count++
 		e.limits[host] = q
 		secret := secretString()
-		session := experienceSession{mode: mode, expiry: now.Add(30 * time.Minute)}
-		reply := map[string]any{"token": secret, "ttl": 1800, "role": "demo", "mode": mode}
-		if r.URL.Query().Get("account") == "temporary" && mode == "simulation" {
-			session.account = "demo-" + sessionHash(secretString())[:12]
-			reply["account"] = session.account
-		}
+		session := experienceSession{mode: mode, expiry: now.Add(30 * time.Minute), account: "demo-" + sessionHash(secretString())[:12]}
+		reply := map[string]any{"token": secret, "ttl": 1800, "role": "demo", "mode": mode, "account": session.account}
 		e.sessions[sessionHash(secret)] = session
 		return 200, reply
 	case "DELETE /api/experience/session":
@@ -211,52 +192,5 @@ func (e *publicExperience) authorizeExperience(r *http.Request) (int, any) {
 		return 200, result
 	default:
 		return 403, nil
-	}
-}
-
-type demoNode struct {
-	State             string
-	CPU, Memory, Disk *int
-}
-
-func percent(m map[string]float64, k string) *int {
-	n, ok := m[k]
-	if !ok || math.IsNaN(n) || n < 0 || n > 100 {
-		return nil
-	}
-	v := int(math.Round(n))
-	return &v
-}
-func (e *publicExperience) live(out map[string]any) {
-	nodes := []demoNode{}
-	for _, v := range e.store.WatchSummaries() {
-		state := "unknown"
-		switch v.Status {
-		case "ok", "normal", "healthy":
-			state = "ok"
-		case "warning", "critical":
-			state = v.Status
-		}
-		nodes = append(nodes, demoNode{state, percent(v.Metrics, "cpu_percent"), percent(v.Metrics, "memory_percent"), percent(v.Metrics, "disk_percent")})
-	}
-	out["nodes"] = nodes
-	out["activity"] = e.store.DemoActivity()
-	if e.llm != nil {
-		e.llm.mu.RLock()
-		if g := e.llm.health.GPU; g != nil && time.Since(g.At) < time.Minute && g.Percent >= 0 && g.Percent <= 100 {
-			out["gpu"] = g.Percent
-		}
-		e.llm.mu.RUnlock()
-	}
-	if d := e.security; d != nil && d.mu.TryLock() {
-		checked, findings := 0, 0
-		for _, v := range d.disk.Results {
-			if v.Error == "" {
-				checked++
-				findings += len(v.Findings)
-			}
-		}
-		d.mu.Unlock()
-		out["security"] = map[string]int{"checked": checked, "findings": findings}
 	}
 }

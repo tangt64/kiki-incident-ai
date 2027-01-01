@@ -1,10 +1,7 @@
 (()=>{
  const el=id=>document.getElementById(id), box=el('demoSettings'), links=el('demoLinks'), save=el('demoSave'), msg=el('demoFeedback')
  function display(p){
-   links.hidden=!p.live&&!p.simulation
-   links.querySelector('a[href$="#live"]').hidden=!p.live
-   links.querySelector('a[href$="#simulation"]').hidden=!p.simulation
-   el('trialStart').hidden=!p.simulation
+   links.hidden=!p.simulation
  }
  async function refresh(){
    try{
@@ -16,7 +13,6 @@
    box.hidden=true
    try{
      const p=await call('/api/settings/experience')
-     el('demoLive').checked=p.live
      el('demoSim').checked=p.simulation
      msg.textContent=''
      box.hidden=false
@@ -26,7 +22,7 @@
    save.disabled=true
    msg.textContent='저장 중…'
    try{
-     display(await call('/api/settings/experience','PUT',{live:el('demoLive').checked,simulation:el('demoSim').checked}))
+     display(await call('/api/settings/experience','PUT',{simulation:el('demoSim').checked}))
      msg.textContent='체험 설정이 적용되었습니다.'
    }catch{msg.textContent='저장하지 못했습니다. 관리자 권한을 확인하세요.'}
    finally{save.disabled=false}
